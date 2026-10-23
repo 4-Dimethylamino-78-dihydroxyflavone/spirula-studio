@@ -173,22 +173,78 @@ What it gets right and wrong:
 - Thin twigs keep a halo of unmasked sky, 20-40 px at 640 and 10-20 px at
   1280 on this frame, and sky *between* close twigs is not recovered: the
   head predicts at 1/8 of the canvas and the x8 upsample cannot invent it.
-  `--img-size` is the lever, at the cost above.
+  `--img-size` does not fix it at any affordable cost; `--refine-sky` does
+  (below).
 - Daylight only. A dusk sky (dark blue, no cloud texture) is labelled
   `vegetation`: 49 k sky pixels at conf 0.5 on a 1920x2560 twilight frame,
   72 k at 0.15, against 2.7 M of vegetation. Cityscapes has no night.
 - MoGe-2's "no geometry" mask (what `spirula geometry` could offer instead)
   is coarser still: 80 % of the same frame, whole branches swallowed.
 
-A sharper edge would come from refining this coarse mask at full resolution
-against colour and brightness, guided by the model's own sky probability, not
-from a bigger model. Not built.
+### Sharp edges: `--refine-sky`
+
+The sharper edge comes from the image, not from a bigger model.
+`DetectOptions::refine` (`yolo_test --refine`, `spirula sam ... --refine-sky`,
+"Sharp sky edges" under the GUI's sky model) decides each pixel of the sky mask
+from the probability and the pixel's own colour: `nn::guide_models` measures a
+colour model of the confident sky (p > 0.8) and of the confident rest (p < 0.2)
+per grid cell on the canvas the network saw, and `nn::guided_binarize` adds
+their log-likelihood ratio to logit(p) at every image pixel where p reaches
+0.1, or the threshold when that is lower (`src/nn/README.md`, "Guided
+binarize"). Off by default; other classes are thresholded as before.
+
+Two choices the frames forced, both in the README of `nn/` too:
+
+- The models are local, each grid cell's window shrunk toward a wider one and
+  that toward the frame. A sky running from slate blue overhead to near-white
+  at the horizon has no one colour, and a frame-wide model misses both ends.
+- Rest samples that look like the local sky are dropped, and a pixel leaves
+  the coarse sky only when it is clearly darker than the sky there. On the
+  twilight frame the network calls most of the sky vegetation, so "the rest"
+  is sky-blue; without both rules the refinement carved away 0.4 % of the
+  frame that the model had right.
+
+`trees_bright.jpg` at `--img-size 640`, measured against the twigs themselves
+(a pixel under 0.45 of the local sky luminance), within 64 px of the plain
+mask's boundary:
+
+| | plain | `--refine` |
+|---|---|---|
+| sky-coloured px left unmasked | 297,045 | 137,393 |
+| of them over 3 px from a twig | 204,657 | 62,760 |
+| the same where p >= 0.1 | 143,724 | 2,500 |
+| median / p90 distance to the twig | 6.7 / 40 px | 2.8 / 16 px |
+| twig px swallowed by the sky | 2,005 | 0 |
+| agreement with the 1280 mask | 97.24 % | 97.92 % |
+
+Where the network gives p >= 0.1 the halo is gone to a pixel or two; what
+remains is sky the network is sure is not sky, between the low twigs, which
+the floor keeps out on purpose. The floor is the one knob that mattered: 0.2,
+0.1 and 0.05 left 97k, 64k and 47k px of halo over 3 px, with no false sky on
+any facade or building frame at any of them; 0.1 ships.
+
+The twilight frame goes from 1.43 % to 1.58 % sky, nothing removed: the
+refinement grows the sky the model found and cannot find the rest.
+
+Across 32 ETH3D facade / bridge and Agisoft building / interior frames at 1920
+px it added 0.3-3.5 % of the frame along roof lines, balustrades and canopy
+edges and removed at most 0.13 % (roof pixels the coarse mask had swallowed);
+no facade, trim, window or cloud changed, and the bridge and interior frames
+have no sky either way.
+
+Cost, `yolo_test --repeat` on the 1920x2560 frame, medians of 40 runs
+alternating with plain ones on the RTX 4060 Ti (with a dense reconstruction
+running beside it): 30.8 ms plain, 39.4 ms refined. On the GPU it is 0.36 ms
+(`guided_binarize` 0.28, the statistics 0.09); the rest is copying the 15 MB
+frame to the device. The masker caps frames at `--max-size` 1600 first, which
+is 2.5x fewer bytes.
 
 ## Testing
 
 ```bash
 ./build_vulkan/yolo_test                                   # cached checkpoint, synthetic canvas, or SKIP
 ./build_vulkan/yolo_test --model yolo26n-seg --image IMG --text person --out mask.png --repeat 3
+./build_vulkan/yolo_test --model yolo26n-sem --image IMG --text sky --conf 0.5 --refine --out sky.png
 python3 tools/yolo/compare_ort.py --onnx yolo26n-seg.onnx --image IMG --dir /tmp/yolo \
     --test build_vulkan/yolo_test.exe [--stages]
 ```

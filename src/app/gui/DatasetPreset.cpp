@@ -62,6 +62,7 @@ namespace {
     X("mask_prompt",                mask.prompt)                              \
     X("mask_negative_prompt",       mask.negative_prompt)                     \
     X("mask_feature_prompt",        mask.feature_prompt)                      \
+    X("mask_refine_sky",            mask.refine_sky)                          \
     X("mask_keep_subject",          mask.keep_subject)                        \
     X("mask_dilate_ratio",          mask.dilate_ratio)                        \
     X("mask_shrink_ratio",          mask.shrink_ratio)                        \

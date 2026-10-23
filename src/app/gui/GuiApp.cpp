@@ -4216,6 +4216,7 @@ void GuiApp::fill_masking(PrepJob& prep) const {
     prep.mask_negative_prompt = mask_model.text ? _mask.negative_prompt : "";
     prep.mask_feature_prompt = sky ? _mask.feature_prompt : "";
     prep.mask_feature_model_path = mask_model.feature_model;
+    prep.mask_refine_sky = !mask_model.feature_model.empty() && _mask.refine_sky;
     prep.mask_keep_subject = _mask.keep_subject;
     prep.mask_max_image_size = _mask.max_image_size;
     prep.mask_dilate_ratio = _mask.boundary_ratio();
@@ -4309,6 +4310,7 @@ void GuiApp::sync_dataset_jobs() {
     _colmap_job.mask_model_path = prep.mask_model_path;
     _colmap_job.mask_detector_path = prep.mask_detector_path;
     _colmap_job.mask_feature_model_path = prep.mask_feature_model_path;
+    _colmap_job.mask_refine_sky = prep.mask_refine_sky;
     _colmap_job.mask_detector_threshold = prep.mask_detector_threshold;
 
     PlanRequest req;
@@ -6009,6 +6011,10 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
         draw_feature_model_picker(_feature_model_id, _download, [this] {
             request_model_download(_model_id, _mask_detector_id);
         });
+        if (!_feature_model_id.empty()) {
+            ui::Checkbox(dmsg::mask_refine_sky, &_mask.refine_sky);
+            ui::help_on_hover(dmsg::mask_refine_sky_help);
+        }
         // A COCO model has no sky class: without a sky model the field is moot.
         if ((picked.text && kind != MaskModelKind::Classes) || !_feature_model_id.empty()) {
             ImGui::SetNextItemWidth(px(320.0f));
@@ -8004,6 +8010,7 @@ void GuiApp::restore_from_record(bool announce) {
     DatasetRecord rec = read_dataset_record(_workspace);
     DatasetSettings s = capture_dataset_settings();
     if (rec.settings.is_object()) {
+        if (!rec.settings.find("mask_refine_sky")) s.mask.refine_sky = false;
         // A record is written by whichever build ran last; one it cannot
         // read is reported, never a reason to close the application.
         try {

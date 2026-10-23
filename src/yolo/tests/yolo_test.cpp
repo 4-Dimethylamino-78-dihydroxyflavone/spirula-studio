@@ -4,7 +4,7 @@
 //
 //   ./build_vulkan/yolo_test                                    # cached checkpoint, synthetic canvas, or SKIP
 //   ./build_vulkan/yolo_test --model ID|PATH --image IMG [--text "person; car"] [--conf F]
-//                            [--img-size N] [--out mask.png] [--repeat N]
+//                            [--img-size N] [--refine] [--out mask.png] [--repeat N]
 //   ./build_vulkan/yolo_test --model ID|PATH --npy input.npy --dump DIR      # raw head, for the parity script
 
 #include "yolo/Yolo.h"
@@ -56,6 +56,7 @@ int run(int argc, char** argv) {
     std::string model, image, text, out, npy_in, dump;
     float conf = 0.25f;
     int   img_size = 640, repeat = 1;
+    bool  refine = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
@@ -68,6 +69,7 @@ int run(int argc, char** argv) {
         else if (a == "--conf") conf = std::strtof(next().c_str(), nullptr);
         else if (a == "--img-size") img_size = std::atoi(next().c_str());
         else if (a == "--repeat") repeat = std::atoi(next().c_str());
+        else if (a == "--refine") refine = true;
     }
     nn::set_log_level(2);
     try {
@@ -83,6 +85,14 @@ int run(int argc, char** argv) {
         }
         yolo::Predictor p;
         p.load(model);
+        // The GUI hands the masker a file, never an id.
+        if (const yolo::ModelSource* src = yolo::find_model_source(model)) {
+            if (!yolo::is_checkpoint(nn::cached_path(src->onnx))) {
+                std::printf("FAIL: %s is not recognised as a YOLO26 checkpoint\n",
+                            nn::cached_path(src->onnx).c_str());
+                return 1;
+            }
+        }
 
         // ---- raw head over a prepared canvas: the parity path --------------
         if (!npy_in.empty() || image.empty()) {
@@ -147,6 +157,7 @@ int run(int argc, char** argv) {
         o.conf = conf;
         o.img_size = img_size;
         o.classes = parse_classes(p, text);
+        o.refine = refine;
         if (p.task() == yolo::Task::Semantic && conf == 0.25f) o.conf = 0.5f;
         std::vector<yolo::Detection> dets;
         for (int k = 0; k < repeat; ++k) {

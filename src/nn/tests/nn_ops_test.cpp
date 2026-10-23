@@ -909,7 +909,250 @@ void test_conv(vk::Arena& arena) {
 // Resample / shuffle / gather
 // ================
 
+// The kernel against the rule in double precision; a pixel within rounding of
+// either test is skipped, every other one must agree byte for byte.
+void test_guided_binarize(vk::Arena& arena) {
+    vk::ArenaScope scope(arena);
+    const int Hi = 5, Wi = 7, img_h = 37, img_w = 45, Ho = 40, Wo = 52;
+    const float threshold = 0.5f, floor_p = 0.1f, eps = 0.05f;
+    std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+    std::vector<float> prob((size_t)Hi * Wi), models((size_t)Hi * Wi * kGuideChannels);
+    for (float& v : prob) v = u01(g_rng);
+    for (int i = 0; i < Hi * Wi; ++i) {
+        float* m = &models[(size_t)i * kGuideChannels];
+        for (int k = 0; k < 2; ++k) {
+            float* g = m + 10 * k;
+            for (int c = 0; c < 3; ++c) g[c] = u01(g_rng);
+            const float a = 20.0f + 200.0f * u01(g_rng), b = 0.3f * a * (u01(g_rng) - 0.5f);
+            const float inv[6] = {a, b, 0.2f * b, a * 0.8f, b * 0.5f, a * 1.2f};
+            for (int c = 0; c < 6; ++c) g[3 + c] = inv[c];
+            g[9] = 2.0f + 4.0f * u01(g_rng);
+        }
+        m[20] = u01(g_rng);
+    }
+    std::vector<uint8_t> rgb((size_t)img_h * img_w * 3);
+    for (uint8_t& v : rgb) v = (uint8_t)(u01(g_rng) * 255.0f);
+
+    Tensor tp = upload_f32(arena, prob, Hi, Wi);
+    Tensor tm = upload_f32(arena, models, Hi, Wi, kGuideChannels);
+    Tensor ti = arena_tensor(arena, DType::U8, ((int64_t)rgb.size() + 3) / 4 * 4);
+    vk::Stream::get().upload(ti.ptr, rgb.data(), rgb.size());
+    Tensor to = arena_tensor(arena, DType::U8, ((int64_t)Ho * Wo + 3) / 4 * 4);
+    guided_binarize(to, tp, tm, ti, img_h, img_w, Ho, Wo, threshold, floor_p, eps);
+    std::vector<uint8_t> got((size_t)Ho * Wo);
+    vk::Stream::get().download(got.data(), to.ptr, got.size());
+
+    auto bilerp = [&](const std::vector<float>& g, int C, int c, double sy, double sx) {
+        const int y0 = (int)std::floor(sy), x0 = (int)std::floor(sx);
+        const double fy = sy - y0, fx = sx - x0;
+        const int y1 = std::min(y0 + 1, Hi - 1), x1 = std::min(x0 + 1, Wi - 1);
+        auto at = [&](int y, int x) { return (double)g[((size_t)y * Wi + x) * C + c]; };
+        return (1 - fy) * ((1 - fx) * at(y0, x0) + fx * at(y0, x1)) +
+               fy * ((1 - fx) * at(y1, x0) + fx * at(y1, x1));
+    };
+    int checked = 0, wrong = 0;
+    for (int y = 0; y < Ho; ++y)
+        for (int x = 0; x < Wo; ++x) {
+            const uint8_t g = got[(size_t)y * Wo + x];
+            bool want = false, close = false;
+            if (x < img_w && y < img_h) {
+                const double sy = std::max((y + 0.5) * Hi / Ho - 0.5, 0.0);
+                const double sx = std::max((x + 0.5) * Wi / Wo - 0.5, 0.0);
+                const double p = bilerp(prob, 1, 0, sy, sx);
+                close = std::fabs(p - floor_p) < 1e-5 || std::fabs(p - threshold) < 1e-5;
+                if (p >= floor_p) {
+                    double m[kGuideChannels];
+                    for (int c = 0; c < kGuideChannels; ++c) m[c] = bilerp(models, kGuideChannels, c, sy, sx);
+                    const uint8_t* px = &rgb[((size_t)y * img_w + x) * 3];
+                    const double r = px[0] / 255.0, gg = px[1] / 255.0, b = px[2] / 255.0;
+                    auto logd = [&](int o) {
+                        const double d0 = r - m[o], d1 = gg - m[o + 1], d2 = b - m[o + 2];
+                        const double q = d0 * (m[o + 3] * d0 + 2 * (m[o + 4] * d1 + m[o + 5] * d2)) +
+                                         d1 * (m[o + 6] * d1 + 2 * m[o + 7] * d2) + d2 * m[o + 8] * d2;
+                        const double a = m[o + 9] - 0.5 * q, le = std::log((double)eps);
+                        const double hi = std::max(a, le);
+                        return hi + std::log(std::exp(a - hi) + std::exp(le - hi));
+                    };
+                    const double pc = std::min(std::max(p, 1e-6), 1 - 1e-6);
+                    const double s = std::log(pc / (1 - pc)) + logd(0) - logd(10) -
+                                     std::log(threshold / (1.0 - threshold));
+                    const double lum = 0.299 * r + 0.587 * gg + 0.114 * b - m[20];
+                    want = s > 0 || (p > threshold && lum >= 0);
+                    close = close || std::fabs(s) < 1e-3 || std::fabs(lum) < 1e-4;
+                }
+            }
+            if (close) continue;
+            ++checked;
+            if (g != (want ? 255 : 0)) ++wrong;
+        }
+    ++g_checks;
+    if (wrong || checked < Ho * Wo / 2) {
+        std::printf("  FAIL %-28s %d of %d pixels disagree\n", "guided_binarize", wrong, checked);
+        ++g_failures;
+    } else {
+        std::printf("  ok   %-28s %d pixels\n", "guided_binarize", checked);
+    }
+}
+
+// guide_models' statistics in double precision: the same samples (every other
+// canvas row and column), the same pooling, compared one quantity at a time.
+std::vector<float> guide_models_ref(const std::vector<float>& prob, int h, int w,
+                                    const std::vector<float>& canvas, int fit_h, int fit_w,
+                                    const GuideStats& o) {
+    const int s = 8, H = h * s, W = w * s;
+    std::vector<float> out((size_t)h * w * kGuideChannels, 0.0f);
+    auto prob_at = [&](int y, int x) {
+        const float sy = std::max((y + 0.5f) * ((float)h / (float)H) - 0.5f, 0.0f);
+        const float sx = std::max((x + 0.5f) * ((float)w / (float)W) - 0.5f, 0.0f);
+        const int y0 = (int)std::floor(sy), x0 = (int)std::floor(sx);
+        const float fy = sy - y0, fx = sx - x0;
+        const int y1 = std::min(y0 + 1, h - 1), x1 = std::min(x0 + 1, w - 1);
+        auto at = [&](int yy, int xx) { return prob[(size_t)std::min(yy, h - 1) * w + std::min(xx, w - 1)]; };
+        return (1 - fy) * ((1 - fx) * at(y0, x0) + fx * at(y0, x1)) +
+               fy * ((1 - fx) * at(y1, x0) + fx * at(y1, x1));
+    };
+    auto quad = [](const float* g, const float* c) {
+        const double d0 = c[0] - g[0], d1 = c[1] - g[1], d2 = c[2] - g[2];
+        return d0 * (g[3] * d0 + 2 * (g[4] * d1 + g[5] * d2)) + d1 * (g[6] * d1 + 2 * g[7] * d2) +
+               d2 * g[8] * d2;
+    };
+    for (int rest = 0; rest < 2; ++rest) {
+        std::vector<double> m((size_t)h * w * 10, 0.0), t(10, 0.0);
+        for (int y = 0; y < fit_h; y += 2)
+            for (int x = 0; x < fit_w; x += 2) {
+                const size_t cell = (size_t)(y / s) * w + x / s;
+                const float v = prob_at(y, x);
+                const float* c = &canvas[((size_t)y * W + x) * 3];
+                const bool take = rest == 0 ? v > o.sure
+                                            : v < o.unsure &&
+                                                  quad(&out[cell * kGuideChannels], c) > o.tau;
+                if (!take) continue;
+                const double v10[10] = {1, c[0], c[1], c[2], c[0] * c[0], c[0] * c[1],
+                                        c[0] * c[2], c[1] * c[1], c[1] * c[2], c[2] * c[2]};
+                for (int k = 0; k < 10; ++k) m[cell * 10 + k] += v10[k];
+            }
+        for (size_t i = 0; i < m.size(); ++i) t[i % 10] += m[i];
+        for (int cy = 0; cy < h; ++cy)
+            for (int cx = 0; cx < w; ++cx) {
+                float* g = &out[((size_t)cy * w + cx) * kGuideChannels + 10 * rest];
+                if (t[0] <= 0) {
+                    g[9] = -1e30f;
+                    if (rest == 0) g[20] = -1.0f;
+                    continue;
+                }
+                auto window = [&](int r, double* sum) {
+                    for (int k = 0; k < 10; ++k) sum[k] = 0;
+                    for (int y = std::max(cy - r, 0); y <= std::min(cy + r, h - 1); ++y)
+                        for (int x = std::max(cx - r, 0); x <= std::min(cx + r, w - 1); ++x)
+                            for (int k = 0; k < 10; ++k) sum[k] += m[((size_t)y * w + x) * 10 + k];
+                };
+                double wide[10], loc[10];
+                window(o.r_wide, wide);
+                window(o.r_near, loc);
+                for (int k = 0; k < 10; ++k) wide[k] += t[k] * (o.prior / t[0]);
+                for (int k = 0; k < 10; ++k) loc[k] += wide[k] * (o.prior / wide[0]);
+                const double n = loc[0], mu[3] = {loc[1] / n, loc[2] / n, loc[3] / n};
+                const double v = (double)o.min_sd * o.min_sd;
+                const double a = loc[4] / n - mu[0] * mu[0] + v, b = loc[5] / n - mu[0] * mu[1],
+                             c = loc[6] / n - mu[0] * mu[2], d = loc[7] / n - mu[1] * mu[1] + v,
+                             e = loc[8] / n - mu[1] * mu[2], f = loc[9] / n - mu[2] * mu[2] + v;
+                const double det = a * (d * f - e * e) - b * (b * f - c * e) + c * (b * e - c * d);
+                const double inv[6] = {(d * f - e * e) / det, (c * e - b * f) / det,
+                                       (b * e - c * d) / det, (a * f - c * c) / det,
+                                       (b * c - a * e) / det, (a * d - b * b) / det};
+                for (int k = 0; k < 3; ++k) g[k] = (float)mu[k];
+                for (int k = 0; k < 6; ++k) g[3 + k] = (float)inv[k];
+                g[9] = (float)(std::log(1.0 - o.eps) - 0.5 * std::log(det) -
+                               1.5 * std::log(2.0 * 3.14159265358979323846));
+                if (rest == 0) {
+                    const double l[3] = {0.299, 0.587, 0.114};
+                    const double var = l[0] * l[0] * a + l[1] * l[1] * d + l[2] * l[2] * f +
+                                       2 * (l[0] * l[1] * b + l[0] * l[2] * c + l[1] * l[2] * e);
+                    g[20] = (float)(l[0] * mu[0] + l[1] * mu[1] + l[2] * mu[2] -
+                                    o.darker * std::sqrt(var));
+                }
+            }
+    }
+    return out;
+}
+
+// A grid wider than r_wide's window and with more cells than guide_total has
+// threads; a sky-coloured patch among the rest so the tau filter drops samples.
+void test_guide_models(vk::Arena& arena) {
+    const int h = 24, w = 32, H = 192, W = 256, fit_h = 188, fit_w = 252;
+    std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+    std::vector<float> canvas((size_t)H * W * 3);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x) {
+            const bool bright = y < H / 2 + (x % 13) - 6 || (y >= 160 && x >= 40 && x < 100);
+            float* c = &canvas[((size_t)y * W + x) * 3];
+            for (int k = 0; k < 3; ++k)
+                c[k] = bright ? 0.55f + 0.1f * k + 0.08f * u01(g_rng) : 0.3f * u01(g_rng);
+        }
+    std::vector<uint8_t> rgb((size_t)40 * 52 * 3);
+    for (uint8_t& v : rgb) v = (uint8_t)(u01(g_rng) * 255.0f);
+    for (int sky = 1; sky >= 0; --sky) {
+        vk::ArenaScope scope(arena);
+        std::vector<float> prob((size_t)h * w);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                prob[(size_t)y * w + x] =
+                    sky ? std::min(1.0f, std::max(0.0f, 1.25f - 0.075f * y + 0.1f * u01(g_rng)))
+                        : 0.1f + 0.05f * u01(g_rng);
+        const GuideStats o;
+        Tensor tp = upload_f32(arena, prob, h, w);
+        Tensor tm = arena_tensor(arena, DType::F32, h, w, kGuideChannels);
+        Tensor scratch = arena_tensor(arena, DType::F32, guide_scratch_elems(h, w));
+        guide_models(tm, tp, upload_f32(arena, canvas, H, W, 3), fit_h, fit_w, scratch, o);
+        const std::vector<float> got = readback(tm),
+                                 want = guide_models_ref(prob, h, w, canvas, fit_h, fit_w, o);
+        // One quantity at a time: a mean and an inverse covariance differ by 1e4.
+        auto pick = [&](const std::vector<float>& t, int c0, int n) {
+            std::vector<float> v;
+            for (int i = 0; i < h * w; ++i)
+                for (int c = c0; c < c0 + n; ++c) v.push_back(t[(size_t)i * kGuideChannels + c]);
+            return v;
+        };
+        const std::string tag = sky ? "guide_models" : "guide_models, no class";
+        const struct { const char* what; int c0, n; float tol; } parts[] = {
+            {" means", 0, 3, 1e-3f},       {" inverses", 3, 6, 3e-2f},
+            {" normalisers", 9, 1, 1e-3f}, {" rest means", 10, 3, 1e-3f},
+            {" rest inverses", 13, 6, 3e-2f}, {" rest normalisers", 19, 1, 1e-3f},
+            {" darkness", 20, 1, 1e-3f}};
+        for (const auto& q : parts)
+            check((tag + q.what).c_str(), pick(got, q.c0, q.n), pick(want, q.c0, q.n), q.tol);
+        if (sky) continue;
+        // Without a class sample the decision is resize_binarize's, byte for byte.
+        const int Ho = 40, Wo = 52;
+        const float t = 0.12f;
+        Tensor ti = arena_tensor(arena, DType::U8, ((int64_t)rgb.size() + 3) / 4 * 4);
+        vk::Stream::get().upload(ti.ptr, rgb.data(), rgb.size());
+        Tensor tg = arena_tensor(arena, DType::U8, ((int64_t)Ho * Wo + 3) / 4 * 4);
+        Tensor tr = arena_tensor(arena, DType::U8, ((int64_t)Ho * Wo + 3) / 4 * 4);
+        guided_binarize(tg, tp, tm, ti, Ho, Wo, Ho, Wo, t, std::min(0.1f, t), o.eps);
+        resize_binarize(tr, tp, Ho, Wo, t);
+        std::vector<uint8_t> g((size_t)Ho * Wo), r((size_t)Ho * Wo);
+        vk::Stream::get().download(g.data(), tg.ptr, g.size());
+        vk::Stream::get().download(r.data(), tr.ptr, r.size());
+        int differ = 0, set = 0;
+        for (size_t i = 0; i < g.size(); ++i) {
+            differ += g[i] != r[i];
+            set += r[i] != 0;
+        }
+        ++g_checks;
+        if (differ || set == 0 || set == (int)r.size()) {
+            std::printf("  FAIL %-28s %d of %zu differ, %d set\n", "guided == plain, no class", differ,
+                        g.size(), set);
+            ++g_failures;
+        } else {
+            std::printf("  ok   %-28s %d of %zu set\n", "guided == plain, no class", set, g.size());
+        }
+    }
+}
+
 void test_spatial(vk::Arena& arena) {
+    test_guided_binarize(arena);
+    test_guide_models(arena);
     {
         vk::ArenaScope scope(arena);
         const int Hi = 8, Wi = 6, C = 3, Ho = 19, Wo = 13;

@@ -286,6 +286,8 @@ void ColmapRunner::take_masking(PrepJob& prep) {
     prep.mask_prompt = _live.mask_prompt;
     prep.mask_negative_prompt = _live.mask_negative_prompt;
     prep.mask_feature_prompt = _live.mask_feature_prompt;
+    prep.mask_feature_model_path = _live.mask_feature_model_path;
+    prep.mask_refine_sky = _live.mask_refine_sky;
     prep.mask_keep_subject = _live.mask_keep_subject;
     prep.mask_max_image_size = _live.mask_max_image_size;
     prep.mask_dilate_ratio = _live.mask_dilate_ratio;
@@ -480,6 +482,8 @@ PrepJob ColmapRunner::prep_job(const ColmapJob& job) {
     pj.mask_clicks = job.mask_clicks;
     pj.mask_model_path = job.mask_model_path;
     pj.mask_detector_path = job.mask_detector_path;
+    pj.mask_feature_model_path = job.mask_feature_model_path;
+    pj.mask_refine_sky = job.mask_refine_sky;
     pj.mask_detector_threshold = job.mask_detector_threshold;
     return pj;
 }

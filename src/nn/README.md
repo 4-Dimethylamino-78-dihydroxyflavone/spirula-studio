@@ -101,6 +101,36 @@ more than the arithmetic.
   and merges the partial softmaxes in a second pass — see below for why that is
   the lever this kernel responds to.
 
+### Guided binarize
+
+`guided_binarize` is `resize_binarize` for a class whose edge the image shows
+better than the network's grid does: the sky behind twigs. An output pixel at
+or above `floor` is in the class when
+
+    logit(p) + log((1-eps) N_c(x) + eps) - log((1-eps) N_r(x) + eps) > logit(threshold)
+
+with `x` the pixel's own colour and `N_c`, `N_r` the class's and the rest's
+colour Gaussians at that point of the grid, interpolated like `p`. The `eps`
+floor makes a colour far from both models a no-op, so the probability decides.
+One asymmetry: a pixel the probability alone puts in the class leaves it only
+when its luminance is under the last channel, so a pale patch of sky or a cloud
+the rest's model happens to claim stays.
+
+`guide_models` measures those models on the network's own input canvas, on the
+device and in the same submission as the forward pass. Per grid cell it sums
+the moments of the canvas pixels above `sure` (the class) and below `unsure`
+(the rest, minus every pixel the class model already explains: the network's
+own mistakes, sky it called vegetation). Each cell's `r_near` window is shrunk
+toward its `r_wide` window and that toward the whole frame by `prior`
+pseudo-samples, so local samples win where there are any; the covariance gets
+a `min_sd` floor. A frame with no class sample gets tables that reduce the
+decision to the plain threshold.
+
+The table is `kGuideChannels` = 21 floats per grid point: the class's mean (3),
+inverse covariance upper triangle (6) and log normaliser (1), the same for the
+rest, then the luminance threshold. `src/yolo/README.md` ("The sky pass") has
+what it does to a sky and what it costs.
+
 ## What the kernels are actually bound by
 
 Measured with `nn_ops_test --bench`, which runs both kernels at the shapes SAM 3

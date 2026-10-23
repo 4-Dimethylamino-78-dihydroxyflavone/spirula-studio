@@ -418,6 +418,7 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             yo.conf = s.opts.threshold;
             yo.img_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
             yo.classes = s.pos_ids;
+            yo.refine = s.opts.refine_sky;
             yo.classes.insert(yo.classes.end(), s.neg_ids.begin(), s.neg_ids.end());
             std::vector<yolo::Detection> found =
                 s.pos_ids.empty() ? std::vector<yolo::Detection>{} : s.classes.detect(scaled, yo);
@@ -580,6 +581,7 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             yo.conf = s.opts.threshold;
             yo.img_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
             yo.classes = s.feat_ids;
+            yo.refine = s.opts.refine_sky;
             for (yolo::Detection& f : s.features.detect(scaled, yo)) {
                 sam::Detection d;
                 d.score = d.mask.iou_score = f.score;

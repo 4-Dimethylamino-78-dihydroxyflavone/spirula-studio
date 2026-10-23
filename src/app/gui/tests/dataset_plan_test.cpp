@@ -9,6 +9,7 @@
 #include "dense/Artifact.h"
 #include "data/JsonWrite.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -66,7 +67,7 @@ SfmJob video_job(const fs::path& ws) {
 }
 
 // What a finished run over `job` leaves: the folders, and the record.
-void build(const fs::path& ws, const SfmJob& job) {
+void build(const fs::path& ws, const SfmJob& job, const StepFields* masks = nullptr) {
     fs::remove_all(ws);
     for (const char* cam : {"cam0", "cam1"})
         for (const char* f : {"00010.jpg", "00020.jpg", "00030.jpg"}) {
@@ -83,7 +84,7 @@ void build(const fs::path& ws, const SfmJob& job) {
             captures.push_back(
                 {in.subdir, fs::absolute(in.path).lexically_normal().generic_string(), 0.0, true});
     rec.finish(Step::Frames, captures);
-    rec.begin(Step::Masks, masks_fields(job.prep));
+    rec.begin(Step::Masks, masks ? *masks : masks_fields(job.prep));
     rec.finish(Step::Masks);
     rec.begin(Step::Model, model_fields(job));
     rec.finish(Step::Model);
@@ -447,6 +448,32 @@ int main() {
         expect(p[Step::Model].act == Act::Reuse && p[Step::Model].masks_changed &&
                    !p.ask(),
                "... and keeps the reconstruction, noting it");
+    }
+    {   // Sharp sky edges, on a capture with a sky model of its own.
+        SfmJob sky = made;
+        sky.prep.mask_feature_model_path = "/cache/yolo26n-sem.onnx";
+        SfmJob on = sky;
+        on.prep.mask_refine_sky = true;
+        build(ws, sky);
+        expect(plan(sky)[Step::Masks].act == Act::Reuse, "sky masks: reused as made");
+        expect(plan(on)[Step::Masks].act == Act::Redo &&
+                   plan(on)[Step::Masks].why == Why::Settings,
+               "ticking Sharp sky edges redoes the masks");
+        build(ws, on);
+        expect(plan(sky)[Step::Masks].act == Act::Redo, "... and so does unticking it");
+        const SfmJob read_in_place = dropped_images(ws, sky);
+        expect(masks_in_dataset(read_in_place.prep) &&
+                   plan(read_in_place)[Step::Masks].act == Act::Redo,
+               "... also when the masks are read in place");
+        StepFields before = masks_fields(sky.prep);
+        before.erase(std::remove_if(before.begin(), before.end(),
+                                    [](const StepField& f) { return f.key == "refine_sky"; }),
+                     before.end());
+        build(ws, sky, &before);
+        expect(plan(sky)[Step::Masks].act == Act::Reuse,
+               "masks recorded before the option read as made without it");
+        expect(plan(on)[Step::Masks].act == Act::Redo, "... and ticking it still redoes them");
+        build(ws, made);
     }
     {
         SfmJob j = made;

@@ -90,6 +90,22 @@ struct MaskExportParams {
     uint32_t groups_per_row;
 };
 
+struct GuidedMaskParams {
+    uint64_t out, x, models, rgb;
+    uint32_t Ho, Wo, Hi, Wi, img_h, img_w;
+    float    threshold, floor, log_eps;
+    uint32_t groups_per_row;
+};
+
+struct GuideStatsParams {
+    uint64_t moments, x, canvas, models, total;
+    uint32_t h, w, H, W, fit_h, fit_w;
+    float    hi, lo, tau;
+    uint32_t r_near, r_wide;
+    float    prior, min_var, log_keep, darker;
+    uint32_t rest, groups_per_row;
+};
+
 struct PoolParams {
     uint64_t out, x;
     uint32_t Ho, Wo, Hi, Wi, C, kh, kw, stride_y, stride_x, pad_y, pad_x, groups_per_row;
@@ -673,6 +689,90 @@ void resize_binarize(const Tensor& out_u8, const Tensor& logits, int64_t Ho, int
     vk::SpecList spec{(uint32_t)(logits.dtype == DType::F16), 0u};
     vk::Stream::get().dispatchFlat(entry, spec, (Ho * Wo + 3) / 4, 256, &p, sizeof(p),
                                    &p.groups_per_row);
+}
+
+void guide_models(const Tensor& models, const Tensor& prob, const Tensor& canvas,
+                  int64_t fit_h, int64_t fit_w, const Tensor& scratch, const GuideStats& o) {
+    const int64_t h = prob.dim(0), w = prob.dim(1), H = canvas.dim(0), W = canvas.dim(1);
+    NN_CHECK(canvas.dtype == DType::F32 && canvas.dim(2) == 3 && h > 0 && w > 0 &&
+                 H % h == 0 && W % w == 0 && H / h == W / w && fit_h <= H && fit_w <= W,
+             "guide_models: a [%lld, %lld, 3] f32 canvas is not whole cells of a %lldx%lld grid",
+             (long long)H, (long long)W, (long long)w, (long long)h);
+    NN_CHECK(models.dtype == DType::F32 && models.numel() == h * w * kGuideChannels &&
+                 scratch.dtype == DType::F32 && scratch.numel() >= guide_scratch_elems(h, w),
+             "guide_models: models or scratch is the wrong size");
+    GuideStatsParams p{};
+    p.moments = scratch.ptr;
+    p.total = scratch.ptr + (uint64_t)(h * w * 10) * 4;
+    p.x = prob.ptr;
+    p.canvas = canvas.ptr;
+    p.models = models.ptr;
+    p.h = (uint32_t)h;
+    p.w = (uint32_t)w;
+    p.H = (uint32_t)H;
+    p.W = (uint32_t)W;
+    p.fit_h = (uint32_t)fit_h;
+    p.fit_w = (uint32_t)fit_w;
+    p.hi = o.sure;
+    p.lo = o.unsure;
+    p.tau = o.tau;
+    p.r_near = (uint32_t)o.r_near;
+    p.r_wide = (uint32_t)o.r_wide;
+    p.prior = o.prior;
+    p.min_var = o.min_sd * o.min_sd;
+    p.log_keep = std::log(1.0f - o.eps);
+    p.darker = o.darker;
+    const KernelName moments = span_entry("resample.guide_moments", {canvas, scratch, models});
+    const KernelName total = span_entry("resample.guide_total", {scratch});
+    const KernelName pool = span_entry("resample.guide_pool", {scratch, models});
+    const vk::SpecList spec{(uint32_t)(prob.dtype == DType::F16), 0u};
+    const double cells = (double)(h * w), side = 2.0 * o.r_wide + 1.0;
+    auto& s = vk::Stream::get();
+    for (uint32_t rest = 0; rest < 2; ++rest) {
+        p.rest = rest;
+        s.dispatchFlat(moments, spec, h * w, 256, &p, sizeof(p), &p.groups_per_row,
+                       cells * (double)(H / h) * (double)(W / w) * 16.0);
+        s.dispatch(total, spec, 1, 1, 1, &p, sizeof(p), cells * 10.0);
+        s.dispatchFlat(pool, spec, h * w, 256, &p, sizeof(p), &p.groups_per_row,
+                       cells * side * side * 10.0);
+    }
+}
+
+void guided_binarize(const Tensor& out_u8, const Tensor& prob, const Tensor& models,
+                     const Tensor& rgb_u8, int64_t img_h, int64_t img_w, int64_t Ho,
+                     int64_t Wo, float threshold, float floor, float eps) {
+    NN_CHECK(out_u8.dtype == DType::U8 && rgb_u8.dtype == DType::U8,
+             "guided_binarize writes u8 and reads a u8 image");
+    NN_CHECK(models.dtype == DType::F32 && models.dim(0) == prob.dim(0) &&
+                 models.dim(1) == prob.dim(1) && models.dim(2) == kGuideChannels,
+             "guided_binarize: models must be [%lld, %lld, %d] f32", (long long)prob.dim(0),
+             (long long)prob.dim(1), kGuideChannels);
+    NN_CHECK(rgb_u8.numel() >= img_h * img_w * 3 && img_h <= Ho && img_w <= Wo,
+             "guided_binarize: a %lldx%lld image does not fit", (long long)img_w,
+             (long long)img_h);
+    NN_CHECK(threshold > 0.0f && threshold < 1.0f && eps > 0.0f,
+             "guided_binarize: threshold must be in (0, 1) and eps positive");
+    const KernelName entry =
+        span_entry("resample.guided_binarize", {out_u8, prob, models, rgb_u8});
+    GuidedMaskParams p{};
+    p.out = out_u8.ptr;
+    p.x = prob.ptr;
+    p.models = models.ptr;
+    p.rgb = rgb_u8.ptr;
+    p.Ho = (uint32_t)Ho;
+    p.Wo = (uint32_t)Wo;
+    p.Hi = (uint32_t)prob.dim(0);
+    p.Wi = (uint32_t)prob.dim(1);
+    p.img_h = (uint32_t)img_h;
+    p.img_w = (uint32_t)img_w;
+    p.threshold = threshold;
+    p.floor = floor;
+    p.log_eps = std::log(eps);
+    vk::SpecList spec{(uint32_t)(prob.dtype == DType::F16), 0u};
+    const int64_t words = (Ho * Wo + 3) / 4;
+    // Four pixels a thread, each 21 bilinear taps and two Gaussians.
+    vk::Stream::get().dispatchFlat(entry, spec, words, 256, &p, sizeof(p), &p.groups_per_row,
+                                   (double)words * 1600.0);
 }
 
 }  // namespace nn

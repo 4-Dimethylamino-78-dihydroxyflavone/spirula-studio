@@ -746,6 +746,8 @@ StepFields masks_fields(const PrepJob& job) {
         add(f, "feature_prompt", "", job.mask_feature_prompt);
         if (!job.mask_feature_model_path.empty())
             add(f, "feature_model", "", file_name(job.mask_feature_model_path));
+        if (!job.mask_feature_model_path.empty())
+            add(f, "refine_sky", "", onoff(job.mask_refine_sky));
     }
     return f;
 }
@@ -1034,7 +1036,17 @@ DatasetPlan plan_dataset(const PlanJob& job, const WorkspaceState& ws,
     } else if (req.redo_masks) {
         set(mk, Act::Redo, Why::Requested);
     } else {
-        const StepFields now = masks_fields(job.prep);
+        StepFields now = masks_fields(job.prep);
+        // Masks recorded before Sharp sky edges existed were made without it.
+        const auto has_key = [](const StepFields& fs, const char* k) {
+            return std::any_of(fs.begin(), fs.end(), [&](const StepField& f) { return f.key == k; });
+        };
+        if (rm.present && !has_key(rm.fields, "refine_sky"))
+            now.erase(std::remove_if(now.begin(), now.end(),
+                                     [](const StepField& f) {
+                                         return f.key == "refine_sky" && f.value == "off";
+                                     }),
+                      now.end());
         // Masks that came with the input are there already; only a feature
         // prompt still has something to make.
         const bool features = job.prep.mask_enable && !job.prep.mask_feature_prompt.empty();

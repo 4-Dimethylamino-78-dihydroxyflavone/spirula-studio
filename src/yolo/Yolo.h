@@ -51,6 +51,10 @@ struct DetectOptions {
     // Class ids to look for; empty means every class.
     std::vector<int> classes;
     bool  masks = true;
+    // Semantic: the sky's mask decided per pixel from its probability and the
+    // image's colour, sharp round thin branches (src/yolo/README.md, "The sky
+    // pass"). A few ms a frame; every other class is thresholded as it was.
+    bool  refine = false;
 };
 
 // The head's output for one canvas, for a parity check: per anchor the box

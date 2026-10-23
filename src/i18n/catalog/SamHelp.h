@@ -301,6 +301,47 @@ SS_MSG(trk_feature_model,
        "anlamsal kontrol noktası (yolo26n-sem ya da bir dosya): hızlıdır, bunun için SAM "
        "geçişi yoktur."));
 
+SS_MSG(trk_refine_sky,
+    EN("With a YOLO26 semantic sky model: decide each sky pixel from the model's probability "
+       "and the image's own colour, so the edge round thin branches and the sky between them "
+       "are sharp to a pixel. A few ms a frame."),
+    JA("YOLO26 セマンティックの空モデルと使います。各画素をモデルの確率と画像そのものの色から"
+       "判定し、細い枝のまわりの縁や枝の間の空を 1 画素の精度で切り出します。1 フレームあたり"
+       "数ミリ秒です。"),
+    ZH_HANS("配合 YOLO26 语义天空模型使用：按模型的概率和图像本身的颜色逐个像素判断天空，"
+            "细枝周围的边缘和枝间的天空都精确到一个像素。每帧多花几毫秒。"),
+    ZH_HANT("配合 YOLO26 語意天空模型使用：按模型的機率和影像本身的顏色逐個像素判斷天空，"
+            "細枝周圍的邊緣和枝間的天空都精確到一個像素。每格多花幾毫秒。"),
+    KO("YOLO26 시맨틱 하늘 모델과 함께 씁니다. 모델의 확률과 이미지 자체의 색으로 하늘 "
+       "픽셀을 하나씩 판정해, 가는 가지 주변의 경계와 가지 사이의 하늘을 한 픽셀 정밀도로 "
+       "가릅니다. 프레임당 몇 밀리초가 더 듭니다."),
+    DE("Mit einem semantischen YOLO26-Himmelsmodell: jedes Himmelspixel aus der "
+       "Wahrscheinlichkeit des Modells und der Farbe des Bildes selbst bestimmen, sodass der "
+       "Rand um dünne Zweige und der Himmel zwischen ihnen pixelgenau werden. Einige ms pro "
+       "Bild."),
+    FR("Avec un modèle de ciel sémantique YOLO26 : décider chaque pixel de ciel d'après la "
+       "probabilité du modèle et la couleur de l'image elle-même, pour un bord net au pixel "
+       "près autour des branches fines et du ciel entre elles. Quelques ms par image."),
+    ES("Con un modelo de cielo semántico YOLO26: decide cada píxel de cielo a partir de la "
+       "probabilidad del modelo y del color de la propia imagen, para que el borde alrededor "
+       "de las ramas finas y el cielo entre ellas queden nítidos al píxel. Unos pocos ms por "
+       "fotograma."),
+    PT("Com um modelo semântico de céu YOLO26: decide cada pixel de céu pela probabilidade do "
+       "modelo e pela cor da própria imagem, para que a borda em volta de galhos finos e o céu "
+       "entre eles fiquem nítidos no pixel. Alguns ms por quadro."),
+    IT("Con un modello semantico del cielo YOLO26: decide ogni pixel di cielo dalla probabilità "
+       "del modello e dal colore dell'immagine stessa, così il bordo attorno ai rami sottili e "
+       "il cielo tra di essi sono precisi al pixel. Pochi ms per fotogramma."),
+    NL("Met een semantisch YOLO26-luchtmodel: bepaal elke luchtpixel uit de kans van het model "
+       "en de kleur van het beeld zelf, zodat de rand rond dunne takken en de lucht ertussen "
+       "op de pixel scherp zijn. Een paar ms per beeld."),
+    RU("С семантической моделью неба YOLO26: каждый пиксель неба определяется по вероятности "
+       "модели и цвету самого изображения, так что край вокруг тонких веток и небо между ними "
+       "точны до пикселя. Несколько мс на кадр."),
+    TR("Bir YOLO26 anlamsal gökyüzü modeliyle: her gökyüzü pikselini modelin olasılığından ve "
+       "görüntünün kendi renginden belirler; ince dalların çevresindeki kenar ve aralarındaki "
+       "gökyüzü piksel hassasiyetinde keskinleşir. Kare başına birkaç ms."));
+
 SS_MSG(trk_feature_out,
     EN("Where the feature masks go, one PNG per frame; without it they are not written."),
     JA("特徴点用マスクの出力先。フレームごとに 1 枚の PNG で、指定しなければ書き出しません。"),

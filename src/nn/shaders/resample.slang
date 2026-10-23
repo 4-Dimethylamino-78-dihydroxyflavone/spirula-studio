@@ -336,3 +336,233 @@ void resize_binarize(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID,
     }
     store_u32_at(p.out, w, packed);
 }
+
+// ---------------------------------------------------------------------------
+// Guided mask export: resize_binarize, each pixel also judged by its colour
+// ---------------------------------------------------------------------------
+
+// nn::kGuideChannels: per class (the named one, then the rest) mean, inverse
+// covariance upper triangle and log normaliser; then a luminance threshold.
+static const int GUIDE_CH = 21;
+
+struct GuidedMaskParams {
+    uint*  out;      // as MaskExportParams
+    uint*  x;        // [Hi, Wi] class probability
+    uint*  models;   // [Hi, Wi, GUIDE_CH] f32
+    uint*  rgb;      // [img_h, img_w, 3] u8, four to a word
+    uint   Ho;
+    uint   Wo;
+    uint   Hi;
+    uint   Wi;
+    uint   img_h;
+    uint   img_w;
+    float  threshold;
+    float  floor_p;
+    float  log_eps;
+    uint   groups_per_row;
+};
+
+float load_byte(uint* base, uint i) {
+    return float((load_u32_at(base, i >> 2u) >> ((i & 3u) * 8u)) & 255u);
+}
+
+// Squared Mahalanobis distance of `x` from the model at m[o].
+float guide_quad(float m[GUIDE_CH], int o, float3 x) {
+    float3 d = x - float3(m[o], m[o + 1], m[o + 2]);
+    return d.x * (m[o + 3] * d.x + 2.0f * (m[o + 4] * d.y + m[o + 5] * d.z)) +
+           d.y * (m[o + 6] * d.y + 2.0f * m[o + 7] * d.z) + d.z * m[o + 8] * d.z;
+}
+
+// log(N(x) * e^c + e^log_eps): a Gaussian plus a uniform floor, so a colour
+// far from both models leaves the probability to decide.
+float guide_log_density(float m[GUIDE_CH], int o, float3 x, float log_eps) {
+    float a = m[o + 9] - 0.5f * guide_quad(m, o, x);
+    float hi = max(a, log_eps);
+    return hi + log(exp(a - hi) + exp(log_eps - hi));
+}
+
+// guide_models: moments per cell, their frame total, then each cell's window
+// pooled into a Gaussian -- once for the class, once for the rest.
+struct GuideStatsParams {
+    float* moments;  // [h, w, 10]: 1, rgb, the upper triangle of rgb rgb^T
+    uint*  x;        // [h, w] class probability
+    uint*  canvas;   // [H, W, 3] f32, H / h pixels a cell
+    float* models;   // [h, w, GUIDE_CH]
+    float* total;    // [10]
+    uint   h;
+    uint   w;
+    uint   H;
+    uint   W;
+    uint   fit_h;
+    uint   fit_w;
+    float  hi;
+    float  lo;
+    float  tau;
+    uint   r_near;
+    uint   r_wide;
+    float  prior;
+    float  min_var;
+    float  log_keep;
+    float  darker;
+    uint   rest;
+    uint   groups_per_row;
+};
+
+[shader("compute")]
+[numthreads(WG, 1, 1)]
+void guide_moments(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID,
+                   uniform GuideStatsParams p) {
+    uint cell = fold_index(gid, tid, p.groups_per_row, uint(WG));
+    if (cell >= p.h * p.w) return;
+    uint s = p.H / p.h;
+    uint y0 = (cell / p.w) * s, x0 = (cell % p.w) * s;
+    float g[GUIDE_CH];
+    for (int k = 0; k < GUIDE_CH; ++k)
+        g[k] = (p.rest != 0u && k < 10) ? load_f_at(p.models, cell * uint(GUIDE_CH) + uint(k))
+                                        : 0.0f;
+    float m[10];
+    for (int k = 0; k < 10; ++k) m[k] = 0.0f;
+    // Every other row and column: a quarter of the reads, the same moments.
+    for (uint y = y0; y < min(y0 + s, p.fit_h); y += 2u)
+        for (uint x = x0; x < min(x0 + s, p.fit_w); x += 2u) {
+            float sy = max((float(y) + 0.5f) * (float(p.h) / float(p.H)) - 0.5f, 0.0f);
+            float sx = max((float(x) + 0.5f) * (float(p.w) / float(p.W)) - 0.5f, 0.0f);
+            float v = sample_bilinear(p.x, kInputF16 != 0, int(p.h), int(p.w), 1, 0, sy, sx);
+            uint o = (y * p.W + x) * 3u;
+            float3 c = float3(load_at(p.canvas, o, false), load_at(p.canvas, o + 1u, false),
+                              load_at(p.canvas, o + 2u, false));
+            // A rest sample that already looks like the class is the network's
+            // mistake (sky it called vegetation) and would teach the rest sky.
+            bool take = p.rest == 0u ? v > p.hi : (v < p.lo && guide_quad(g, 0, c) > p.tau);
+            if (!take) continue;
+            m[0] += 1.0f;
+            m[1] += c.x;
+            m[2] += c.y;
+            m[3] += c.z;
+            m[4] += c.x * c.x;
+            m[5] += c.x * c.y;
+            m[6] += c.x * c.z;
+            m[7] += c.y * c.y;
+            m[8] += c.y * c.z;
+            m[9] += c.z * c.z;
+        }
+    for (int k = 0; k < 10; ++k) store_at(p.moments, cell * 10u + uint(k), m[k]);
+}
+
+groupshared float guide_acc[WG * 10];
+
+// One workgroup.
+[shader("compute")]
+[numthreads(WG, 1, 1)]
+void guide_total(uint3 tid : SV_GroupThreadID, uniform GuideStatsParams p) {
+    float m[10];
+    for (int k = 0; k < 10; ++k) m[k] = 0.0f;
+    for (uint c = tid.x; c < p.h * p.w; c += uint(WG))
+        for (int k = 0; k < 10; ++k) m[k] += load_f_at(p.moments, c * 10u + uint(k));
+    for (int k = 0; k < 10; ++k) guide_acc[tid.x * 10u + uint(k)] = m[k];
+    GroupMemoryBarrierWithGroupSync();
+    for (uint span = uint(WG) / 2u; span > 0u; span >>= 1u) {
+        if (tid.x < span)
+            for (int k = 0; k < 10; ++k)
+                guide_acc[tid.x * 10u + uint(k)] += guide_acc[(tid.x + span) * 10u + uint(k)];
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (tid.x < 10u) store_at(p.total, tid.x, guide_acc[tid.x]);
+}
+
+void guide_window(GuideStatsParams p, int cy, int cx, int r, out float s[10]) {
+    for (int k = 0; k < 10; ++k) s[k] = 0.0f;
+    for (int y = max(cy - r, 0); y <= min(cy + r, int(p.h) - 1); ++y)
+        for (int x = max(cx - r, 0); x <= min(cx + r, int(p.w) - 1); ++x)
+            for (int k = 0; k < 10; ++k)
+                s[k] += load_f_at(p.moments, uint(y * int(p.w) + x) * 10u + uint(k));
+}
+
+// Each cell's own window shrunk toward a wider one and that toward the frame,
+// so local samples win wherever there are some.
+[shader("compute")]
+[numthreads(WG, 1, 1)]
+void guide_pool(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID,
+                uniform GuideStatsParams p) {
+    uint cell = fold_index(gid, tid, p.groups_per_row, uint(WG));
+    if (cell >= p.h * p.w) return;
+    uint base = cell * uint(GUIDE_CH) + (p.rest != 0u ? 10u : 0u);
+    float t[10];
+    for (int k = 0; k < 10; ++k) t[k] = load_f_at(p.total, uint(k));
+    if (t[0] <= 0.0f) {
+        // No samples in the frame: the uniform floor alone, and a threshold no
+        // pixel is under, which leaves guided_binarize the plain threshold.
+        for (uint k = 0u; k < 9u; ++k) store_at(p.models, base + k, 0.0f);
+        store_at(p.models, base + 9u, -1e30f);
+        if (p.rest == 0u) store_at(p.models, cell * uint(GUIDE_CH) + 20u, -1.0f);
+        return;
+    }
+    int cy = int(cell / p.w), cx = int(cell % p.w);
+    float wide[10], loc[10];
+    guide_window(p, cy, cx, int(p.r_wide), wide);
+    guide_window(p, cy, cx, int(p.r_near), loc);
+    for (int k = 0; k < 10; ++k) wide[k] += t[k] * (p.prior / t[0]);
+    float scale = p.prior / wide[0];
+    for (int k = 0; k < 10; ++k) loc[k] += wide[k] * scale;
+
+    float n = loc[0];
+    float3 mu = float3(loc[1], loc[2], loc[3]) / n;
+    float a = loc[4] / n - mu.x * mu.x + p.min_var, b = loc[5] / n - mu.x * mu.y;
+    float c = loc[6] / n - mu.x * mu.z, d = loc[7] / n - mu.y * mu.y + p.min_var;
+    float e = loc[8] / n - mu.y * mu.z, f = loc[9] / n - mu.z * mu.z + p.min_var;
+    float det = a * (d * f - e * e) - b * (b * f - c * e) + c * (b * e - c * d);
+    store_at(p.models, base + 0u, mu.x);
+    store_at(p.models, base + 1u, mu.y);
+    store_at(p.models, base + 2u, mu.z);
+    store_at(p.models, base + 3u, (d * f - e * e) / det);
+    store_at(p.models, base + 4u, (c * e - b * f) / det);
+    store_at(p.models, base + 5u, (b * e - c * d) / det);
+    store_at(p.models, base + 6u, (a * f - c * c) / det);
+    store_at(p.models, base + 7u, (b * c - a * e) / det);
+    store_at(p.models, base + 8u, (a * d - b * b) / det);
+    store_at(p.models, base + 9u, p.log_keep - 0.5f * log(det) - 1.5f * log(2.0f * NN_PI));
+    if (p.rest == 0u) {
+        float3 l = float3(0.299f, 0.587f, 0.114f);
+        float var = l.x * l.x * a + l.y * l.y * d + l.z * l.z * f +
+                    2.0f * (l.x * l.y * b + l.x * l.z * c + l.y * l.z * e);
+        store_at(p.models, cell * uint(GUIDE_CH) + 20u, dot(l, mu) - p.darker * sqrt(var));
+    }
+}
+
+[shader("compute")]
+[numthreads(WG, 1, 1)]
+void guided_binarize(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID,
+                     uniform GuidedMaskParams p) {
+    uint w = fold_index(gid, tid, p.groups_per_row, uint(WG));
+    uint total = p.Ho * p.Wo;
+    uint n_words = (total + 3u) / 4u;
+    if (w >= n_words) return;
+
+    float t_logit = log(p.threshold / (1.0f - p.threshold));
+    uint packed = 0u;
+    for (uint b = 0; b < 4u; ++b) {
+        uint idx = w * 4u + b;
+        if (idx >= total) break;
+        uint xo = idx % p.Wo;
+        uint yo = idx / p.Wo;
+        if (xo >= p.img_w || yo >= p.img_h) continue;
+        float sy = max((float(yo) + 0.5f) * (float(p.Hi) / float(p.Ho)) - 0.5f, 0.0f);
+        float sx = max((float(xo) + 0.5f) * (float(p.Wi) / float(p.Wo)) - 0.5f, 0.0f);
+        float v = sample_bilinear(p.x, kInputF16 != 0, int(p.Hi), int(p.Wi), 1, 0, sy, sx);
+        if (v < p.floor_p) continue;
+        float m[GUIDE_CH];
+        for (int c = 0; c < GUIDE_CH; ++c)
+            m[c] = sample_bilinear(p.models, false, int(p.Hi), int(p.Wi), GUIDE_CH, c, sy, sx);
+        uint px = (yo * p.img_w + xo) * 3u;
+        float3 rgb = float3(load_byte(p.rgb, px), load_byte(p.rgb, px + 1u),
+                            load_byte(p.rgb, px + 2u)) * (1.0f / 255.0f);
+        float llr = guide_log_density(m, 0, rgb, p.log_eps) -
+                    guide_log_density(m, 10, rgb, p.log_eps);
+        float pc = clamp(v, 1e-6f, 1.0f - 1e-6f);
+        // Only a pixel clearly darker than the class model leaves it: a cloud
+        // or a paler patch of sky the rest's model happens to claim stays.
+        bool keep = v > p.threshold && dot(rgb, float3(0.299f, 0.587f, 0.114f)) >= m[20];
+        if (log(pc / (1.0f - pc)) + llr > t_logit || keep) packed |= 255u << (b * 8u);
+    }
+    store_u32_at(p.out, w, packed);
+}

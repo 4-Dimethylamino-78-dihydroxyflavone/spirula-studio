@@ -60,6 +60,9 @@ struct MaskOptions {
     // in place of the main model, whatever `model` is: its classes ("sky")
     // become the feature mask with no SAM pass for them.
     std::string feature_model;
+    // A semantic YOLO26 model's sky, main or feature, decided per pixel against
+    // the image's colour: sharp round thin branches (yolo::DetectOptions::refine).
+    bool refine_sky = false;
     // Clicks seeding tracked instances. The only way to prompt a SAM 2
     // checkpoint, and usable alongside text on a SAM 3 one.
     std::vector<SeedPrompt> seeds;

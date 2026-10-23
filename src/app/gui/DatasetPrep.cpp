@@ -3302,6 +3302,7 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
     mo.neg_text = train ? job.mask_negative_prompt : "";
     mo.feature_text = features ? job.mask_feature_prompt : "";
     mo.feature_model = job.mask_feature_model_path;
+    mo.refine_sky = job.mask_refine_sky;
     mo.keep_prompted = job.mask_keep_subject;
     mo.max_size = job.mask_max_image_size;
     mo.dilate_ratio = job.mask_dilate_ratio;

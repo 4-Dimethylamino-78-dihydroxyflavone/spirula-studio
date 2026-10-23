@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <unordered_set>
 
 namespace yolo {
 namespace {
@@ -137,6 +138,10 @@ struct MaskFetch {
     void fetch(const Tensor& map, float threshold, const nn::Image& img, const Box* box,
                std::vector<uint8_t>& out) {
         nn::resize_binarize(bytes, map, Ho, Wo, threshold);
+        read(img, box, out);
+    }
+    // `bytes` as written, cropped to the image and `box`.
+    void read(const nn::Image& img, const Box* box, std::vector<uint8_t>& out) {
         vk::Stream::get().download(tmp.data(), bytes.ptr, tmp.size());
         const int W = img.width, H = img.height;
         int x0 = 0, x1 = W, y0 = 0, y1 = H;
@@ -174,6 +179,35 @@ void instance_masks(Model& m, const HeadOutputs& ho, const std::vector<float>& c
                     &cands[(size_t)i].box, dets[(size_t)i].mask);
 }
 
+// ---------------------------------------------------------------------------
+// The sky refinement (src/yolo/README.md, "The sky pass")
+// ---------------------------------------------------------------------------
+
+constexpr int   kSkyClass = 10;            // kCityscapes
+// Below it, or the threshold if lower, the colour is not consulted. 0.2 / 0.1 /
+// 0.05 left 97k / 64k / 47k px of trees_bright's halo over 3 px (205k plain),
+// with no false sky on the facade and building frames at any of them.
+constexpr float kGuideFloor = 0.1f;
+
+// The sky decided per pixel from its probability and the image, the colour
+// models measured on the device from the canvas the network saw.
+void sky_mask(vk::Arena& arena, const Tensor& pc, const Tensor& canvas, const Canvas& cv,
+              const nn::Image& img, float threshold, MaskFetch& fetch,
+              std::vector<uint8_t>& out) {
+    const int64_t h = pc.dim(0), w = pc.dim(1);
+    const nn::GuideStats gs;
+    Tensor models = nn::arena_tensor(arena, DType::F32, h, w, nn::kGuideChannels, 1, 3);
+    Tensor scratch = nn::arena_tensor(arena, DType::F32, nn::guide_scratch_elems(h, w));
+    nn::guide_models(models, pc, canvas, cv.h_fit, cv.w_fit, scratch, gs);
+    vk::Stream& s = vk::Stream::get();
+    s.flush();   // the forward runs while the image is copied up
+    Tensor rgb = nn::arena_tensor(arena, DType::U8, ((int64_t)img.data.size() + 3) / 4 * 4);
+    s.upload(rgb.ptr, img.data.data(), img.data.size());
+    nn::guided_binarize(fetch.bytes, pc, models, rgb, img.height, img.width, fetch.Ho, fetch.Wo,
+                        threshold, std::min(kGuideFloor, threshold), gs.eps);
+    fetch.read(img, nullptr, out);
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -203,11 +237,15 @@ int class_id(Task task, const std::string& name) {
 
 bool is_checkpoint(const std::string& path) {
     try {
+        // A structure-only read lists no initializers, so a weight is found
+        // where a node consumes it.
         const nn::OnnxFile f = nn::read_onnx_structure(path);
-        if (!f.find("model.0.conv.weight")) return false;
-        return f.find("model.17.classifier.1.weight") ||
-               (f.find("model.23.proto.cv3.conv.weight") &&
-                f.find("model.23.one2one_cv2.0.2.weight"));
+        std::unordered_set<std::string> used;
+        for (const nn::OnnxNode& n : f.nodes) used.insert(n.inputs.begin(), n.inputs.end());
+        auto has = [&](const char* name) { return used.count(name) != 0; };
+        if (!has("model.0.conv.weight")) return false;
+        return has("model.17.classifier.1.weight") ||
+               (has("model.23.proto.cv3.conv.weight") && has("model.23.one2one_cv2.0.2.weight"));
     } catch (const std::exception&) {
         return false;
     }
@@ -253,8 +291,14 @@ std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOpt
     // The whole canvas at image scale, so every mask row maps 1:1 onto the image.
     const int Wo = std::max(image.width, (int)std::lround(cv.W / cv.r));
     const int Ho = std::max(image.height, (int)std::lround(cv.H / cv.r));
+    // The refined sky also holds the image and one colour table on the device.
+    const uint64_t guide = o.refine && semantic
+                               ? (uint64_t)image.data.size() +
+                                     (uint64_t)nn::guide_scratch_elems(cv.H / 8, cv.W / 8) * 4 +
+                                     (uint64_t)hw / 4 * nn::kGuideChannels * 4
+                               : 0;
     m.arena.reserve(m.planArena(cv.H, cv.W) + (uint64_t)o.max_det * (uint64_t)hw * 4 +
-                    (uint64_t)Ho * (uint64_t)Wo + (16ull << 20));
+                    (uint64_t)Ho * (uint64_t)Wo + guide + (16ull << 20));
     const uint64_t cap = m.arena.capacity();
 
     std::vector<Detection> dets;
@@ -277,8 +321,11 @@ std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOpt
                 if (o.masks) {
                     Tensor pc = nn::arena_tensor(m.arena, DType::F32, ho.sem_h, ho.sem_w, 1, 1, 3);
                     nn::strided_copy(pc, ho.sem.offsetElems(c), n, 1, hp.nc, 1);
-                    fetch.fetch(pc, std::min(0.999f, std::max(0.001f, o.conf)), image, nullptr,
-                                d.mask);
+                    const float t = std::min(0.999f, std::max(0.001f, o.conf));
+                    if (o.refine && c == kSkyClass)
+                        sky_mask(m.arena, pc, img, cv, image, t, fetch, d.mask);
+                    else
+                        fetch.fetch(pc, t, image, nullptr, d.mask);
                 }
                 dets.push_back(std::move(d));
             }

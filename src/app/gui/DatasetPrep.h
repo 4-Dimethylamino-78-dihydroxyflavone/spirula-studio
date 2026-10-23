@@ -358,6 +358,7 @@ struct PrepJob {
     std::string mask_model_path;
     std::string mask_detector_path;
     std::string mask_feature_model_path;    // sam::MaskOptions::feature_model
+    bool mask_refine_sky = false;           // sam::MaskOptions::refine_sky
     float mask_detector_threshold = 0.3f;   // sam::MaskOptions::detector_threshold
 };
 

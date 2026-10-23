@@ -17031,6 +17031,63 @@ SS_MSG(mask_feature_model_help,
        "ve benzeri olarak etiketler. Gökyüzünü kendi bulamayan bir maskeleme modeli "
        "için (BiRefNet, YOLO26-seg) ya da bu işi SAM'den almak için birini seçin."));
 
+SS_MSG(mask_refine_sky,
+    EN("Sharp sky edges"),
+    JA("空の縁をくっきり"),
+    ZH_HANS("锐利的天空边缘"),
+    ZH_HANT("銳利的天空邊緣"),
+    KO("선명한 하늘 경계"),
+    DE("Scharfe Himmelskanten"),
+    FR("Bords du ciel nets"),
+    ES("Bordes del cielo nítidos"),
+    PT("Bordas do céu nítidas"),
+    IT("Bordi del cielo netti"),
+    NL("Scherpe luchtranden"),
+    RU("Чёткие края неба"),
+    TR("Keskin gökyüzü kenarları"));
+
+SS_MSG(mask_refine_sky_help,
+    EN("Decide each sky pixel from the sky model's probability and the photo's own colour, so "
+       "the edge round thin branches and the sky between close twigs come out sharp to a "
+       "pixel instead of a margin tens of pixels wide. A few milliseconds a frame."),
+    JA("空モデルの確率と写真そのものの色から空の各画素を判定します。細い枝のまわりの縁や"
+       "込み合った小枝の間の空が、数十画素幅のぼけた余白ではなく 1 画素の精度で切り出されます。"
+       "1 フレームあたり数ミリ秒です。"),
+    ZH_HANS("按天空模型的概率和照片本身的颜色逐个像素判断天空：细枝周围的边缘和密集小枝之间的"
+            "天空精确到一个像素，而不是几十个像素宽的余量。每帧多花几毫秒。"),
+    ZH_HANT("按天空模型的機率和照片本身的顏色逐個像素判斷天空：細枝周圍的邊緣和密集小枝之間的"
+            "天空精確到一個像素，而不是幾十個像素寬的餘量。每格多花幾毫秒。"),
+    KO("하늘 모델의 확률과 사진 자체의 색으로 하늘 픽셀을 하나씩 판정합니다. 가는 가지 주변의 "
+       "경계와 촘촘한 잔가지 사이의 하늘이 수십 픽셀 폭의 여백이 아니라 한 픽셀 정밀도로 "
+       "가려집니다. 프레임당 몇 밀리초가 더 듭니다."),
+    DE("Jedes Himmelspixel aus der Wahrscheinlichkeit des Himmelsmodells und der Farbe des Fotos "
+       "selbst bestimmen: Der Rand um dünne Zweige und der Himmel zwischen dichten Ästchen werden "
+       "pixelgenau statt eines Saums von Dutzenden Pixeln. Einige Millisekunden pro Bild."),
+    FR("Décider chaque pixel de ciel d'après la probabilité du modèle de ciel et la couleur de "
+       "la photo elle-même : le bord autour des branches fines et le ciel entre les rameaux "
+       "serrés sont nets au pixel près, et non une marge de dizaines de pixels. Quelques "
+       "millisecondes par image."),
+    ES("Decide cada píxel de cielo a partir de la probabilidad del modelo de cielo y del color "
+       "de la propia foto: el borde alrededor de las ramas finas y el cielo entre ramitas "
+       "apretadas quedan nítidos al píxel, no un margen de decenas de píxeles. Unos pocos "
+       "milisegundos por fotograma."),
+    PT("Decide cada pixel de céu pela probabilidade do modelo de céu e pela cor da própria foto: "
+       "a borda em volta de galhos finos e o céu entre raminhos apertados ficam nítidos no pixel, "
+       "não uma margem de dezenas de pixels. Alguns milissegundos por quadro."),
+    IT("Decide ogni pixel di cielo dalla probabilità del modello del cielo e dal colore della "
+       "foto stessa: il bordo attorno ai rami sottili e il cielo tra i rametti fitti sono precisi "
+       "al pixel, non un margine di decine di pixel. Pochi millisecondi per fotogramma."),
+    NL("Bepaal elke luchtpixel uit de kans van het luchtmodel en de kleur van de foto zelf: de "
+       "rand rond dunne takken en de lucht tussen dichte twijgjes worden op de pixel scherp, geen "
+       "zoom van tientallen pixels. Een paar milliseconden per beeld."),
+    RU("Каждый пиксель неба определяется по вероятности модели неба и цвету самого снимка: край "
+       "вокруг тонких веток и небо между густыми веточками точны до пикселя, а не полоса шириной "
+       "в десятки пикселей. Несколько миллисекунд на кадр."),
+    TR("Her gökyüzü pikselini gökyüzü modelinin olasılığından ve fotoğrafın kendi renginden "
+       "belirler: ince dalların çevresindeki kenar ve sık dalcıkların arasındaki gökyüzü, "
+       "onlarca piksellik bir pay yerine piksel hassasiyetinde çıkar. Kare başına birkaç "
+       "milisaniye."));
+
 SS_MSG(mask_subject_note,
     EN("This model finds the main subject of each frame by itself: no prompt and no "
        "clicks are needed."),

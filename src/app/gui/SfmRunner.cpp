@@ -281,6 +281,8 @@ void SfmRunner::take_masking(PrepJob& prep) {
     prep.mask_prompt = _live.prep.mask_prompt;
     prep.mask_negative_prompt = _live.prep.mask_negative_prompt;
     prep.mask_feature_prompt = _live.prep.mask_feature_prompt;
+    prep.mask_feature_model_path = _live.prep.mask_feature_model_path;
+    prep.mask_refine_sky = _live.prep.mask_refine_sky;
     prep.mask_keep_subject = _live.prep.mask_keep_subject;
     prep.mask_max_image_size = _live.prep.mask_max_image_size;
     prep.mask_dilate_ratio = _live.prep.mask_dilate_ratio;

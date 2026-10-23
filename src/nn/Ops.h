@@ -300,6 +300,41 @@ void softmax_rows(const Tensor& out, const Tensor& x);
 void resize_binarize(const Tensor& out_u8, const Tensor& logits, int64_t Ho, int64_t Wo,
                      float threshold = 0.0f);
 
+// guided_binarize's colour models, per point of the probability grid: for the
+// class and then the rest, mean (3), inverse covariance upper triangle (6) and
+// log normaliser (1); last, the luminance a pixel must fall below to leave.
+inline constexpr int kGuideChannels = 21;
+
+// How guide_models samples and pools. The defaults are what src/yolo/ tuned on
+// the sky (src/yolo/README.md, "The sky pass").
+struct GuideStats {
+    float sure = 0.8f;       // a canvas pixel this probable is a sample of the class
+    float unsure = 0.2f;     // and this improbable, a sample of the rest
+    int   r_near = 2;        // pooling windows, grid cells each side
+    int   r_wide = 8;
+    float prior = 16.0f;     // samples a wider window lends a narrower one
+    float min_sd = 0.02f;    // colour sd floor: the canvas is smoother than the image
+    float tau = 9.0f;        // d^2 under which a rest sample counts as the class
+    float darker = 2.0f;     // luminance sds under the class a pixel must fall to leave
+    float eps = 0.05f;       // the uniform share of each class density
+};
+
+inline int64_t guide_scratch_elems(int64_t h, int64_t w) { return h * w * 10 + 16; }
+
+// guided_binarize's `models` from `canvas` [H, W, 3] f32, the image `prob`
+// [h, w] was predicted from (H/h pixels a cell; [0, fit_h) x [0, fit_w) read).
+// A frame with no class sample gets models that reduce to the plain threshold.
+void guide_models(const Tensor& models, const Tensor& prob, const Tensor& canvas,
+                  int64_t fit_h, int64_t fit_w, const Tensor& scratch,
+                  const GuideStats& o = {});
+
+// resize_binarize of a probability `prob`, each output pixel judged with the
+// [img_h, img_w, 3] u8 image too; the layout and rule are src/nn/README.md's
+// "Guided binarize". Pixels past the image, or under `floor`, write 0.
+void guided_binarize(const Tensor& out_u8, const Tensor& prob, const Tensor& models,
+                     const Tensor& rgb_u8, int64_t img_h, int64_t img_w, int64_t Ho,
+                     int64_t Wo, float threshold, float floor, float eps);
+
 // ================
 // Gather / shuffle
 // ================

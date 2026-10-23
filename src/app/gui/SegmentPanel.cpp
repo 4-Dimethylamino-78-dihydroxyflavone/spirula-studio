@@ -529,7 +529,8 @@ void SegmentPanel::start_job(const MaskSettings& s,
                               std::to_string(settings.threshold) + "|" +
                               std::to_string(settings.nms) + "|" +
                               std::to_string(settings.box_threshold) + "|" +
-                              std::to_string(settings.boundary_ratio());
+                              std::to_string(settings.boundary_ratio()) + "|" +
+                              std::to_string((int)settings.refine_sky);
             const std::string model_key =
                 model.model + "|" + model.detector + "|" + model.feature_model;
             if (!classes)
@@ -548,6 +549,7 @@ void SegmentPanel::start_job(const MaskSettings& s,
                 mo.neg_text = negative;
                 mo.feature_text = feature;
                 mo.feature_model = model.feature_model;
+                mo.refine_sky = settings.refine_sky && !model.feature_model.empty();
                 mo.keep_prompted = settings.keep_subject;
                 mo.max_size = settings.max_image_size;
                 mo.threshold = settings.threshold;

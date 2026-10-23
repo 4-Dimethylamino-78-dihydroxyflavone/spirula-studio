@@ -16526,6 +16526,282 @@ SS_MSG(license_gdino_summary,
        "Onaylanacak olağandışı bir şey yok; uygulama küçük kalsın diye birlikte "
        "gelmez, indirilir."));
 
+SS_MSG(model_yolo26n_seg_label,
+    EN("YOLO26n-seg (class names, fastest)"),
+    JA("YOLO26n-seg（クラス名、最速）"),
+    ZH_HANS("YOLO26n-seg（类别名称，最快）"),
+    ZH_HANT("YOLO26n-seg（類別名稱，最快）"),
+    KO("YOLO26n-seg(클래스 이름, 가장 빠름)"),
+    DE("YOLO26n-seg (Klassennamen, am schnellsten)"),
+    FR("YOLO26n-seg (noms de classes, le plus rapide)"),
+    ES("YOLO26n-seg (nombres de clase, el más rápido)"),
+    PT("YOLO26n-seg (nomes de classe, o mais rápido)"),
+    IT("YOLO26n-seg (nomi di classe, il più veloce)"),
+    NL("YOLO26n-seg (klassenamen, snelst)"),
+    RU("YOLO26n-seg (имена классов, самый быстрый)"),
+    TR("YOLO26n-seg (sınıf adları, en hızlı)"));
+
+SS_MSG(model_yolo26n_seg_blurb,
+    EN("Ultralytics' smallest instance model: masks the 80 everyday classes it "
+       "knows (person, car, dog, backpack...) when the prompt names them, about "
+       "four times faster than BiRefNet Lite, with coarser edges. 11 MB, AGPL-3.0."),
+    JA("Ultralytics の最小のインスタンスモデル。プロンプトで名指しした、学習済みの "
+       "80 の日常的なクラス（人、車、犬、リュックなど）をマスクします。BiRefNet "
+       "Lite の約 4 倍速く、輪郭は粗めです。11 MB、AGPL-3.0。"),
+    ZH_HANS("Ultralytics 最小的实例分割模型：提示词点名时，给它认识的 80 个日常类别"
+            "（人、汽车、狗、背包……）打蒙版，比 BiRefNet Lite 快约四倍，边缘较粗糙。"
+            "11 MB，AGPL-3.0。"),
+    ZH_HANT("Ultralytics 最小的實例分割模型：提示詞點名時，給它認識的 80 個日常類別"
+            "（人、汽車、狗、背包……）打遮罩，比 BiRefNet Lite 快約四倍，邊緣較粗糙。"
+            "11 MB，AGPL-3.0。"),
+    KO("Ultralytics의 가장 작은 인스턴스 모델: 프롬프트에 적은, 알고 있는 80가지 일상 "
+       "클래스(사람, 자동차, 개, 배낭 등)를 마스크합니다. BiRefNet Lite보다 약 네 배 "
+       "빠르고 윤곽은 거친 편입니다. 11 MB, AGPL-3.0."),
+    DE("Das kleinste Instanzmodell von Ultralytics: maskiert die 80 Alltagsklassen, "
+       "die es kennt (Person, Auto, Hund, Rucksack ...), wenn der Prompt sie nennt, "
+       "etwa viermal so schnell wie BiRefNet Lite, mit gröberen Kanten. 11 MB, "
+       "AGPL-3.0."),
+    FR("Le plus petit modèle d'instances d'Ultralytics : masque les 80 classes "
+       "courantes qu'il connaît (personne, voiture, chien, sac à dos...) quand la "
+       "consigne les nomme, environ quatre fois plus vite que BiRefNet Lite, avec "
+       "des bords plus grossiers. 11 Mo, AGPL-3.0."),
+    ES("El modelo de instancias más pequeño de Ultralytics: enmascara las 80 clases "
+       "cotidianas que conoce (persona, coche, perro, mochila...) cuando la "
+       "indicación las nombra, unas cuatro veces más rápido que BiRefNet Lite, con "
+       "bordes más toscos. 11 MB, AGPL-3.0."),
+    PT("O menor modelo de instâncias da Ultralytics: mascara as 80 classes do dia a "
+       "dia que conhece (pessoa, carro, cão, mochila...) quando o comando as nomeia, "
+       "cerca de quatro vezes mais rápido que o BiRefNet Lite, com bordas mais "
+       "grosseiras. 11 MB, AGPL-3.0."),
+    IT("Il più piccolo modello a istanze di Ultralytics: maschera le 80 classi di uso "
+       "comune che conosce (persona, auto, cane, zaino...) quando il prompt le nomina, "
+       "circa quattro volte più veloce di BiRefNet Lite, con bordi più grossolani. "
+       "11 MB, AGPL-3.0."),
+    NL("Het kleinste instantiemodel van Ultralytics: maskeert de 80 alledaagse klassen "
+       "die het kent (persoon, auto, hond, rugzak ...) als de prompt ze noemt, "
+       "ongeveer vier keer zo snel als BiRefNet Lite, met grovere randen. 11 MB, "
+       "AGPL-3.0."),
+    RU("Самая маленькая модель экземпляров от Ultralytics: маскирует 80 известных ей "
+       "повседневных классов (человек, машина, собака, рюкзак...), когда запрос их "
+       "называет, примерно вчетверо быстрее BiRefNet Lite, с более грубыми краями. "
+       "11 МБ, AGPL-3.0."),
+    TR("Ultralytics'in en küçük örnek modeli: istem adlarını yazınca bildiği 80 "
+       "gündelik sınıfı (kişi, araba, köpek, sırt çantası...) maskeler; BiRefNet "
+       "Lite'tan yaklaşık dört kat hızlı, kenarları daha kaba. 11 MB, AGPL-3.0."));
+
+SS_MSG(model_yolo26s_seg_label,
+    EN("YOLO26s-seg (class names, more careful)"),
+    JA("YOLO26s-seg（クラス名、より丁寧）"),
+    ZH_HANS("YOLO26s-seg（类别名称，更细致）"),
+    ZH_HANT("YOLO26s-seg（類別名稱，更細緻）"),
+    KO("YOLO26s-seg(클래스 이름, 더 꼼꼼함)"),
+    DE("YOLO26s-seg (Klassennamen, sorgfältiger)"),
+    FR("YOLO26s-seg (noms de classes, plus soigné)"),
+    ES("YOLO26s-seg (nombres de clase, más cuidadoso)"),
+    PT("YOLO26s-seg (nomes de classe, mais cuidadoso)"),
+    IT("YOLO26s-seg (nomi di classe, più accurato)"),
+    NL("YOLO26s-seg (klassenamen, zorgvuldiger)"),
+    RU("YOLO26s-seg (имена классов, точнее)"),
+    TR("YOLO26s-seg (sınıf adları, daha özenli)"));
+
+SS_MSG(model_yolo26s_seg_blurb,
+    EN("The small YOLO26: the same 80 classes, missed less often and with cleaner "
+       "edges, for a third more time per frame. 42 MB, AGPL-3.0."),
+    JA("小型の YOLO26。同じ 80 クラスを見落としにくく、輪郭もきれいです。1 フレーム"
+       "あたりの時間は 3 割ほど増えます。42 MB、AGPL-3.0。"),
+    ZH_HANS("小型的 YOLO26：同样的 80 个类别，漏得更少、边缘更干净，每帧多花三分之一"
+            "的时间。42 MB，AGPL-3.0。"),
+    ZH_HANT("小型的 YOLO26：同樣的 80 個類別，漏得更少、邊緣更乾淨，每格多花三分之一"
+            "的時間。42 MB，AGPL-3.0。"),
+    KO("소형 YOLO26: 같은 80가지 클래스를 덜 놓치고 윤곽도 더 깔끔합니다. 프레임당 "
+       "시간은 3분의 1쯤 늘어납니다. 42 MB, AGPL-3.0."),
+    DE("Das kleine YOLO26: dieselben 80 Klassen, seltener übersehen und mit "
+       "saubereren Kanten, für ein Drittel mehr Zeit pro Bild. 42 MB, AGPL-3.0."),
+    FR("Le petit YOLO26 : les mêmes 80 classes, moins souvent manquées et avec des "
+       "bords plus nets, pour un tiers de temps en plus par image. 42 Mo, AGPL-3.0."),
+    ES("El YOLO26 pequeño: las mismas 80 clases, que se le escapan menos y con bordes "
+       "más limpios, por un tercio más de tiempo por fotograma. 42 MB, AGPL-3.0."),
+    PT("O YOLO26 pequeno: as mesmas 80 classes, perdidas com menos frequência e com "
+       "bordas mais limpas, por um terço a mais de tempo por quadro. 42 MB, AGPL-3.0."),
+    IT("Il piccolo YOLO26: le stesse 80 classi, mancate meno spesso e con bordi più "
+       "puliti, per un terzo di tempo in più per fotogramma. 42 MB, AGPL-3.0."),
+    NL("De kleine YOLO26: dezelfde 80 klassen, minder vaak gemist en met schonere "
+       "randen, voor een derde meer tijd per frame. 42 MB, AGPL-3.0."),
+    RU("Малая YOLO26: те же 80 классов, пропускает реже и с более чистыми краями, на "
+       "треть дольше на кадр. 42 МБ, AGPL-3.0."),
+    TR("Küçük YOLO26: aynı 80 sınıf, daha az kaçırır ve kenarları daha temizdir; kare "
+       "başına üçte bir daha uzun sürer. 42 MB, AGPL-3.0."));
+
+SS_MSG(model_yolo26n_sem_label,
+    EN("YOLO26n-sem (sky, fastest)"),
+    JA("YOLO26n-sem（空、最速）"),
+    ZH_HANS("YOLO26n-sem（天空，最快）"),
+    ZH_HANT("YOLO26n-sem（天空，最快）"),
+    KO("YOLO26n-sem(하늘, 가장 빠름)"),
+    DE("YOLO26n-sem (Himmel, am schnellsten)"),
+    FR("YOLO26n-sem (ciel, le plus rapide)"),
+    ES("YOLO26n-sem (cielo, el más rápido)"),
+    PT("YOLO26n-sem (céu, o mais rápido)"),
+    IT("YOLO26n-sem (cielo, il più veloce)"),
+    NL("YOLO26n-sem (lucht, snelst)"),
+    RU("YOLO26n-sem (небо, самый быстрый)"),
+    TR("YOLO26n-sem (gökyüzü, en hızlı)"));
+
+SS_MSG(model_yolo26n_sem_blurb,
+    EN("Labels every pixel of a street scene, sky, vegetation, building, road and so "
+       "on, in one quick pass; the sky field is answered from it. Daylight sky only, "
+       "and thin branches keep a rim of sky. 6 MB, AGPL-3.0."),
+    JA("街の風景の全画素に、空・植生・建物・道路などのラベルを一度の速いパスで付け"
+       "ます。空の欄はこれで答えます。昼間の空のみで、細い枝の周りには空が縁として"
+       "残ります。6 MB、AGPL-3.0。"),
+    ZH_HANS("一遍快速处理，给街景的每个像素标上天空、植被、建筑、道路等；天空一栏由"
+            "它来回答。只认白天的天空，细枝周围会留一圈天空。6 MB，AGPL-3.0。"),
+    ZH_HANT("一遍快速處理，給街景的每個像素標上天空、植被、建築、道路等；天空一欄由"
+            "它來回答。只認白天的天空，細枝周圍會留一圈天空。6 MB，AGPL-3.0。"),
+    KO("거리 풍경의 모든 픽셀에 하늘, 초목, 건물, 도로 등의 이름표를 한 번의 빠른 "
+       "패스로 붙입니다. 하늘 칸은 이것으로 답합니다. 낮 하늘만 알아보고, 가는 가지 "
+       "둘레에는 하늘이 테두리처럼 남습니다. 6 MB, AGPL-3.0."),
+    DE("Benennt jedes Pixel einer Straßenszene, Himmel, Bewuchs, Gebäude, Straße und "
+       "so weiter, in einem schnellen Durchgang; das Himmelsfeld wird daraus "
+       "beantwortet. Nur Tageshimmel, und um dünne Äste bleibt ein Saum Himmel "
+       "stehen. 6 MB, AGPL-3.0."),
+    FR("Étiquette chaque pixel d'une scène de rue, ciel, végétation, bâtiment, route "
+       "et ainsi de suite, en une passe rapide ; le champ du ciel y puise sa réponse. "
+       "Ciel de jour seulement, et les branches fines gardent un liseré de ciel. "
+       "6 Mo, AGPL-3.0."),
+    ES("Etiqueta cada píxel de una escena urbana, cielo, vegetación, edificio, calzada "
+       "y demás, en una pasada rápida; el campo del cielo se responde con él. Solo "
+       "cielo diurno, y las ramas finas conservan un ribete de cielo. 6 MB, AGPL-3.0."),
+    PT("Rotula cada pixel de uma cena de rua, céu, vegetação, prédio, via e assim por "
+       "diante, numa passada rápida; o campo do céu é respondido por ele. Só céu "
+       "diurno, e galhos finos ficam com uma borda de céu. 6 MB, AGPL-3.0."),
+    IT("Etichetta ogni pixel di una scena stradale, cielo, vegetazione, edificio, "
+       "strada e così via, in una sola passata veloce; il campo del cielo trova lì la "
+       "risposta. Solo cielo diurno, e i rami sottili tengono un bordo di cielo. "
+       "6 MB, AGPL-3.0."),
+    NL("Benoemt elke pixel van een straatbeeld, lucht, begroeiing, gebouw, weg "
+       "enzovoort, in één snelle doorgang; het luchtveld wordt daaruit beantwoord. "
+       "Alleen daglucht, en om dunne takken blijft een rand lucht staan. 6 MB, "
+       "AGPL-3.0."),
+    RU("Размечает каждый пиксель уличной сцены, небо, зелень, здание, дорогу и так "
+       "далее, за один быстрый проход; поле неба берёт ответ из него. Только дневное "
+       "небо, а вокруг тонких веток остаётся кайма неба. 6 МБ, AGPL-3.0."),
+    TR("Bir sokak sahnesinin her pikseline gökyüzü, bitki örtüsü, bina, yol ve "
+       "benzeri etiketleri tek hızlı geçişte verir; gökyüzü alanı buradan yanıtlanır. "
+       "Yalnızca gündüz gökyüzü; ince dalların çevresinde bir şerit gökyüzü kalır. "
+       "6 MB, AGPL-3.0."));
+
+SS_MSG(model_yolo26s_sem_label,
+    EN("YOLO26s-sem (sky, more careful)"),
+    JA("YOLO26s-sem（空、より丁寧）"),
+    ZH_HANS("YOLO26s-sem（天空，更细致）"),
+    ZH_HANT("YOLO26s-sem（天空，更細緻）"),
+    KO("YOLO26s-sem(하늘, 더 꼼꼼함)"),
+    DE("YOLO26s-sem (Himmel, sorgfältiger)"),
+    FR("YOLO26s-sem (ciel, plus soigné)"),
+    ES("YOLO26s-sem (cielo, más cuidadoso)"),
+    PT("YOLO26s-sem (céu, mais cuidadoso)"),
+    IT("YOLO26s-sem (cielo, più accurato)"),
+    NL("YOLO26s-sem (lucht, zorgvuldiger)"),
+    RU("YOLO26s-sem (небо, точнее)"),
+    TR("YOLO26s-sem (gökyüzü, daha özenli)"));
+
+SS_MSG(model_yolo26s_sem_blurb,
+    EN("The small semantic YOLO26: the same labels with a slightly tighter sky edge, "
+       "for twice the time per frame. 25 MB, AGPL-3.0."),
+    JA("小型のセマンティック YOLO26。同じラベルで、空の縁が少し締まります。1 フレーム"
+       "あたりの時間は 2 倍です。25 MB、AGPL-3.0。"),
+    ZH_HANS("小型的语义 YOLO26：同样的标签，天空边缘稍紧一些，每帧时间翻倍。25 MB，"
+            "AGPL-3.0。"),
+    ZH_HANT("小型的語義 YOLO26：同樣的標籤，天空邊緣稍緊一些，每格時間翻倍。25 MB，"
+            "AGPL-3.0。"),
+    KO("소형 시맨틱 YOLO26: 같은 이름표에 하늘 가장자리가 조금 더 조입니다. 프레임당 "
+       "시간은 두 배입니다. 25 MB, AGPL-3.0."),
+    DE("Das kleine semantische YOLO26: dieselben Labels mit einer etwas engeren "
+       "Himmelskante, für die doppelte Zeit pro Bild. 25 MB, AGPL-3.0."),
+    FR("Le petit YOLO26 sémantique : les mêmes étiquettes avec un bord de ciel un peu "
+       "plus serré, pour deux fois plus de temps par image. 25 Mo, AGPL-3.0."),
+    ES("El YOLO26 semántico pequeño: las mismas etiquetas con un borde del cielo algo "
+       "más ajustado, por el doble de tiempo por fotograma. 25 MB, AGPL-3.0."),
+    PT("O YOLO26 semântico pequeno: os mesmos rótulos com uma borda do céu um pouco "
+       "mais justa, pelo dobro do tempo por quadro. 25 MB, AGPL-3.0."),
+    IT("Il piccolo YOLO26 semantico: le stesse etichette con un bordo del cielo un po' "
+       "più stretto, per il doppio del tempo per fotogramma. 25 MB, AGPL-3.0."),
+    NL("De kleine semantische YOLO26: dezelfde labels met een iets strakkere "
+       "luchtrand, voor twee keer zoveel tijd per frame. 25 MB, AGPL-3.0."),
+    RU("Малая семантическая YOLO26: те же метки с чуть более плотным краем неба, вдвое "
+       "дольше на кадр. 25 МБ, AGPL-3.0."),
+    TR("Küçük anlamsal YOLO26: aynı etiketler, gökyüzü kenarı biraz daha sıkı; kare "
+       "başına iki kat süre. 25 MB, AGPL-3.0."));
+
+SS_MSG(license_yolo_title,
+    EN("Ultralytics YOLO License (AGPL-3.0)"),
+    JA("Ultralytics YOLO ライセンス（AGPL-3.0）"),
+    ZH_HANS("Ultralytics YOLO 许可协议（AGPL-3.0）"),
+    ZH_HANT("Ultralytics YOLO 授權條款（AGPL-3.0）"),
+    KO("Ultralytics YOLO 라이선스(AGPL-3.0)"),
+    DE("Ultralytics-YOLO-Lizenz (AGPL-3.0)"),
+    FR("Licence Ultralytics YOLO (AGPL-3.0)"),
+    ES("Licencia de Ultralytics YOLO (AGPL-3.0)"),
+    PT("Licença do Ultralytics YOLO (AGPL-3.0)"),
+    IT("Licenza Ultralytics YOLO (AGPL-3.0)"),
+    NL("Ultralytics YOLO-licentie (AGPL-3.0)"),
+    RU("Лицензия Ultralytics YOLO (AGPL-3.0)"),
+    TR("Ultralytics YOLO Lisansı (AGPL-3.0)"));
+
+SS_MSG(license_yolo_summary,
+    EN("The YOLO26 weights are released by Ultralytics under the GNU AGPL-3.0. "
+       "Masking your own captures with them is free. Software that is distributed, "
+       "or offered as a service, together with them must be published under the same "
+       "licence, unless an Ultralytics Enterprise License covers it."),
+    JA("YOLO26 の重みは Ultralytics が GNU AGPL-3.0 で公開しています。自分の撮影素材"
+       "をマスクするのに使うのは自由です。これらと一緒に配布する、またはサービスとして"
+       "提供するソフトウェアは、Ultralytics の Enterprise License が及ばない限り、同じ"
+       "ライセンスで公開しなければなりません。"),
+    ZH_HANS("YOLO26 权重由 Ultralytics 以 GNU AGPL-3.0 发布。用它们给自己的素材打蒙版"
+            "是免费的。与之一起分发或作为服务提供的软件，必须以同一许可协议公开，除非"
+            "有 Ultralytics 企业许可覆盖。"),
+    ZH_HANT("YOLO26 權重由 Ultralytics 以 GNU AGPL-3.0 發布。用它們給自己的素材打遮罩"
+            "是免費的。與之一起散布或作為服務提供的軟體，必須以同一授權條款公開，除非"
+            "有 Ultralytics 企業授權涵蓋。"),
+    KO("YOLO26 가중치는 Ultralytics가 GNU AGPL-3.0으로 공개합니다. 자기 촬영분을 "
+       "마스크하는 데 쓰는 것은 자유입니다. 이와 함께 배포하거나 서비스로 제공하는 "
+       "소프트웨어는 Ultralytics Enterprise License가 적용되지 않는 한 같은 라이선스로 "
+       "공개해야 합니다."),
+    DE("Die YOLO26-Gewichte veröffentlicht Ultralytics unter der GNU AGPL-3.0. Eigene "
+       "Aufnahmen damit zu maskieren ist frei. Software, die zusammen mit ihnen "
+       "verbreitet oder als Dienst angeboten wird, muss unter derselben Lizenz "
+       "veröffentlicht werden, sofern keine Ultralytics Enterprise License sie "
+       "abdeckt."),
+    FR("Les poids YOLO26 sont publiés par Ultralytics sous GNU AGPL-3.0. Masquer ses "
+       "propres prises de vue avec eux est libre. Un logiciel distribué, ou proposé "
+       "comme service, avec eux doit être publié sous la même licence, sauf si une "
+       "Enterprise License d'Ultralytics le couvre."),
+    ES("Los pesos de YOLO26 los publica Ultralytics bajo la GNU AGPL-3.0. Enmascarar "
+       "las propias capturas con ellos es libre. El software que se distribuya, o se "
+       "ofrezca como servicio, junto con ellos debe publicarse bajo la misma licencia, "
+       "salvo que lo cubra una Enterprise License de Ultralytics."),
+    PT("Os pesos do YOLO26 são publicados pela Ultralytics sob a GNU AGPL-3.0. "
+       "Mascarar as próprias capturas com eles é livre. Um software distribuído, ou "
+       "oferecido como serviço, junto com eles tem de ser publicado sob a mesma "
+       "licença, salvo se uma Enterprise License da Ultralytics o cobrir."),
+    IT("I pesi di YOLO26 sono pubblicati da Ultralytics con licenza GNU AGPL-3.0. "
+       "Mascherare le proprie riprese con essi è libero. Il software distribuito, o "
+       "offerto come servizio, insieme a essi va pubblicato con la stessa licenza, "
+       "salvo che lo copra una Enterprise License di Ultralytics."),
+    NL("De YOLO26-gewichten brengt Ultralytics uit onder de GNU AGPL-3.0. Eigen "
+       "opnamen ermee maskeren is vrij. Software die samen met ze wordt verspreid of "
+       "als dienst wordt aangeboden, moet onder dezelfde licentie worden "
+       "gepubliceerd, tenzij een Ultralytics Enterprise License haar dekt."),
+    RU("Веса YOLO26 выпущены Ultralytics под GNU AGPL-3.0. Маскировать ими "
+       "собственные съёмки можно свободно. Программы, распространяемые вместе с ними "
+       "или предлагаемые как сервис, должны публиковаться под той же лицензией, если "
+       "их не покрывает Ultralytics Enterprise License."),
+    TR("YOLO26 ağırlıklarını Ultralytics GNU AGPL-3.0 ile yayımlar. Kendi "
+       "çekimlerinizi onlarla maskelemek serbesttir. Onlarla birlikte dağıtılan ya da "
+       "hizmet olarak sunulan yazılım, bir Ultralytics Enterprise License kapsamında "
+       "değilse aynı lisansla yayımlanmalıdır."));
+
 SS_MSG(license_birefnet_title,
     EN("BiRefNet License (MIT)"),
     JA("BiRefNet ライセンス（MIT）"),
@@ -16628,6 +16904,132 @@ SS_MSG(license_full_text,
     DE("Vollständiger Text"), FR("Texte intégral"), ES("Texto completo"),
     PT("Texto completo"), IT("Testo completo"), NL("Volledige tekst"),
     RU("Полный текст"), TR("Tam metin"));
+
+SS_MSG(mask_classes_note,
+    EN("This model masks named classes only: the prompt lists names from its class "
+       "table (person, bicycle, car, dog...), and clicks are not read. For anything "
+       "it has no name for, pick a SAM model."),
+    JA("このモデルは名前のあるクラスだけをマスクします。プロンプトにはクラス表の名前"
+       "（person、bicycle、car、dog など）を並べ、クリックは読まれません。名前のない"
+       "ものには SAM モデルを選んでください。"),
+    ZH_HANS("这个模型只给有名字的类别打蒙版：提示词里列它类别表中的名称（person、"
+            "bicycle、car、dog……），点击不会被读取。它没有名字的东西，请选 SAM 模型。"),
+    ZH_HANT("這個模型只給有名字的類別打遮罩：提示詞裡列它類別表中的名稱（person、"
+            "bicycle、car、dog……），點擊不會被讀取。它沒有名字的東西，請選 SAM 模型。"),
+    KO("이 모델은 이름이 있는 클래스만 마스크합니다. 프롬프트에는 클래스 표의 이름"
+       "(person, bicycle, car, dog 등)을 적고, 클릭은 읽지 않습니다. 이름이 없는 것은 "
+       "SAM 모델을 고르세요."),
+    DE("Dieses Modell maskiert nur benannte Klassen: Der Prompt zählt Namen aus seiner "
+       "Klassentabelle auf (person, bicycle, car, dog ...), Klicks werden nicht "
+       "gelesen. Für alles, wofür es keinen Namen hat, ein SAM-Modell wählen."),
+    FR("Ce modèle ne masque que des classes nommées : la consigne énumère des noms de "
+       "sa table de classes (person, bicycle, car, dog...), et les clics ne sont pas "
+       "lus. Pour tout ce qu'il ne sait pas nommer, choisissez un modèle SAM."),
+    ES("Este modelo solo enmascara clases con nombre: la indicación enumera nombres de "
+       "su tabla de clases (person, bicycle, car, dog...), y los clics no se leen. "
+       "Para lo que no sabe nombrar, elija un modelo SAM."),
+    PT("Este modelo só mascara classes com nome: o comando lista nomes da sua tabela "
+       "de classes (person, bicycle, car, dog...), e os cliques não são lidos. Para o "
+       "que ele não sabe nomear, escolha um modelo SAM."),
+    IT("Questo modello maschera solo classi con un nome: il prompt elenca nomi della "
+       "sua tabella di classi (person, bicycle, car, dog...), e i clic non vengono "
+       "letti. Per ciò che non sa nominare, scegliere un modello SAM."),
+    NL("Dit model maskeert alleen benoemde klassen: de prompt somt namen uit zijn "
+       "klassentabel op (person, bicycle, car, dog ...), en klikken worden niet "
+       "gelezen. Kies voor alles waar het geen naam voor heeft een SAM-model."),
+    RU("Эта модель маскирует только именованные классы: запрос перечисляет имена из "
+       "её таблицы классов (person, bicycle, car, dog...), а клики не читаются. Для "
+       "всего, чему у неё нет имени, выберите модель SAM."),
+    TR("Bu model yalnızca adı olan sınıfları maskeler: istem, sınıf tablosundaki "
+       "adları sıralar (person, bicycle, car, dog...), tıklamalar okunmaz. Adını "
+       "bilmediği şeyler için bir SAM modeli seçin."));
+
+SS_MSG(mask_feature_model,
+    EN("Sky model"),
+    JA("空のモデル"),
+    ZH_HANS("天空模型"),
+    ZH_HANT("天空模型"),
+    KO("하늘 모델"),
+    DE("Himmelsmodell"),
+    FR("Modèle pour le ciel"),
+    ES("Modelo para el cielo"),
+    PT("Modelo para o céu"),
+    IT("Modello per il cielo"),
+    NL("Luchtmodel"),
+    RU("Модель для неба"),
+    TR("Gökyüzü modeli"));
+
+SS_MSG(mask_feature_same_model,
+    EN("The masking model itself"),
+    JA("マスク用のモデルそのもの"),
+    ZH_HANS("就用蒙版模型本身"),
+    ZH_HANT("就用遮罩模型本身"),
+    KO("마스크 모델 자체"),
+    DE("Das Maskierungsmodell selbst"),
+    FR("Le modèle de masquage lui-même"),
+    ES("El propio modelo de enmascarado"),
+    PT("O próprio modelo de máscara"),
+    IT("Il modello di mascheratura stesso"),
+    NL("Het maskermodel zelf"),
+    RU("Сама модель маскирования"),
+    TR("Maskeleme modelinin kendisi"));
+
+SS_MSG(mask_feature_model_help,
+    EN("A small separate model for the field below: it labels every pixel sky, "
+       "vegetation, building and so on, in a pass of its own on each frame, whatever "
+       "masks the rest. Pick one for a masking model that cannot find the sky by "
+       "itself (BiRefNet, YOLO26-seg), or to take that work off SAM."),
+    JA("下の欄のための小さな別モデルです。残りを何がマスクしていても、各フレームを"
+       "独自のパスで処理し、全画素に空・植生・建物などのラベルを付けます。自分では"
+       "空を見つけられないマスク用モデル（BiRefNet、YOLO26-seg）のときや、その仕事を "
+       "SAM から外したいときに選びます。"),
+    ZH_HANS("给下面那一栏用的一个小的独立模型：不管其余部分由谁打蒙版，它都对每一帧"
+            "单独跑一遍，给每个像素标上天空、植被、建筑等。蒙版模型自己找不到天空时"
+            "（BiRefNet、YOLO26-seg），或想把这份活从 SAM 手里卸下来时，就选一个。"),
+    ZH_HANT("給下面那一欄用的一個小的獨立模型：不管其餘部分由誰打遮罩，它都對每一格"
+            "單獨跑一遍，給每個像素標上天空、植被、建築等。遮罩模型自己找不到天空時"
+            "（BiRefNet、YOLO26-seg），或想把這份活從 SAM 手裡卸下來時，就選一個。"),
+    KO("아래 칸을 위한 작은 별도 모델입니다. 나머지를 무엇이 마스크하든, 각 프레임을 "
+       "따로 한 번 돌며 모든 픽셀에 하늘, 초목, 건물 등의 이름표를 붙입니다. 마스크 "
+       "모델이 스스로 하늘을 못 찾을 때(BiRefNet, YOLO26-seg)나 그 일을 SAM에서 "
+       "덜어내고 싶을 때 고르세요."),
+    DE("Ein kleines eigenes Modell für das Feld darunter: Es benennt jedes Pixel als "
+       "Himmel, Bewuchs, Gebäude und so weiter, in einem eigenen Durchgang pro Bild, "
+       "was auch immer den Rest maskiert. Eines wählen, wenn das Maskierungsmodell "
+       "den Himmel nicht selbst findet (BiRefNet, YOLO26-seg), oder um SAM diese "
+       "Arbeit abzunehmen."),
+    FR("Un petit modèle à part pour le champ ci-dessous : il étiquette chaque pixel "
+       "ciel, végétation, bâtiment et ainsi de suite, dans une passe à lui sur chaque "
+       "image, quoi que masque le reste. À choisir pour un modèle de masquage qui ne "
+       "trouve pas le ciel seul (BiRefNet, YOLO26-seg), ou pour décharger SAM de ce "
+       "travail."),
+    ES("Un pequeño modelo aparte para el campo de abajo: etiqueta cada píxel como "
+       "cielo, vegetación, edificio y demás, en una pasada propia sobre cada "
+       "fotograma, sea lo que sea lo que enmascare el resto. Elija uno para un modelo "
+       "de enmascarado que no encuentre el cielo por sí solo (BiRefNet, YOLO26-seg), "
+       "o para quitarle ese trabajo a SAM."),
+    PT("Um pequeno modelo à parte para o campo abaixo: rotula cada pixel como céu, "
+       "vegetação, prédio e assim por diante, numa passada própria sobre cada quadro, "
+       "seja o que for que mascare o resto. Escolha um para um modelo de máscara que "
+       "não ache o céu sozinho (BiRefNet, YOLO26-seg), ou para tirar esse trabalho do "
+       "SAM."),
+    IT("Un piccolo modello a parte per il campo qui sotto: etichetta ogni pixel come "
+       "cielo, vegetazione, edificio e così via, in una passata tutta sua su ogni "
+       "fotogramma, qualunque cosa mascheri il resto. Da scegliere per un modello di "
+       "mascheratura che non trova il cielo da solo (BiRefNet, YOLO26-seg), o per "
+       "togliere quel lavoro a SAM."),
+    NL("Een klein apart model voor het veld hieronder: het benoemt elke pixel als "
+       "lucht, begroeiing, gebouw enzovoort, in een eigen doorgang over elk frame, wat "
+       "de rest ook maskeert. Kies er een voor een maskermodel dat de lucht niet zelf "
+       "vindt (BiRefNet, YOLO26-seg), of om SAM dat werk uit handen te nemen."),
+    RU("Небольшая отдельная модель для поля ниже: она размечает каждый пиксель как "
+       "небо, зелень, здание и так далее, своим проходом по каждому кадру, чем бы ни "
+       "маскировалось остальное. Выберите её для модели маскирования, которая сама "
+       "неба не находит (BiRefNet, YOLO26-seg), или чтобы снять эту работу с SAM."),
+    TR("Aşağıdaki alan için küçük, ayrı bir model: geri kalanı ne maskelerse "
+       "maskelesin, her karede kendi geçişiyle her pikseli gökyüzü, bitki örtüsü, bina "
+       "ve benzeri olarak etiketler. Gökyüzünü kendi bulamayan bir maskeleme modeli "
+       "için (BiRefNet, YOLO26-seg) ya da bu işi SAM'den almak için birini seçin."));
 
 SS_MSG(mask_subject_note,
     EN("This model finds the main subject of each frame by itself: no prompt and no "

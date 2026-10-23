@@ -283,6 +283,46 @@ void draw_mask_objects(MaskSettings& settings, long long frame, const std::strin
     }
 }
 
+void draw_feature_model_picker(std::string& feature_id, FileDownload& download,
+                               const std::function<void()>& request_download) {
+    const ModelEntry* picked = feature_id.empty() ? nullptr : find_feature_model(feature_id);
+    if (!picked) feature_id.clear();
+    ImGui::SetNextItemWidth(px(260.0f));
+    if (ui::BeginCombo(dmsg::mask_feature_model,
+                       picked ? picked->label->get() : dmsg::mask_feature_same_model.get())) {
+        if (ui::Selectable(dmsg::mask_feature_same_model, !picked)) feature_id.clear();
+        for (const ModelEntry& e : feature_model_catalog()) {
+            const std::string text =
+                model_is_cached(e) ? std::string(e.label->get())
+                                   : spirula::i18n::format(dmsg::mask_model_needs_download,
+                                                           {e.label->get()});
+            if (ui::SelectableRaw(text, &e == picked)) feature_id = e.id;
+            if (ImGui::IsItemHovered()) ui::SetTooltipWrapped(*e.blurb);
+        }
+        ImGui::EndCombo();
+    }
+    ui::help_on_hover(dmsg::mask_feature_model_help);
+    if (!picked) return;
+    const bool downloading = download.state() == FileDownload::State::Running;
+    switch (mask_picker_row(true, model_is_cached(*picked), downloading)) {
+        case PickerRow::GetModel:
+            if (ui::Button(dmsg::mask_get_model)) request_download();
+            ImGui::SameLine();
+            ui::TextDisabled(dmsg::license_download_size, {human_bytes(picked->bytes)});
+            break;
+        case PickerRow::Downloading:
+            ui::ProgressBarRaw(std::max(download.progress(), 0.0f), ImVec2(260, 0),
+                               download.status().c_str());
+            ImGui::SameLine();
+            if (ui::Button(dmsg::stop)) download.cancel();
+            break;
+        default:
+            break;
+    }
+    if (download.state() == FileDownload::State::Failed)
+        ui::TextColoredWrappedRaw(kPickerErr, download.status());
+}
+
 void draw_mask_model_picker(std::string& model_id, std::string* detector_id,
                             FileDownload& download,
                             const std::function<void()>& request_download) {

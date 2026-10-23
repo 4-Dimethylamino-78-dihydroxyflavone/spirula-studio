@@ -496,11 +496,14 @@ void SegmentPanel::start_job(const MaskSettings& s,
             };
 
             const bool subject = model.kind == MaskModelKind::Subject;
+            const bool classes = model.kind == MaskModelKind::Classes;
             const std::string prompt = model.text ? settings.prompt : "";
             const std::string negative = model.text ? settings.negative_prompt : "";
-            const std::string feature = model.text ? settings.feature_prompt : "";
-            const bool wants_model =
-                subject || !prompt.empty() || !clicks.empty() || !feature.empty();
+            const std::string feature = (model.text && !classes) || !model.feature_model.empty()
+                                            ? settings.feature_prompt
+                                            : "";
+            const bool wants_model = subject || !prompt.empty() ||
+                                     (!clicks.empty() && !classes) || !feature.empty();
 #ifndef SS_BUILD_SAM
             stencil_only();
             if (wants_model)
@@ -527,10 +530,12 @@ void SegmentPanel::start_job(const MaskSettings& s,
                               std::to_string(settings.nms) + "|" +
                               std::to_string(settings.box_threshold) + "|" +
                               std::to_string(settings.boundary_ratio());
-            const std::string model_key = model.model + "|" + model.detector;
-            for (const MaskClick& c : clicks)
-                sig += "|" + std::to_string(c.object) + ":" + std::to_string(c.x) +
-                       "," + std::to_string(c.y) + (c.positive ? "+" : "-");
+            const std::string model_key =
+                model.model + "|" + model.detector + "|" + model.feature_model;
+            if (!classes)
+                for (const MaskClick& c : clicks)
+                    sig += "|" + std::to_string(c.object) + ":" + std::to_string(c.x) + "," +
+                           std::to_string(c.y) + (c.positive ? "+" : "-");
             if (j.loaded_model != model_key || j.loaded_signature != sig) {
                 set_status(j.loaded_model == model_key ? dmsg::preview_preparing
                                                        : dmsg::preview_loading_model);
@@ -542,13 +547,14 @@ void SegmentPanel::start_job(const MaskSettings& s,
                 mo.text = prompt;
                 mo.neg_text = negative;
                 mo.feature_text = feature;
+                mo.feature_model = model.feature_model;
                 mo.keep_prompted = settings.keep_subject;
                 mo.max_size = settings.max_image_size;
                 mo.threshold = settings.threshold;
                 mo.nms = settings.nms;
                 mo.dilate_ratio = settings.boundary_ratio();
                 mo.video = false;      // one still frame, no memory bank
-                for (const MaskClick& c : clicks) {
+                for (const MaskClick& c : classes ? std::vector<MaskClick>{} : clicks) {
                     sam::SeedPrompt seed;
                     seed.object = c.object;
                     seed.frame = frame.index;
@@ -1013,7 +1019,8 @@ void SegmentPanel::draw_image(MaskSettings& settings, app::FrameStencil& stencil
     const bool on_picture = mu >= 0.0f && mu < 1.0f && mv >= 0.0f && mv < 1.0f;
     const bool canvas_free = pointer && on_picture && !on_shape && _drag_handle == -1 &&
                              _draw == DrawTool::Select && !tool_consumed &&
-                             _model.kind != MaskModelKind::Subject;
+                             _model.kind != MaskModelKind::Subject &&
+                             _model.kind != MaskModelKind::Classes;
     if (!_listing.load() && !_frames.empty() && canvas_free &&
         (ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
          ImGui::IsMouseClicked(ImGuiMouseButton_Right))) {
@@ -1650,8 +1657,9 @@ void SegmentPanel::draw(MaskSettings& settings, app::FrameStencil& stencil) {
     }
 
     ui::TextDisabled(dmsg::preview_legend);
-    if (_model.text && _model.kind != MaskModelKind::Subject && !_model.empty() &&
-        !settings.feature_prompt.empty())
+    if (((_model.text && _model.kind != MaskModelKind::Classes) ||
+         !_model.feature_model.empty()) &&
+        !_model.empty() && !settings.feature_prompt.empty())
         ui::TextDisabled(dmsg::preview_legend_features);
     ImGui::Separator();
 
@@ -1729,11 +1737,17 @@ void SegmentPanel::draw(MaskSettings& settings, app::FrameStencil& stencil) {
                            : dmsg::preview_negative_help_remove);
 
     // The palette matters more here than on the dataset screen: this panel is
-    // where a prompt is actually iterated on, one try at a time.
+    // where a prompt is actually iterated on, one try at a time. A class model
+    // wants class names, which the palette's phrases are not.
     if (spirula::i18n::current() != spirula::i18n::Lang::en)
         ui::TextDisabled(dmsg::mask_english_only);
-    edited |= draw_subject_palette(settings.prompt, settings.negative_prompt,
-                                   keep);
+    if (_model.kind == MaskModelKind::Classes) {
+        ImGui::PushTextWrapPos(0.0f);
+        ui::TextDisabled(dmsg::mask_classes_note);
+        ImGui::PopTextWrapPos();
+    } else {
+        edited |= draw_subject_palette(settings.prompt, settings.negative_prompt, keep);
+    }
     }
 
     // Under the prompts because it is a property of what they matched, and it
@@ -1743,8 +1757,9 @@ void SegmentPanel::draw(MaskSettings& settings, app::FrameStencil& stencil) {
     edited |= draw_margin_slider(settings.dilate_ratio, settings.shrink_ratio, keep, -1.0f,
                                  /*inline_label=*/false);
 
-    // Below the margin, which does not apply to it.
-    if (_model.text) {
+    // Below the margin, which does not apply to it. A COCO model has no sky
+    // class, so it takes the field only with a sky model of its own.
+    if ((_model.text && _model.kind != MaskModelKind::Classes) || !_model.feature_model.empty()) {
         ImGui::Spacing();
         ui::Text(dmsg::mask_features_only);
         ImGui::SetNextItemWidth(-1);
@@ -1753,9 +1768,11 @@ void SegmentPanel::draw(MaskSettings& settings, app::FrameStencil& stencil) {
         ui::help_on_hover(dmsg::preview_features_only_help);
     }
 
-    ImGui::Spacing();
-    ImGui::Separator();
-    draw_objects(settings, edited);
+    if (_model.kind != MaskModelKind::Classes) {
+        ImGui::Spacing();
+        ImGui::Separator();
+        draw_objects(settings, edited);
+    }
     }
 #endif
 

@@ -742,7 +742,11 @@ StepFields masks_fields(const PrepJob& job) {
         if (!job.mask_clicks.empty())
             add(f, "mask_clicks", "", clicks_digest(job.mask_clicks));
     }
-    if (feature) add(f, "feature_prompt", "", job.mask_feature_prompt);
+    if (feature) {
+        add(f, "feature_prompt", "", job.mask_feature_prompt);
+        if (!job.mask_feature_model_path.empty())
+            add(f, "feature_model", "", file_name(job.mask_feature_model_path));
+    }
     return f;
 }
 

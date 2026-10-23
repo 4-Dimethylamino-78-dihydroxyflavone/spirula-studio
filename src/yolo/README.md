@@ -1,0 +1,214 @@
+# Class-prompted instance masks, YOLO26 (`src/yolo/`)
+
+Ultralytics YOLO26 instance segmentation on the inference layer (`src/nn/`):
+an image in, one box, score, class and mask per instance out, prompted with
+COCO class names. It exists for the capture where the thing to remove is
+known by name and there are thousands of frames -- the camera holder in a 360
+capture -- which SAM answers at a quarter of a second a frame and this at a
+few hundredths.
+
+`sam::Masker` drives it (`MaskOptions::model` = a YOLO id or `.onnx` file,
+`text` = class names), so the CLI, the GUI's preview and the dataset run all
+reach it the same way; every instance becomes one detection and goes through
+the same margin, union and polarity as a prompted object. The named classes
+are *removed* by default, which is the camera-holder case.
+
+## Rules
+
+- **Vulkan only**, like every model directory on `nn/`. Built with
+  `SS_BUILD_SAM`.
+- **Model-specific things live here, never in `nn/`.** The one general op it
+  needed, padding on `nn::maxpool`, went into `nn/` and is tested there.
+- **The checkpoint is Ultralytics' own ONNX export, parsed in process.** We host
+  nothing and convert nothing; `nn/io/Onnx.cpp` reads the initializers and the
+  graph is hard-coded in `model/Model.cpp`.
+- **AGPL-3.0.** Ultralytics releases the weights under it, so every id names
+  the `yolo` licence family and the download is gated like the others
+  (`app/ModelLicenses.h`).
+
+## Checkpoints
+
+| id | file (release `v8.4.0` of `ultralytics/assets`) | bytes | params | GFLOPs at 640² |
+|---|---|---|---|---|
+| `yolo26n-seg` | `yolo26n-seg.onnx` | 11.2 MB | 3.1 M | 10.5 |
+| `yolo26s-seg` | `yolo26s-seg.onnx` | 41.9 MB | 11.5 M | 37.4 |
+
+Exported by ultralytics 8.4.38 with `end2end=True`: the one-to-one head only,
+BatchNorm fused into every conv, no DFL, no NMS. Any other `yolo26*-seg.onnx`
+from the same release should load, since every width and block count is read
+off the file; a YOLO11 export is refused at load (its box branch is 64 wide,
+the DFL bins).
+
+The same release's **semantic** exports load as `Task::Semantic` (the loader
+tells the heads apart by their initializers):
+
+| id | file | bytes | classes |
+|---|---|---|---|
+| `yolo26n-sem` | `yolo26n-sem.onnx` | 6.3 MB | 19, Cityscapes (`sky` = 10) |
+| `yolo26s-sem` | `yolo26s-sem.onnx` | 24.9 MB | the same |
+
+They share layers 0..16 with the seg model and end in `SemanticSegment`: a
+3x3 conv and a 1x1 classifier on P3, which this port follows with
+`softmax_rows`, a `strided_copy` of the named channel and `resize_binarize`
+at the probability threshold. They exist for the sky pass below.
+
+## Layout
+
+```
+Yolo.h                 the public surface: Predictor, DetectOptions, Detection, the class table
+Yolo.cpp               letterbox, host decode, device masks
+model/Fetch.{h,cpp}    the id table: URL + SHA-256, the licence family
+model/Weights.{h,cpp}  initializers -> device tensors, folded (below)
+model/Model.{h,cpp}    the forward pass, read against ultralytics' block.py / head.py
+tests/yolo_test.cpp    checkpoint gate, timing, the raw dump the parity script reads
+```
+
+## The graph on the op layer
+
+Feature maps are channel-last, so a 1x1 conv is `nn::linear` and a 3x3 is
+`nn::conv2d`. Nothing in the network depends on the grid size, so the canvas
+is the image scaled to the longest side (`img_size`, 640 by default) and padded
+right and bottom to multiples of 32 -- a 2:1 panorama runs at 640x320, not
+640x640.
+
+**No concat and no split exist on the device.** Every concat in this network is
+consumed by a 1x1 conv and every split is produced by one, so at load
+`Weights.cpp` cuts the matrices instead: a conv over `[x0 | x1 | x2]` becomes
+one GEMM per block accumulating through the epilogue's residual, and a conv
+whose output is halved becomes two GEMMs writing each half where it is read.
+That covers `C3k2.cv1` / `cv2`, `C3k.cv3`, `SPPF.cv2`, `C2PSA.cv1` / `cv2` and
+the four head concats.
+
+## Conventions that are not guessable
+
+Each was settled by the exported graph, not by the module source as first read.
+
+1. **SPPF's first conv has no activation, and the block adds its input back.**
+   YOLO26 rows pass four arguments to `SPPF` and `parse_model` only restores
+   the SiLU for the older three-argument rows; the graph shows `Conv -> MaxPool`
+   with nothing between, and an `Add` of `model.8`'s output after `cv2`.
+2. **Layer 22 is not a C3k.** `C3k2 [1024, True, 0.5, True]` sets `attn=True`,
+   and its inner module is a `Bottleneck` followed by a `PSABlock` -- the
+   initializers are `m.0.0.*` and `m.0.1.attn.*`.
+3. **Proto26 sums three levels.** P4 and P5 each go through a 1x1 and a
+   nearest upsample (x2, x4) and are *added* to P3, then `feat_fuse` and the
+   usual Proto. The semantic branch is fused away at export.
+4. **The attention's q and k are 32 wide and v is 64.** `nn::attention` takes
+   one `head_dim`, so the qkv matrix is re-laid out at load as
+   `[q heads | k heads | v heads]` with q and k zero-padded to 64 rows: a zero
+   row changes no dot product, and the scale stays `32^-0.5`.
+5. **The box branch emits distances, not bins.** Four channels, left / top /
+   right / bottom in grid units from the cell centre `(x + 0.5, y + 0.5)`,
+   times the level's stride. The anchor and stride constants in the file are
+   not read.
+
+## Decode and masks
+
+The host downloads the three head buffers (`[A, 4]`, `[A, 80]`, `[A, 32]`,
+3.9 MB at 640²), keeps every anchor whose best requested class clears the
+threshold -- compared as logits, so the sigmoid runs on survivors only -- and
+sorts by score. The one-to-one head is trained to emit one box per object, so
+there is no NMS; `DetectOptions::max_det` caps the count.
+
+Masks: the survivors' coefficients go up as `[n, 32]`, one `matmul_nt` against
+the prototypes gives `[n, hp * wp]` logits, and `resize_binarize` writes each
+row as packed bytes at the canvas size mapped to the image, thresholded at
+logit 0 (Ultralytics' `gt_(0.0)`). The host crops to the image and the box.
+Ultralytics crops at prototype resolution before upsampling; cropping after is
+a boundary-pixel difference the masking margin swallows.
+
+## Speed
+
+`spirula sam track` end to end over 40 frames (810x1080 and 1280x720 JPEGs,
+`--text person`, masks written), RTX 4060 Ti, decode and PNG encode overlapped
+with the GPU:
+
+| model | ms / frame |
+|---|---|
+| `yolo26n-seg` | 64 |
+| `yolo26n-seg --dilate-ratio 0` | 46 |
+| `yolo26s-seg` | 83 |
+| `birefnet-lite`, same loop and frames | 266 |
+
+Of the 64, about 19 ms is the host-side Euclidean margin (`core/MaskMargin.h`,
+the same for every model) and about 42 the detection: the letterbox resize, a
+480x640 forward, the decode and four masks. The forward alone on a 640x640
+canvas is 36 ms with the whole raw head downloaded (`yolo_test --repeat`); the
+first call costs ~1.8 s of pipeline creation and GEMM tiling. SAM 2.1 Tiny is
+246 ms/frame on the laptop `src/sam/README.md` measured and was not timed here.
+
+## The sky pass
+
+COCO has no sky, so a class model cannot answer `--feature-text sky` by
+itself. A semantic export can: `sam::Masker` runs one as
+`MaskOptions::feature_model` beside whatever the main model is (SAM, BiRefNet
+or a seg model), or alone, and every named class becomes one detection with
+an empty box, so the default margin does not grow the sky into the rooftops.
+
+```bash
+spirula sam track --model yolo26n-sem --text sky --out feature_masks/ --dilate-ratio 0
+spirula sam track --model yolo26n-seg --text person \
+    --feature-model yolo26n-sem --feature-text sky --feature-out feature_masks/ ...
+```
+
+In the GUI it is the "Sky model" combo under the mask model (Advanced), which
+also puts the sky field under BiRefNet and the seg models. A seg model with
+nothing named and a sky model set runs the sky pass alone, no seg forward.
+
+Measured on the RTX 4060 Ti, `trees_bright.jpg` (1920x2560, a canopy against
+open sky, Wikimedia CC0) and the 40-frame loop above:
+
+| run | ms / frame |
+|---|---|
+| `yolo26n-sem`, sky alone, track loop | 60 |
+| `yolo26n-seg` person + `yolo26n-sem` sky, same loop | 166 |
+| `yolo26n-sem` detect at `--img-size` 640 / 1024 / 1280 | 58-70 / 71-86 / 106-116 |
+| `yolo26s-sem` detect at 1024 | ~125 |
+
+What it gets right and wrong:
+
+- Open sky and the canopy silhouette are clean at every size, and the sky
+  fraction barely moves (0.685 at 640, 0.707 at 1280, 0.714 for the s model
+  at 1024): the model is not the limit there.
+- Thin twigs keep a halo of unmasked sky, 20-40 px at 640 and 10-20 px at
+  1280 on this frame, and sky *between* close twigs is not recovered: the
+  head predicts at 1/8 of the canvas and the x8 upsample cannot invent it.
+  `--img-size` is the lever, at the cost above.
+- Daylight only. A dusk sky (dark blue, no cloud texture) is labelled
+  `vegetation`: 49 k sky pixels at conf 0.5 on a 1920x2560 twilight frame,
+  72 k at 0.15, against 2.7 M of vegetation. Cityscapes has no night.
+- MoGe-2's "no geometry" mask (what `spirula geometry` could offer instead)
+  is coarser still: 80 % of the same frame, whole branches swallowed.
+
+A sharper edge would come from refining this coarse mask at full resolution
+against colour and brightness, guided by the model's own sky probability, not
+from a bigger model. Not built.
+
+## Testing
+
+```bash
+./build_vulkan/yolo_test                                   # cached checkpoint, synthetic canvas, or SKIP
+./build_vulkan/yolo_test --model yolo26n-seg --image IMG --text person --out mask.png --repeat 3
+python3 tools/yolo/compare_ort.py --onnx yolo26n-seg.onnx --image IMG --dir /tmp/yolo \
+    --test build_vulkan/yolo_test.exe [--stages]
+```
+
+The parity script exposes the graph's own pre-selection tensor as an output, so
+the comparison is over every anchor rather than the 300 the export keeps, and
+`--stages` compares each layer's output to bisect a mismatch.
+
+Measured on `yolo26n-seg` over a 640x640 letterbox of Ultralytics' bus street
+scene, all 8400 anchors, RTX 4060 Ti:
+
+| | f32 weights, `SS_NN_COOPMAT=0` | as shipped (f16, tensor cores) |
+|---|---|---|
+| boxes, max px | 9.5e-4 | 1.05 |
+| class probabilities, max | 8.3e-6 | 3.1e-2 |
+| mask coefficients, rel L2 | 1.0e-6 | 1.2e-3 |
+| prototypes, rel L2 | 1.6e-6 | 1.8e-3 |
+| the export's top-300 class ids | identical | identical |
+
+In the first column every layer's output agrees to a relative L2 between 2e-7
+and 2e-6: fp32 accumulation order and nothing else. The second column is the
+tensor-core path's fp16 operands, the same size of effect `src/moge/README.md`
+and `src/birefnet/README.md` report; neither is a quality knob.

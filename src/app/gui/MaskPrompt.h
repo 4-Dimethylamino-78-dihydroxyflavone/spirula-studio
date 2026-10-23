@@ -90,4 +90,9 @@ void draw_mask_model_picker(std::string& model_id, std::string* detector_id,
                             FileDownload& download,
                             const std::function<void()>& request_download);
 
+// The sky model combo under the mask model's: "" for the masking model itself,
+// else an id from feature_model_catalog(), with the same download row.
+void draw_feature_model_picker(std::string& feature_id, FileDownload& download,
+                               const std::function<void()>& request_download);
+
 }  // namespace gui

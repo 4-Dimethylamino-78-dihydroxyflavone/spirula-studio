@@ -1554,14 +1554,17 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
     // answer the user gave while watching them go by.
     if (refresh_masks) refresh_masks(job);
 
-    // A subject model (BiRefNet) finds what to mask by itself, and reads no
-    // words to find the sky with.
-    bool subject = false;
+    // BiRefNet finds its subject unprompted. It reads no words and a COCO model
+    // has no sky class, so without a sky model of its own the feature prompt
+    // has nothing to run on.
+    bool subject = false, classes = false;
 #ifdef SS_BUILD_SAM
     subject = job.mask_enable && sam::is_subject_model(job.mask_model_path);
+    classes = job.mask_enable && sam::is_class_model(job.mask_model_path);
 #endif
+    const bool wordless = (subject || classes) && job.mask_feature_model_path.empty();
     const bool want_features =
-        job.mask_enable && !subject && !job.mask_feature_prompt.empty();
+        job.mask_enable && !wordless && !job.mask_feature_prompt.empty();
     if (want_features)
         for (size_t i = 0; i < job.inputs.size(); i++)
             per[i].feature_masks =
@@ -3298,6 +3301,7 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
     mo.text = train ? job.mask_prompt : "";
     mo.neg_text = train ? job.mask_negative_prompt : "";
     mo.feature_text = features ? job.mask_feature_prompt : "";
+    mo.feature_model = job.mask_feature_model_path;
     mo.keep_prompted = job.mask_keep_subject;
     mo.max_size = job.mask_max_image_size;
     mo.dilate_ratio = job.mask_dilate_ratio;

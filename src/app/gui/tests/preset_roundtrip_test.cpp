@@ -54,6 +54,7 @@ static void test_dataset_preset() {
     s.border_enable = true;
     s.mask_model_id = "sam2.1_hiera_large";
     s.mask_detector_id = "gdino-base";
+    s.mask_feature_model_id = "yolo26n-sem";
     s.frame_shapes = "selfie stick";
 
     s.sfm.prep.resume = false;
@@ -198,6 +199,7 @@ static void test_dataset_preset() {
     CHECK_EQ(b.border_enable, s.border_enable);
     CHECK_EQ(b.mask_model_id, s.mask_model_id);
     CHECK_EQ(b.mask_detector_id, s.mask_detector_id);
+    CHECK_EQ(b.mask_feature_model_id, s.mask_feature_model_id);
     CHECK_EQ(b.frame_shapes, s.frame_shapes);
 
     CHECK_EQ(b.sfm.prep.resume, s.sfm.prep.resume);

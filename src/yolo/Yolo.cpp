@@ -1,0 +1,355 @@
+#include "yolo/Yolo.h"
+
+#include "nn/Ops.h"
+#include "nn/core/Error.h"
+#include "nn/core/Log.h"
+#include "nn/core/Parallel.h"
+#include "nn/io/Onnx.h"
+#include "nn/vk/Stream.h"
+#include "yolo/model/Model.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+
+namespace yolo {
+namespace {
+
+using nn::DType;
+using nn::Tensor;
+namespace vk = nn::vk;
+
+// COCO, in the order every Ultralytics detection head emits them.
+const char* const kCoco[80] = {
+    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
+    "traffic light", "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog",
+    "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella",
+    "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball", "kite",
+    "baseball bat", "baseball glove", "skateboard", "surfboard", "tennis racket", "bottle",
+    "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple", "sandwich", "orange",
+    "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch", "potted plant",
+    "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
+    "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors",
+    "teddy bear", "hair drier", "toothbrush"};
+
+// Cityscapes' train ids, the order the semantic export's metadata lists.
+const char* const kCityscapes[19] = {
+    "road", "sidewalk", "building", "wall", "fence", "pole", "traffic light", "traffic sign",
+    "vegetation", "terrain", "sky", "person", "rider", "car", "truck", "bus", "train",
+    "motorcycle", "bicycle"};
+
+struct Canvas {
+    int   H = 0, W = 0;          // padded to multiples of 32
+    int   h_fit = 0, w_fit = 0;  // the image inside it, top-left
+    float r = 1.0f;              // image pixels -> canvas pixels
+    std::vector<float> hwc;      // [H, W, 3] in 0..1, grey 114 past the image
+};
+
+// Ultralytics' LetterBox with the padding on the right and bottom only, and
+// no upscaling: the network is fully convolutional, so the canvas only has to
+// be a multiple of 32, not square.
+Canvas letterbox(const nn::Image& img, int img_size) {
+    Canvas c;
+    const int longest = std::max(img.width, img.height);
+    c.r = (img_size > 0 && longest > img_size) ? (float)img_size / (float)longest : 1.0f;
+    c.w_fit = std::max(1, (int)std::lround(img.width * c.r));
+    c.h_fit = std::max(1, (int)std::lround(img.height * c.r));
+    c.W = (c.w_fit + 31) / 32 * 32;
+    c.H = (c.h_fit + 31) / 32 * 32;
+    const nn::Image src = (c.w_fit == img.width && c.h_fit == img.height)
+                              ? img
+                              : nn::resize_image(img, c.w_fit, c.h_fit);
+    c.hwc.assign((size_t)c.H * c.W * 3, 114.0f / 255.0f);
+    nn::parallel_for(c.h_fit, [&](int64_t lo, int64_t hi) {
+        for (int64_t y = lo; y < hi; ++y) {
+            const uint8_t* s = &src.data[(size_t)y * src.width * 3];
+            float* d = &c.hwc[(size_t)y * c.W * 3];
+            for (int i = 0; i < c.w_fit * 3; ++i) d[i] = s[i] * (1.0f / 255.0f);
+        }
+    }, /*min_chunk=*/16);
+    return c;
+}
+
+struct Cand {
+    int   anchor = 0, cls = -1;
+    float score = 0.0f;
+    Box   box;
+};
+
+// The one-to-one head needs no NMS: every anchor is its own candidate, kept
+// when its best requested class clears the threshold, best scores first.
+std::vector<Cand> decode(const HeadOutputs& ho, const std::vector<float>& boxes,
+                         const std::vector<float>& scores, int nc, const Canvas& cv,
+                         const nn::Image& img, const DetectOptions& o) {
+    const float conf = std::min(0.999f, std::max(0.001f, o.conf));
+    const float thr = std::log(conf / (1.0f - conf));
+    std::vector<int> cls = o.classes;
+    if (cls.empty())
+        for (int c = 0; c < nc; ++c) cls.push_back(c);
+    const float inv = 1.0f / cv.r;
+    std::vector<Cand> out;
+    int64_t off = 0;
+    for (int lvl = 0; lvl < 3; ++lvl) {
+        const int h = ho.level_h[lvl], w = ho.level_w[lvl];
+        const float s = (float)kStrides[lvl];
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const int64_t a = off + (int64_t)y * w + x;
+                const float* sc = &scores[(size_t)a * nc];
+                float best = -INFINITY;
+                int   bc = -1;
+                for (int c : cls)
+                    if (sc[c] > best) { best = sc[c]; bc = c; }
+                if (best < thr) continue;
+                const float* d = &boxes[(size_t)a * 4];
+                Cand k;
+                k.anchor = (int)a;
+                k.cls = bc;
+                k.score = 1.0f / (1.0f + std::exp(-best));
+                k.box.x0 = std::min((float)img.width, std::max(0.0f, (x + 0.5f - d[0]) * s * inv));
+                k.box.y0 = std::min((float)img.height, std::max(0.0f, (y + 0.5f - d[1]) * s * inv));
+                k.box.x1 = std::min((float)img.width, std::max(0.0f, (x + 0.5f + d[2]) * s * inv));
+                k.box.y1 = std::min((float)img.height, std::max(0.0f, (y + 0.5f + d[3]) * s * inv));
+                out.push_back(k);
+            }
+        off += (int64_t)h * w;
+    }
+    std::stable_sort(out.begin(), out.end(),
+                     [](const Cand& a, const Cand& b) { return a.score > b.score; });
+    if ((int)out.size() > o.max_det) out.resize((size_t)o.max_det);
+    return out;
+}
+
+// One device map -> the image: resized to the canvas at image scale,
+// thresholded and packed on the device, then cropped on the host to the image
+// rectangle and, when one is given, the box.
+struct MaskFetch {
+    Tensor bytes;
+    std::vector<uint8_t> tmp;
+    int Ho = 0, Wo = 0;
+
+    MaskFetch(vk::Arena& arena, int Ho_, int Wo_) : Ho(Ho_), Wo(Wo_) {
+        bytes = nn::arena_tensor(arena, DType::U8, ((int64_t)Ho * Wo + 3) / 4 * 4);
+        tmp.resize((size_t)Ho * Wo);
+    }
+    void fetch(const Tensor& map, float threshold, const nn::Image& img, const Box* box,
+               std::vector<uint8_t>& out) {
+        nn::resize_binarize(bytes, map, Ho, Wo, threshold);
+        vk::Stream::get().download(tmp.data(), bytes.ptr, tmp.size());
+        const int W = img.width, H = img.height;
+        int x0 = 0, x1 = W, y0 = 0, y1 = H;
+        if (box) {
+            x0 = std::max(0, (int)std::floor(box->x0));
+            x1 = std::min(W, (int)std::ceil(box->x1));
+            y0 = std::max(0, (int)std::floor(box->y0));
+            y1 = std::min(H, (int)std::ceil(box->y1));
+        }
+        out.assign((size_t)W * H, 0);
+        if (x1 <= x0) return;
+        for (int y = y0; y < y1; ++y)
+            std::memcpy(&out[(size_t)y * W + x0], &tmp[(size_t)y * Wo + x0], (size_t)(x1 - x0));
+    }
+};
+
+// Each survivor's mask: its coefficients against the prototypes in one GEMM,
+// then each row through MaskFetch at logit 0 (probability 0.5, Ultralytics'
+// gt_(0.0)).
+void instance_masks(Model& m, const HeadOutputs& ho, const std::vector<float>& coeff_host, int nm,
+                    const std::vector<Cand>& cands, const nn::Image& img, MaskFetch& fetch,
+                    std::vector<Detection>& dets) {
+    const int n = (int)cands.size();
+    const int64_t hw = (int64_t)ho.hp * ho.wp;
+    std::vector<float> cf((size_t)n * nm);
+    for (int i = 0; i < n; ++i)
+        std::copy_n(coeff_host.begin() + (size_t)cands[(size_t)i].anchor * nm, nm,
+                    cf.begin() + (size_t)i * nm);
+    Tensor cfd = nn::arena_tensor(m.arena, DType::F32, n, nm, 1, 1, 2);
+    nn::tensor_from_host(cfd, cf.data(), (int64_t)cf.size());
+    Tensor logits = nn::arena_tensor(m.arena, DType::F32, n, hw, 1, 1, 2);
+    nn::matmul_nt(logits, cfd, ho.protos.view(hw, nm));
+    for (int i = 0; i < n; ++i)
+        fetch.fetch(logits.offsetElems(i * hw).view(ho.hp, ho.wp, 1), 0.0f, img,
+                    &cands[(size_t)i].box, dets[(size_t)i].mask);
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Public surface
+// ---------------------------------------------------------------------------
+
+int class_count(Task task) { return task == Task::Semantic ? 19 : 80; }
+
+const char* class_name(Task task, int id) {
+    if (id < 0 || id >= class_count(task)) return "?";
+    return task == Task::Semantic ? kCityscapes[id] : kCoco[id];
+}
+
+int class_id(Task task, const std::string& name) {
+    const size_t b = name.find_first_not_of(" \t\r\n");
+    if (b == std::string::npos) return -1;
+    const size_t e = name.find_last_not_of(" \t\r\n");
+    std::string key = name.substr(b, e - b + 1);
+    for (char& ch : key) ch = (char)std::tolower((unsigned char)ch);
+    for (int i = 0; i < class_count(task); ++i)
+        if (key == class_name(task, i)) return i;
+    char* end = nullptr;
+    const long n = std::strtol(key.c_str(), &end, 10);
+    if (end != key.c_str() && *end == '\0' && n >= 0 && n < class_count(task)) return (int)n;
+    return -1;
+}
+
+bool is_checkpoint(const std::string& path) {
+    try {
+        const nn::OnnxFile f = nn::read_onnx_structure(path);
+        if (!f.find("model.0.conv.weight")) return false;
+        return f.find("model.17.classifier.1.weight") ||
+               (f.find("model.23.proto.cv3.conv.weight") &&
+                f.find("model.23.one2one_cv2.0.2.weight"));
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+struct Predictor::Impl {
+    Model m;
+};
+
+Predictor::Predictor() : impl_(new Impl) {}
+Predictor::~Predictor() { unload(); }
+
+void Predictor::load(const std::string& id_or_path) {
+    unload();
+    impl_.reset(new Impl);
+    impl_->m.w.load(resolve_model(id_or_path));
+}
+
+bool Predictor::loaded() const { return impl_ && impl_->m.w.loaded(); }
+
+void Predictor::unload() {
+    if (!impl_) return;
+    vk::Stream::get().drain();
+    impl_->m.w.release();
+    impl_->m.arena.release();
+}
+
+uint64_t Predictor::deviceBytes() const { return impl_->m.w.deviceBytes(); }
+
+Task Predictor::task() const {
+    return loaded() && impl_->m.w.hp().head == HeadKind::Semantic ? Task::Semantic
+                                                                  : Task::Instance;
+}
+
+std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOptions& o) {
+    NN_CHECK(loaded(), "yolo: no model loaded");
+    NN_CHECK(!image.empty() && image.channels == 3, "yolo: the image is empty or not RGB");
+    Model& m = impl_->m;
+    const Hparams& hp = m.w.hp();
+    const bool semantic = hp.head == HeadKind::Semantic;
+    const Canvas cv = letterbox(image, o.img_size);
+    const int64_t hw = (int64_t)(cv.H / 4) * (cv.W / 4);
+    // The whole canvas at image scale, so every mask row maps 1:1 onto the image.
+    const int Wo = std::max(image.width, (int)std::lround(cv.W / cv.r));
+    const int Ho = std::max(image.height, (int)std::lround(cv.H / cv.r));
+    m.arena.reserve(m.planArena(cv.H, cv.W) + (uint64_t)o.max_det * (uint64_t)hw * 4 +
+                    (uint64_t)Ho * (uint64_t)Wo + (16ull << 20));
+    const uint64_t cap = m.arena.capacity();
+
+    std::vector<Detection> dets;
+    {
+        vk::ArenaScope scope(m.arena);
+        Tensor img = nn::arena_tensor(m.arena, DType::F32, cv.H, cv.W, 3, 1, 3);
+        nn::tensor_from_host(img, cv.hwc.data(), (int64_t)cv.hwc.size());
+        const HeadOutputs ho = m.forward(img, cv.H, cv.W);
+        if (semantic) {
+            std::vector<int> cls = o.classes;
+            if (cls.empty())
+                for (int c = 0; c < hp.nc; ++c) cls.push_back(c);
+            MaskFetch fetch(m.arena, Ho, Wo);
+            const int64_t n = (int64_t)ho.sem_h * ho.sem_w;
+            for (int c : cls) {
+                NN_CHECK(c >= 0 && c < hp.nc, "yolo: class %d is not one of the %d", c, hp.nc);
+                Detection d;
+                d.cls = c;
+                d.score = 1.0f;
+                if (o.masks) {
+                    Tensor pc = nn::arena_tensor(m.arena, DType::F32, ho.sem_h, ho.sem_w, 1, 1, 3);
+                    nn::strided_copy(pc, ho.sem.offsetElems(c), n, 1, hp.nc, 1);
+                    fetch.fetch(pc, std::min(0.999f, std::max(0.001f, o.conf)), image, nullptr,
+                                d.mask);
+                }
+                dets.push_back(std::move(d));
+            }
+        } else {
+            std::vector<float> boxes((size_t)ho.anchors * 4), scores((size_t)ho.anchors * hp.nc),
+                coeff((size_t)ho.anchors * hp.nm);
+            nn::tensor_to_host(ho.boxes, boxes.data(), (int64_t)boxes.size());
+            nn::tensor_to_host(ho.scores, scores.data(), (int64_t)scores.size());
+            const std::vector<Cand> cands = decode(ho, boxes, scores, hp.nc, cv, image, o);
+            dets.resize(cands.size());
+            for (size_t i = 0; i < cands.size(); ++i) {
+                dets[i].box = cands[i].box;
+                dets[i].score = cands[i].score;
+                dets[i].cls = cands[i].cls;
+            }
+            if (o.masks && !cands.empty()) {
+                nn::tensor_to_host(ho.coeff, coeff.data(), (int64_t)coeff.size());
+                MaskFetch fetch(m.arena, Ho, Wo);
+                instance_masks(m, ho, coeff, hp.nm, cands, image, fetch, dets);
+            }
+        }
+    }
+    NN_CHECK(m.arena.capacity() == cap,
+             "yolo: the arena grew from %.0f to %.0f MB mid-pass; planArena is wrong",
+             (double)cap / 1e6, (double)m.arena.capacity() / 1e6);
+    return dets;
+}
+
+RawOutputs Predictor::forwardRaw(const std::vector<float>& chw, int H, int W) {
+    NN_CHECK(loaded(), "yolo: no model loaded");
+    NN_CHECK((int64_t)chw.size() == (int64_t)3 * H * W, "yolo: input is not [3, %d, %d]", H, W);
+    Model& m = impl_->m;
+    const Hparams& hp = m.w.hp();
+    std::vector<float> hwc(chw.size());
+    const size_t plane = (size_t)H * W;
+    for (size_t i = 0; i < plane; ++i)
+        for (int c = 0; c < 3; ++c) hwc[i * 3 + c] = chw[c * plane + i];
+    m.arena.reserve(m.planArena(H, W));
+    const uint64_t cap = m.arena.capacity();
+    RawOutputs r;
+    r.task = task();
+    {
+        vk::ArenaScope scope(m.arena);
+        Tensor img = nn::arena_tensor(m.arena, DType::F32, H, W, 3, 1, 3);
+        nn::tensor_from_host(img, hwc.data(), (int64_t)hwc.size());
+        const HeadOutputs ho = m.forward(img, H, W);
+        if (hp.head == HeadKind::Semantic) {
+            r.sem_h = ho.sem_h;
+            r.sem_w = ho.sem_w;
+            r.sem.resize((size_t)ho.sem_h * ho.sem_w * hp.nc);
+            nn::tensor_to_host(ho.sem, r.sem.data(), (int64_t)r.sem.size());
+        } else {
+            r.anchors = ho.anchors;
+            r.hp = ho.hp;
+            r.wp = ho.wp;
+            r.boxes.resize((size_t)ho.anchors * 4);
+            r.scores.resize((size_t)ho.anchors * hp.nc);
+            r.coeff.resize((size_t)ho.anchors * hp.nm);
+            r.protos.resize((size_t)ho.hp * ho.wp * hp.nm);
+            nn::tensor_to_host(ho.boxes, r.boxes.data(), (int64_t)r.boxes.size());
+            nn::tensor_to_host(ho.scores, r.scores.data(), (int64_t)r.scores.size());
+            nn::tensor_to_host(ho.coeff, r.coeff.data(), (int64_t)r.coeff.size());
+            nn::tensor_to_host(ho.protos, r.protos.data(), (int64_t)r.protos.size());
+        }
+    }
+    NN_CHECK(m.arena.capacity() == cap,
+             "yolo: the arena grew from %.0f to %.0f MB mid-pass; planArena is wrong",
+             (double)cap / 1e6, (double)m.arena.capacity() / 1e6);
+    NN_LOG_INFO("[yolo] arena peak %.0f of %.0f MB\n", (double)m.arena.highWater() / 1e6,
+                (double)cap / 1e6);
+    return r;
+}
+
+}  // namespace yolo

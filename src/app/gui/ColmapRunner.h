@@ -159,6 +159,7 @@ struct ColmapJob {
     bool mask_keep_subject = false;      // prompt names what to KEEP
     std::string mask_model_path;
     std::string mask_detector_path;      // Grounding DINO, when one is paired
+    std::string mask_feature_model_path; // the sky model, when one is its own
     float mask_detector_threshold = 0.3f;
     int mask_max_image_size = 1600;
     float mask_dilate_ratio = 0.05f;

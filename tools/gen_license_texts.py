@@ -19,6 +19,7 @@ OUTPUTS = [
         ("kBirefnetMit", "LICENSES/MIT-BiRefNet.txt"),
         ("kRomaMit", "LICENSES/MIT-RoMaV2.txt"),
         ("kDinov3License", "LICENSES/DINOv3-License.txt"),
+        ("kUltralyticsAgpl", "LICENSES/AGPL-3.0-Ultralytics.txt"),
     ]),
 ]
 

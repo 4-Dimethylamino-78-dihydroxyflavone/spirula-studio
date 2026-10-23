@@ -241,6 +241,88 @@ SS_MSG(trk_neg_text,
     RU("понятия, которые СОХРАНЯЮТСЯ, даже если под --text они подходят"),
     TR("--text uysa bile KORUNACAK kavramlar"));
 
+SS_MSG(trk_feature_text,
+    EN("Classes or phrases kept out of SfM feature extraction only (sky; cloud): their "
+       "own mask, written to --feature-out, never applied to training."),
+    JA("SfM の特徴点抽出からだけ除く対象（sky; cloud）。独自のマスクとして "
+       "--feature-out に書き出され、学習には使われません。"),
+    ZH_HANS("仅在 SfM 特征提取中排除的类别或短语（sky; cloud）：生成单独的遮罩，写入 "
+            "--feature-out，不用于训练。"),
+    ZH_HANT("僅在 SfM 特徵擷取中排除的類別或短語（sky; cloud）：產生單獨的遮罩，寫入 "
+            "--feature-out，不用於訓練。"),
+    KO("SfM 특징점 추출에서만 제외할 클래스나 구문(sky; cloud)입니다. 별도 마스크로 "
+       "--feature-out 에 기록되며 학습에는 쓰이지 않습니다."),
+    DE("Klassen oder Begriffe, die nur aus der SfM-Merkmalsextraktion fallen (sky; cloud): "
+       "eine eigene Maske, nach --feature-out geschrieben, nie auf das Training angewandt."),
+    FR("Classes ou expressions exclues de la seule extraction de points SfM (sky; cloud) : "
+       "leur propre masque, écrit dans --feature-out, jamais appliqué à l'entraînement."),
+    ES("Clases o frases excluidas solo de la extracción de características SfM (sky; "
+       "cloud): su propia máscara, escrita en --feature-out, nunca aplicada al "
+       "entrenamiento."),
+    PT("Classes ou frases excluídas apenas da extração de características do SfM (sky; "
+       "cloud): uma máscara própria, escrita em --feature-out, nunca aplicada ao "
+       "treinamento."),
+    IT("Classi o frasi escluse solo dall'estrazione di feature SfM (sky; cloud): una "
+       "maschera propria, scritta in --feature-out, mai applicata all'addestramento."),
+    NL("Klassen of woorden die alleen buiten de SfM-kenmerkextractie blijven (sky; cloud): "
+       "een eigen masker, geschreven naar --feature-out, nooit op de training toegepast."),
+    RU("Классы или фразы, исключаемые только из извлечения признаков SfM (sky; cloud): "
+       "отдельная маска, записываемая в --feature-out и не применяемая к обучению."),
+    TR("Yalnızca SfM özellik çıkarımından dışlanan sınıflar ya da ifadeler (sky; cloud): "
+       "kendi maskesi --feature-out içine yazılır, eğitime hiç uygulanmaz."));
+
+SS_MSG(trk_feature_model,
+    EN("A YOLO26 semantic checkpoint (yolo26n-sem, or a file) that answers --feature-text "
+       "on its own, whatever --model is: fast, with no SAM pass for it."),
+    JA("--feature-text に単独で答える YOLO26 セマンティックのチェックポイント（yolo26n-sem "
+       "またはファイル）。--model が何であっても使え、SAM の処理は不要で高速です。"),
+    ZH_HANS("单独回答 --feature-text 的 YOLO26 语义分割模型（yolo26n-sem 或文件），与 "
+            "--model 无关：速度快，不经过 SAM。"),
+    ZH_HANT("單獨回答 --feature-text 的 YOLO26 語意分割模型（yolo26n-sem 或檔案），與 "
+            "--model 無關：速度快，不經過 SAM。"),
+    KO("--model 과 상관없이 --feature-text 에 스스로 답하는 YOLO26 시맨틱 "
+       "체크포인트(yolo26n-sem 또는 파일)입니다. SAM 을 거치지 않아 빠릅니다."),
+    DE("Ein semantischer YOLO26-Checkpoint (yolo26n-sem oder eine Datei), der "
+       "--feature-text allein beantwortet, egal was --model ist: schnell, ohne "
+       "SAM-Durchlauf dafür."),
+    FR("Un point de contrôle sémantique YOLO26 (yolo26n-sem ou un fichier) qui répond seul "
+       "à --feature-text, quel que soit --model : rapide, sans passage SAM pour cela."),
+    ES("Un punto de control semántico YOLO26 (yolo26n-sem o un archivo) que responde por "
+       "sí solo a --feature-text, sea cual sea --model: rápido, sin pasada SAM para ello."),
+    PT("Um checkpoint semântico YOLO26 (yolo26n-sem ou um arquivo) que responde sozinho a "
+       "--feature-text, seja qual for --model: rápido, sem passagem pelo SAM."),
+    IT("Un checkpoint semantico YOLO26 (yolo26n-sem o un file) che risponde da solo a "
+       "--feature-text, qualunque sia --model: veloce, senza passaggio SAM."),
+    NL("Een semantisch YOLO26-checkpoint (yolo26n-sem of een bestand) dat --feature-text "
+       "zelf beantwoordt, wat --model ook is: snel, zonder SAM-doorgang ervoor."),
+    RU("Семантическая контрольная точка YOLO26 (yolo26n-sem или файл), которая сама "
+       "отвечает на --feature-text, каким бы ни был --model: быстро и без прохода SAM."),
+    TR("--model ne olursa olsun --feature-text sorusunu kendi başına yanıtlayan bir YOLO26 "
+       "anlamsal kontrol noktası (yolo26n-sem ya da bir dosya): hızlıdır, bunun için SAM "
+       "geçişi yoktur."));
+
+SS_MSG(trk_feature_out,
+    EN("Where the feature masks go, one PNG per frame; without it they are not written."),
+    JA("特徴点用マスクの出力先。フレームごとに 1 枚の PNG で、指定しなければ書き出しません。"),
+    ZH_HANS("特征遮罩的输出目录，每帧一个 PNG；不指定则不写出。"),
+    ZH_HANT("特徵遮罩的輸出目錄，每幀一個 PNG；不指定則不寫出。"),
+    KO("특징점 마스크를 쓸 곳입니다. 프레임마다 PNG 하나이며, 지정하지 않으면 쓰지 "
+       "않습니다."),
+    DE("Wohin die Merkmalsmasken gehen, ein PNG je Bild; ohne Angabe werden sie nicht "
+       "geschrieben."),
+    FR("Où vont les masques de points, un PNG par image ; sans cela ils ne sont pas écrits."),
+    ES("Adónde van las máscaras de características, un PNG por fotograma; sin esto no se "
+       "escriben."),
+    PT("Para onde vão as máscaras de características, um PNG por quadro; sem isso não são "
+       "escritas."),
+    IT("Dove vanno le maschere di feature, un PNG per fotogramma; senza, non vengono "
+       "scritte."),
+    NL("Waar de kenmerkmaskers heen gaan, één PNG per beeld; zonder dit worden ze niet "
+       "geschreven."),
+    RU("Куда писать маски признаков, по одному PNG на кадр; без этого они не "
+       "записываются."),
+    TR("Özellik maskelerinin yazılacağı yer, kare başına bir PNG; verilmezse yazılmazlar."));
+
 SS_MSG(trk_point,
     EN("click on an object to track; repeatable"),
     JA("追跡する対象をクリックします。複数回指定できます"),
@@ -1814,43 +1896,92 @@ SS_MSG(mh_replace,
 // ---- the non-SAM models ----
 
 SS_MSG(model_kinds,
-    EN("--model also takes birefnet or birefnet-lite (or a BiRefNet .safetensors "
-       "file), which masks the main subject of each image by itself: it reads no "
-       "prompt, and the subject is what is kept."),
-    JA("--model には birefnet または birefnet-lite（あるいは BiRefNet の "
-       ".safetensors ファイル）も指定できます。これは各画像の主な被写体を自動で"
-       "マスクします。プロンプトは読まず、残るのは被写体です。"),
-    ZH_HANS("--model 也接受 birefnet 或 birefnet-lite（或 BiRefNet 的 .safetensors "
-            "文件），它会自动遮出每张图像的主体：不读取提示词，保留的是主体。"),
-    ZH_HANT("--model 也接受 birefnet 或 birefnet-lite（或 BiRefNet 的 .safetensors "
-            "檔案），它會自動遮出每張影像的主體：不讀取提示詞，保留的是主體。"),
-    KO("--model 에는 birefnet 이나 birefnet-lite(또는 BiRefNet 의 .safetensors "
-       "파일)도 줄 수 있습니다. 각 이미지의 주 피사체를 스스로 마스크하며, "
-       "프롬프트는 읽지 않고 남기는 쪽이 피사체입니다."),
-    DE("--model nimmt auch birefnet oder birefnet-lite (oder eine "
-       "BiRefNet-.safetensors-Datei); das maskiert das Hauptmotiv jedes Bildes von "
-       "selbst: es liest keinen Prompt, und behalten wird das Motiv."),
-    FR("--model accepte aussi birefnet ou birefnet-lite (ou un fichier .safetensors "
-       "de BiRefNet), qui masque seul le sujet principal de chaque image : il ne lit "
+    EN("--model also takes yolo26n-seg or yolo26s-seg (or a YOLO26 segmentation "
+       ".onnx file): --text then names COCO classes (person; car; dog), every frame "
+       "is detected on its own, and the named classes are removed; yolo26n-sem and "
+       "yolo26s-sem read Cityscapes classes instead (sky; vegetation; building; road). "
+       "And birefnet or birefnet-lite (or a BiRefNet .safetensors file), which masks "
+       "the main subject of each image by itself: it reads no prompt, and the subject "
+       "is what is kept."),
+    JA("--model には yolo26n-seg または yolo26s-seg（あるいは YOLO26 の .onnx "
+       "ファイル）も指定できます。このとき --text には COCO のクラス名（person; car; "
+       "dog）を書き、各フレームを単独で検出し、指定したクラスを取り除きます。yolo26n-sem "
+       "と yolo26s-sem は代わりに Cityscapes のクラス（sky; vegetation; building; "
+       "road）を読みます。また birefnet または birefnet-lite（あるいは BiRefNet の "
+       ".safetensors ファイル）は各画像の主な被写体を自動でマスクします。プロンプトは"
+       "読まず、残るのは被写体です。"),
+    ZH_HANS("--model 也接受 yolo26n-seg 或 yolo26s-seg（或 YOLO26 的 .onnx 文件）：此时 "
+            "--text 写 COCO 类别名（person; car; dog），每帧单独检测，写出的类别会被去除；"
+            "yolo26n-sem 和 yolo26s-sem 则读取 Cityscapes 类别（sky; vegetation; building; "
+            "road）。也接受 birefnet 或 birefnet-lite（或 BiRefNet 的 .safetensors 文件），"
+            "它会自动遮出每张图像的主体：不读取提示词，保留的是主体。"),
+    ZH_HANT("--model 也接受 yolo26n-seg 或 yolo26s-seg（或 YOLO26 的 .onnx 檔案）：此時 "
+            "--text 寫 COCO 類別名（person; car; dog），每幀單獨偵測，寫出的類別會被去除；"
+            "yolo26n-sem 和 yolo26s-sem 則讀取 Cityscapes 類別（sky; vegetation; building; "
+            "road）。也接受 birefnet 或 birefnet-lite（或 BiRefNet 的 .safetensors 檔案），"
+            "它會自動遮出每張影像的主體：不讀取提示詞，保留的是主體。"),
+    KO("--model 에는 yolo26n-seg 나 yolo26s-seg(또는 YOLO26 의 .onnx 파일)도 줄 수 "
+       "있습니다. 이때 --text 는 COCO 클래스 이름(person; car; dog)을 받고, 프레임마다 "
+       "따로 검출하며, 적은 클래스를 제거합니다. yolo26n-sem 과 yolo26s-sem 은 대신 "
+       "Cityscapes 클래스(sky; vegetation; building; road)를 읽습니다. birefnet 이나 "
+       "birefnet-lite(또는 BiRefNet 의 .safetensors 파일)는 각 이미지의 주 피사체를 "
+       "스스로 마스크하며, 프롬프트는 읽지 않고 남기는 쪽이 피사체입니다."),
+    DE("--model nimmt auch yolo26n-seg oder yolo26s-seg (oder eine YOLO26-.onnx-Datei): "
+       "--text nennt dann COCO-Klassen (person; car; dog), jedes Bild wird für sich "
+       "erkannt, und die genannten Klassen werden entfernt; yolo26n-sem und yolo26s-sem "
+       "lesen stattdessen Cityscapes-Klassen (sky; vegetation; building; road). Und "
+       "birefnet oder birefnet-lite (oder eine BiRefNet-.safetensors-Datei); das "
+       "maskiert das Hauptmotiv jedes Bildes von selbst: es liest keinen Prompt, und "
+       "behalten wird das Motiv."),
+    FR("--model accepte aussi yolo26n-seg ou yolo26s-seg (ou un fichier .onnx YOLO26) : "
+       "--text nomme alors des classes COCO (person; car; dog), chaque image est "
+       "détectée seule, et les classes nommées sont retirées ; yolo26n-sem et "
+       "yolo26s-sem lisent à la place des classes Cityscapes (sky; vegetation; "
+       "building; road). Et birefnet ou birefnet-lite (ou un fichier .safetensors de "
+       "BiRefNet), qui masque seul le sujet principal de chaque image : il ne lit "
        "aucune consigne, et c'est le sujet qui est conservé."),
-    ES("--model también admite birefnet o birefnet-lite (o un archivo .safetensors "
-       "de BiRefNet), que enmascara por sí solo el sujeto principal de cada imagen: "
-       "no lee ninguna indicación y lo que se conserva es el sujeto."),
-    PT("--model também aceita birefnet ou birefnet-lite (ou um arquivo .safetensors "
-       "do BiRefNet), que mascara sozinho o objeto principal de cada imagem: não lê "
-       "nenhum comando, e o que se mantém é o objeto."),
-    IT("--model accetta anche birefnet o birefnet-lite (o un file .safetensors di "
-       "BiRefNet), che maschera da solo il soggetto principale di ogni immagine: non "
-       "legge alcun prompt e ciò che resta è il soggetto."),
-    NL("--model neemt ook birefnet of birefnet-lite (of een "
+    ES("--model también admite yolo26n-seg o yolo26s-seg (o un archivo .onnx de YOLO26): "
+       "--text nombra entonces clases COCO (person; car; dog), cada fotograma se "
+       "detecta por sí solo y las clases nombradas se eliminan; yolo26n-sem y "
+       "yolo26s-sem leen en cambio clases Cityscapes (sky; vegetation; building; road). "
+       "Y birefnet o birefnet-lite (o un archivo .safetensors de BiRefNet), que "
+       "enmascara por sí solo el sujeto principal de cada imagen: no lee ninguna "
+       "indicación y lo que se conserva es el sujeto."),
+    PT("--model também aceita yolo26n-seg ou yolo26s-seg (ou um arquivo .onnx do YOLO26): "
+       "--text então nomeia classes COCO (person; car; dog), cada quadro é detectado "
+       "sozinho e as classes nomeadas são removidas; yolo26n-sem e yolo26s-sem leem, em "
+       "vez disso, classes Cityscapes (sky; vegetation; building; road). E birefnet ou "
+       "birefnet-lite (ou um arquivo .safetensors do BiRefNet), que mascara sozinho o "
+       "objeto principal de cada imagem: não lê nenhum comando, e o que se mantém é o "
+       "objeto."),
+    IT("--model accetta anche yolo26n-seg o yolo26s-seg (o un file .onnx di YOLO26): "
+       "--text indica allora classi COCO (person; car; dog), ogni fotogramma è rilevato "
+       "da solo e le classi indicate vengono rimosse; yolo26n-sem e yolo26s-sem leggono "
+       "invece classi Cityscapes (sky; vegetation; building; road). E birefnet o "
+       "birefnet-lite (o un file .safetensors di BiRefNet), che maschera da solo il "
+       "soggetto principale di ogni immagine: non legge alcun prompt e ciò che resta è "
+       "il soggetto."),
+    NL("--model neemt ook yolo26n-seg of yolo26s-seg (of een YOLO26-.onnx-bestand): "
+       "--text noemt dan COCO-klassen (person; car; dog), elk beeld wordt op zichzelf "
+       "gedetecteerd, en de genoemde klassen worden verwijderd; yolo26n-sem en "
+       "yolo26s-sem lezen in plaats daarvan Cityscapes-klassen (sky; vegetation; "
+       "building; road). En birefnet of birefnet-lite (of een "
        "BiRefNet-.safetensors-bestand), dat uit zichzelf het hoofdonderwerp van elk "
        "beeld maskeert: het leest geen prompt, en het onderwerp blijft behouden."),
-    RU("--model принимает также birefnet или birefnet-lite (или файл .safetensors "
-       "BiRefNet): он сам выделяет главный объект каждого изображения, запрос не "
-       "читает, и сохраняется именно объект."),
-    TR("--model ayrıca birefnet ya da birefnet-lite (veya bir BiRefNet .safetensors "
-       "dosyası) alır; bu, her görüntünün ana öznesini kendiliğinden maskeler: istem "
-       "okumaz ve korunan özne olur."));
+    RU("--model принимает также yolo26n-seg или yolo26s-seg (или файл .onnx YOLO26): "
+       "тогда --text называет классы COCO (person; car; dog), каждый кадр "
+       "распознаётся отдельно, а названные классы удаляются; yolo26n-sem и "
+       "yolo26s-sem вместо этого читают классы Cityscapes (sky; vegetation; building; "
+       "road). И birefnet или birefnet-lite (или файл .safetensors BiRefNet): он сам "
+       "выделяет главный объект каждого изображения, запрос не читает, и сохраняется "
+       "именно объект."),
+    TR("--model ayrıca yolo26n-seg ya da yolo26s-seg (veya bir YOLO26 .onnx dosyası) "
+       "alır: o zaman --text COCO sınıflarını adlandırır (person; car; dog), her kare "
+       "kendi başına algılanır ve adı geçen sınıflar kaldırılır; yolo26n-sem ve "
+       "yolo26s-sem bunun yerine Cityscapes sınıflarını okur (sky; vegetation; "
+       "building; road). Ve birefnet ya da birefnet-lite (veya bir BiRefNet "
+       ".safetensors dosyası) alır; bu, her görüntünün ana öznesini kendiliğinden "
+       "maskeler: istem okumaz ve korunan özne olur."));
 
 SS_MSG(opt_detector,
     EN("Grounding DINO for the text prompts: gdino-tiny, gdino-base or a "

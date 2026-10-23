@@ -12,6 +12,7 @@
 #include "core/AtomicFile.h"
 #include "core/Sha256.h"
 #include "roma/model/Fetch.h"
+#include "yolo/model/Fetch.h"
 #include "i18n/catalog/Dense.h"
 
 #include "i18n/catalog/Dataset.h"
@@ -93,6 +94,16 @@ const std::vector<ModelEntry>& model_catalog() {
         {"sam2.1-tiny", "sam2.1_hiera_tiny_f16.ggml",
          &dmsg::model_sam21_tiny_label, &dmsg::model_sam21_tiny_blurb,
          lic::kSam2, 76ull << 20, false},
+        {"yolo26n-seg", "yolo26n-seg.onnx",
+         &dmsg::model_yolo26n_seg_label, &dmsg::model_yolo26n_seg_blurb,
+         yolo::kLicenseFamily, 11218582ull, true, MaskModelKind::Classes,
+         "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-seg.onnx",
+         nullptr, "711e0ef837c677ae4006f65fe503a62a6b0529979f4828ed50b674a7482b7d2e"},
+        {"yolo26s-seg", "yolo26s-seg.onnx",
+         &dmsg::model_yolo26s_seg_label, &dmsg::model_yolo26s_seg_blurb,
+         yolo::kLicenseFamily, 41912273ull, true, MaskModelKind::Classes,
+         "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-seg.onnx",
+         nullptr, "d205b2c489e7cf0cdb183bb23e56dc8a32a79602e8c5b1f5ecb01af0dc6822c3"},
         {"birefnet", "birefnet-general.safetensors",
          &dmsg::model_birefnet_label, &dmsg::model_birefnet_blurb,
          lic::kBirefnet, 444473596ull, false, MaskModelKind::Subject,
@@ -110,6 +121,28 @@ const std::vector<ModelEntry>& model_catalog() {
 
 const ModelEntry* find_model(const std::string& id) {
     for (const auto& e : model_catalog())
+        if (id == e.id) return &e;
+    return nullptr;
+}
+
+const std::vector<ModelEntry>& feature_model_catalog() {
+    static const std::vector<ModelEntry> kCatalog = {
+        {"yolo26n-sem", "yolo26n-sem.onnx",
+         &dmsg::model_yolo26n_sem_label, &dmsg::model_yolo26n_sem_blurb,
+         yolo::kLicenseFamily, 6284598ull, true, MaskModelKind::Classes,
+         "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-sem.onnx",
+         nullptr, "7b3881f57103a42a14c40737885346f3349fa0387c9a4ecaa3cc348b3c0c4e9d"},
+        {"yolo26s-sem", "yolo26s-sem.onnx",
+         &dmsg::model_yolo26s_sem_label, &dmsg::model_yolo26s_sem_blurb,
+         yolo::kLicenseFamily, 24855580ull, true, MaskModelKind::Classes,
+         "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-sem.onnx",
+         nullptr, "5a72a19216765e301828b5704103644b0cf51a91fb8b943434f3051abc84bb47"},
+    };
+    return kCatalog;
+}
+
+const ModelEntry* find_feature_model(const std::string& id) {
+    for (const auto& e : feature_model_catalog())
         if (id == e.id) return &e;
     return nullptr;
 }
@@ -190,22 +223,28 @@ const TextDetector* detector_for(const ModelEntry& e, const std::string& detecto
     return takes_detector(e) ? find_detector(detector_id) : nullptr;
 }
 
-uint64_t missing_download_bytes(const ModelEntry& e, const TextDetector* d) {
+uint64_t missing_download_bytes(const ModelEntry& e, const TextDetector* d,
+                                const ModelEntry* feature) {
     uint64_t n = model_is_cached(e) ? 0 : e.bytes;
     if (d && !detector_is_cached(*d)) n += d->weights->bytes + d->vocab->bytes;
+    if (feature && !model_is_cached(*feature)) n += feature->bytes;
     return n;
 }
 
-MaskModelFiles cached_mask_model(const std::string& id, const std::string& detector_id) {
+MaskModelFiles cached_mask_model(const std::string& id, const std::string& detector_id,
+                                 const std::string& feature_id) {
     MaskModelFiles m;
     const ModelEntry* e = find_model(id);
     if (!e) return m;
     const TextDetector* d = detector_for(*e, detector_id);
+    const ModelEntry* fe = feature_id.empty() ? nullptr : find_feature_model(feature_id);
     m.kind = d ? MaskModelKind::Grounded : e->kind;
-    m.text = d || (e->kind == MaskModelKind::Sam && e->text_prompts);
-    if (!model_is_cached(*e) || (d && !detector_is_cached(*d))) return m;
+    m.text = d || (e->kind != MaskModelKind::Subject && e->text_prompts);
+    if (!model_is_cached(*e) || (d && !detector_is_cached(*d)) || (fe && !model_is_cached(*fe)))
+        return m;
     m.model = model_path(*e);
     if (d) m.detector = detector_path(*d);
+    if (fe) m.feature_model = model_path(*fe);
     return m;
 }
 
@@ -237,6 +276,8 @@ void register_dense_license() {
     app::register_model_licenses();
     register_license_info(dense_model_entry().family, &spirula::i18n::msg::dense::license_title,
                           &spirula::i18n::msg::dense::terms);
+    register_license_info(yolo::kLicenseFamily, &dmsg::license_yolo_title,
+                          &dmsg::license_yolo_summary);
 }
 
 const ProgressClock& FileDownload::clock() {
@@ -312,11 +353,14 @@ void FileDownload::run_command(std::vector<std::string> argv) {
     }
 }
 
-bool FileDownload::start(const ModelEntry& e, const TextDetector* d) {
+bool FileDownload::start(const ModelEntry& e, const TextDetector* d, const ModelEntry* feature) {
+    auto fetch = [&](const ModelEntry& m) {
+        start(PendingDownload{m.url ? std::string(m.url) : std::string(kBaseUrl) + m.file,
+                              model_path(m), m.bytes, spirula::mirror_for(m.file, m.mirror),
+                              m.family, m.sha256 ? m.sha256 : ""});
+    };
     if (!model_is_cached(e)) {
-        start(PendingDownload{e.url ? std::string(e.url) : std::string(kBaseUrl) + e.file,
-                              model_path(e), e.bytes, spirula::mirror_for(e.file, e.mirror),
-                              e.family, e.sha256 ? e.sha256 : ""});
+        fetch(e);
         return true;
     }
     if (d)
@@ -326,6 +370,10 @@ bool FileDownload::start(const ModelEntry& e, const TextDetector* d) {
                                       spirula::mirror_for(x->file, x->mirror), lic::kGdino});
                 return true;
             }
+    if (feature && !model_is_cached(*feature)) {
+        fetch(*feature);
+        return true;
+    }
     return false;
 }
 

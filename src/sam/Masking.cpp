@@ -3,6 +3,7 @@
 #include "birefnet/BiRefNet.h"
 #include "gdino/GroundingDino.h"
 #include "nn/core/Parallel.h"
+#include "yolo/Yolo.h"
 
 #include <algorithm>
 #include <cstring>
@@ -99,8 +100,13 @@ struct Masker::Impl {
     sam::Session session;
     birefnet::Predictor subject;
     gdino::Detector detector;
-    bool subject_mode = false;
-    std::string loaded_subject, loaded_detector;
+    yolo::Predictor classes;
+    // The semantic model `feature_model` names, answering `feat` on its own.
+    yolo::Predictor features;
+    bool subject_mode = false, class_mode = false;
+    std::string loaded_subject, loaded_detector, loaded_classes, loaded_features;
+    // The class ids `pos`, `neg` and `feat` name, in the model that reads them.
+    std::vector<int> pos_ids, neg_ids, feat_ids;
     std::string error;
     // One tracker per positive phrase, plus -- when there are clicks -- one
     // more that only ever propagates what was seeded into it by hand.
@@ -158,6 +164,7 @@ const std::string& Masker::lastError() const {
 }
 sam::Session& Masker::session() { return impl_->session; }
 bool Masker::subjectMode() const { return impl_->subject_mode; }
+bool Masker::classMode() const { return impl_->class_mode; }
 bool Masker::hasTarget() const {
     return impl_->subject_mode || !impl_->pos.empty() || !impl_->opts.seeds.empty();
 }
@@ -169,13 +176,47 @@ void Masker::unload() {
     impl_->session.unload();
     impl_->subject.unload();
     impl_->detector.unload();
+    impl_->classes.unload();
+    impl_->features.unload();
     impl_->loaded_subject.clear();
     impl_->loaded_detector.clear();
+    impl_->loaded_classes.clear();
+    impl_->loaded_features.clear();
 }
 
 bool is_subject_model(const std::string& model) {
     return birefnet::find_model_source(model) != nullptr || birefnet::is_checkpoint(model);
 }
+
+bool is_class_model(const std::string& model) {
+    return yolo::find_model_source(model) != nullptr || yolo::is_checkpoint(model);
+}
+
+namespace {
+
+// Every phrase as a class id of `model`, or the one that is not a class in `bad`.
+bool class_ids(const yolo::Predictor& model, const std::vector<std::string>& phrases,
+               std::vector<int>& ids, std::string& bad) {
+    ids.clear();
+    for (const std::string& p : phrases) {
+        const int id = model.classId(p);
+        if (id < 0) { bad = p; return false; }
+        ids.push_back(id);
+    }
+    return true;
+}
+
+// Three examples of what `model` can be asked for, for an error message.
+std::string class_examples(const yolo::Predictor& model) {
+    std::string s;
+    const int pick[3] = {model.task() == yolo::Task::Semantic ? 10 : 0,
+                         model.task() == yolo::Task::Semantic ? 8 : 2,
+                         model.task() == yolo::Task::Semantic ? 2 : 16};
+    for (int id : pick) s += std::string(s.empty() ? "" : ", ") + model.className(id);
+    return s;
+}
+
+}  // namespace
 
 bool Masker::init(const MaskOptions& o, std::string& error) {
     // init() is also how a policy is *changed* -- the mask preview calls it on
@@ -202,9 +243,35 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
                      });
     impl_->error.clear();
     impl_->subject_mode = is_subject_model(o.model);
-    // BiRefNet reads no words, so it has none to find the sky with.
-    if (impl_->subject_mode) impl_->feat.clear();
+    impl_->class_mode = !impl_->subject_mode && is_class_model(o.model);
+    const bool feat_own = !o.feature_model.empty() && !impl_->feat.empty();
+    // BiRefNet reads no words and a COCO model has no sky class: without a
+    // feature model of their own, feature phrases have nothing to run on.
+    if ((impl_->subject_mode || impl_->class_mode) && !feat_own) impl_->feat.clear();
     try {
+        if (!impl_->subject_mode && !impl_->loaded_subject.empty()) {
+            impl_->subject.unload();
+            impl_->loaded_subject.clear();
+        }
+        if (!impl_->class_mode && !impl_->loaded_classes.empty()) {
+            impl_->classes.unload();
+            impl_->loaded_classes.clear();
+        }
+        if (feat_own) {
+            if (impl_->loaded_features != o.feature_model) {
+                impl_->features.load(o.feature_model);
+                impl_->loaded_features = o.feature_model;
+            }
+            std::string bad;
+            if (!class_ids(impl_->features, impl_->feat, impl_->feat_ids, bad)) {
+                error = "'" + bad + "' is not a class the feature model knows (it has " +
+                        class_examples(impl_->features) + ", ...)";
+                return false;
+            }
+        } else if (!impl_->loaded_features.empty()) {
+            impl_->features.unload();
+            impl_->loaded_features.clear();
+        }
         if (impl_->subject_mode) {
             if (impl_->loaded_subject != o.model) {
                 impl_->session.unload();
@@ -215,9 +282,36 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
             }
             return true;
         }
-        if (!impl_->loaded_subject.empty()) {
-            impl_->subject.unload();
-            impl_->loaded_subject.clear();
+        if (impl_->class_mode) {
+            if (!o.detector.empty()) {
+                error = "a YOLO model finds its own boxes; --detector does not apply to it";
+                return false;
+            }
+            if (!o.seeds.empty()) {
+                error = "a YOLO model reads class names, not clicks; name the class with --text";
+                return false;
+            }
+            if (impl_->loaded_classes != o.model) {
+                impl_->session.unload();
+                impl_->detector.unload();
+                impl_->loaded_detector.clear();
+                impl_->classes.load(o.model);
+                impl_->loaded_classes = o.model;
+            }
+            std::string bad;
+            if (!class_ids(impl_->classes, impl_->pos, impl_->pos_ids, bad) ||
+                !class_ids(impl_->classes, impl_->neg, impl_->neg_ids, bad)) {
+                error = "'" + bad + "' is not a class this model knows (it has " +
+                        class_examples(impl_->classes) + ", ...)";
+                return false;
+            }
+            // A sky model of its own can be the whole job.
+            if (impl_->pos_ids.empty() && impl_->feat.empty()) {
+                error = "nothing to segment: give --text with a class name (" +
+                        class_examples(impl_->classes) + ", ...)";
+                return false;
+            }
+            return true;
         }
         if (o.detector.empty()) {
             impl_->detector.unload();
@@ -282,9 +376,12 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
     Impl& s = *impl_;
     if (frame_id < 0) frame_id = s.frame;
     if (features_out) *features_out = sam::Mask{};
-    // No decoder passes for a second mask nobody reads.
+    // No decoder passes for a second mask nobody reads, and none on the SAM
+    // side when a feature model answers the phrases itself.
     const std::vector<std::string> no_phrases;
     const std::vector<std::string>& feat = features_out ? s.feat : no_phrases;
+    const bool feat_own = !s.opts.feature_model.empty();
+    const std::vector<std::string>& feat_sam = feat_own ? no_phrases : feat;
     const nn::Image scaled = downscale_to_fit(image, s.opts.max_size);
     const size_t n = (size_t)scaled.width * scaled.height;
     const double fx = (double)scaled.width / std::max(1, image.width);
@@ -312,12 +409,42 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             s.error = e.what();
             return false;
         }
+    } else if (s.class_mode) {
+        // YOLO: every instance of a named class is one detection, positive or
+        // negative by its class, at the scaled image's own size. Nothing named
+        // means the sky model alone, and no forward here.
+        try {
+            yolo::DetectOptions yo;
+            yo.conf = s.opts.threshold;
+            yo.img_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
+            yo.classes = s.pos_ids;
+            yo.classes.insert(yo.classes.end(), s.neg_ids.begin(), s.neg_ids.end());
+            std::vector<yolo::Detection> found =
+                s.pos_ids.empty() ? std::vector<yolo::Detection>{} : s.classes.detect(scaled, yo);
+            for (yolo::Detection& f : found) {
+                sam::Detection d;
+                // A semantic class comes with an empty box, so the margin
+                // measured from it stays at its floor rather than growing a
+                // sky by a share of the frame.
+                d.box = {f.box.x0, f.box.y0, f.box.x1, f.box.y1};
+                d.score = d.mask.iou_score = f.score;
+                d.mask.width = scaled.width;
+                d.mask.height = scaled.height;
+                d.mask.data = std::move(f.mask);
+                const bool positive =
+                    std::find(s.pos_ids.begin(), s.pos_ids.end(), f.cls) != s.pos_ids.end();
+                (positive ? all : neg).detections.push_back(std::move(d));
+            }
+        } catch (const std::exception& e) {
+            s.error = e.what();
+            return false;
+        }
     } else if (!s.session.encodeImage(scaled)) {
         return false;
     }
 
-    if (s.subject_mode) {
-        // The subject needs no prompt, no tracker and no second pass.
+    if (s.subject_mode || s.class_mode) {
+        // Neither needs a prompt pass, a tracker or a second decode.
     } else if (s.opts.video) {
         for (auto& t : s.trackers) {
             sam::Result r = t->trackEncoded();
@@ -394,10 +521,10 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
     // and feature-only alike, then one box-prompted SAM decode per box -- the
     // features are already on the device.
     if (!s.subject_mode && !s.opts.detector.empty() &&
-        (!s.pos.empty() || !s.neg.empty() || !feat.empty())) {
+        (!s.pos.empty() || !s.neg.empty() || !feat_sam.empty())) {
         std::vector<std::string> phrases = s.pos;
         phrases.insert(phrases.end(), s.neg.begin(), s.neg.end());
-        phrases.insert(phrases.end(), feat.begin(), feat.end());
+        phrases.insert(phrases.end(), feat_sam.begin(), feat_sam.end());
         std::vector<gdino::Detection> boxes;
         try {
             gdino::DetectOptions go;
@@ -429,7 +556,7 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
 
     // Negative phrases carve back out of what the positives found. The features
     // are already on the device, so this is a decoder pass only.
-    for (const std::string& phrase : s.subject_mode || !s.opts.detector.empty()
+    for (const std::string& phrase : s.subject_mode || s.class_mode || !s.opts.detector.empty()
                                          ? std::vector<std::string>{}
                                          : s.neg) {
         sam::ConceptPrompt cp;
@@ -438,12 +565,33 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         cp.nms_threshold = s.opts.nms;
         Impl::append(neg, s.session.segmentConcept(cp));
     }
-    for (const std::string& phrase : s.opts.detector.empty() ? feat : no_phrases) {
+    for (const std::string& phrase : s.opts.detector.empty() ? feat_sam : no_phrases) {
         sam::ConceptPrompt cp;
         cp.text = phrase;
         cp.score_threshold = s.opts.threshold;
         cp.nms_threshold = s.opts.nms;
         Impl::append(feat_found, s.session.segmentConcept(cp));
+    }
+    // The feature model: one mask per named class, boxes left empty so the
+    // margin below has nothing to measure.
+    if (features_out && feat_own && !feat.empty()) {
+        try {
+            yolo::DetectOptions yo;
+            yo.conf = s.opts.threshold;
+            yo.img_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
+            yo.classes = s.feat_ids;
+            for (yolo::Detection& f : s.features.detect(scaled, yo)) {
+                sam::Detection d;
+                d.score = d.mask.iou_score = f.score;
+                d.mask.width = scaled.width;
+                d.mask.height = scaled.height;
+                d.mask.data = std::move(f.mask);
+                feat_found.detections.push_back(std::move(d));
+            }
+        } catch (const std::exception& e) {
+            s.error = e.what();
+            return false;
+        }
     }
 
     // Every positive detection reached `all` as it was found, so the union and

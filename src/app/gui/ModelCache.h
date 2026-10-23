@@ -32,9 +32,9 @@
 namespace gui {
 
 // What a masking run segments with. Grounded is a SAM checkpoint with no text
-// tower paired with a TextDetector, which turns the prompt into boxes
-// (lang-segment-anything); Subject is BiRefNet, which reads no prompt.
-enum class MaskModelKind { Sam, Grounded, Subject };
+// tower plus a TextDetector that turns the prompt into boxes; Subject is
+// BiRefNet (no prompt); Classes is YOLO26 (class names, no clicks).
+enum class MaskModelKind { Sam, Grounded, Subject, Classes };
 
 // One file of a TextDetector.
 struct ExtraFile {
@@ -66,6 +66,10 @@ struct ModelEntry {
 const std::vector<ModelEntry>& model_catalog();
 const ModelEntry* find_model(const std::string& id);
 const ModelEntry& dense_model_entry();
+// The semantic YOLO26 checkpoints a run may answer its feature prompt (the
+// sky) with, whatever its masking model is; "" leaves it to the masking model.
+const std::vector<ModelEntry>& feature_model_catalog();
+const ModelEntry* find_feature_model(const std::string& id);
 // Registers dense_model_entry()'s licence family (the RoMa v2 and DINOv3 terms).
 // Once at startup, before anything asks about licences.
 void register_dense_license();
@@ -113,8 +117,9 @@ bool detector_is_cached(const TextDetector& d);
 
 // The detector `detector_id` names when `e` takes one, else null.
 const TextDetector* detector_for(const ModelEntry& e, const std::string& detector_id);
-// What is still to fetch for the pair, for the consent prompt.
-uint64_t missing_download_bytes(const ModelEntry& e, const TextDetector* d);
+// What is still to fetch for the pick, for the consent prompt.
+uint64_t missing_download_bytes(const ModelEntry& e, const TextDetector* d,
+                                const ModelEntry* feature = nullptr);
 
 // What a masking run is handed for a pick: empty paths until every file of it
 // is cached. `text` says whether the pick reads a text prompt at all.
@@ -122,9 +127,11 @@ struct MaskModelFiles {
     MaskModelKind kind = MaskModelKind::Sam;
     bool          text = true;
     std::string   model, detector;
+    std::string   feature_model;   // the sky model's file; "" when `model` answers
     bool empty() const { return model.empty(); }
 };
-MaskModelFiles cached_mask_model(const std::string& id, const std::string& detector_id);
+MaskModelFiles cached_mask_model(const std::string& id, const std::string& detector_id,
+                                 const std::string& feature_id = "");
 
 // Is `path` a checkpoint of about `bytes` and not a half-finished download?
 // A truncated file that escaped the ".part" rename would fail deep inside a
@@ -158,9 +165,11 @@ public:
     // A `license_family` not yet accepted fails at once: a backstop, the GUI asks
     // first (GuiApp::request_licenses).
     void start(const PendingDownload& d);
-    // The first file of the pair that is not on disk yet, false if none is;
-    // the caller starts the next one when this is Done.
-    bool start(const ModelEntry& e, const TextDetector* d = nullptr);
+    // The first file of the pick that is not on disk yet -- the model, the
+    // detector's, then `feature` -- false if none is; the caller starts the
+    // next one when this is Done.
+    bool start(const ModelEntry& e, const TextDetector* d = nullptr,
+               const ModelEntry* feature = nullptr);
     void cancel();
 
     State state() const { return _state.load(); }

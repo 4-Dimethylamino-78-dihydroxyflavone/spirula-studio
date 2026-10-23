@@ -58,6 +58,7 @@ namespace {
     X("mask_frame_shapes",          frame_shapes)                             \
     X("mask_model",                 mask_model_id)                            \
     X("mask_text_detector",         mask_detector_id)                         \
+    X("mask_feature_model",         mask_feature_model_id)                    \
     X("mask_prompt",                mask.prompt)                              \
     X("mask_negative_prompt",       mask.negative_prompt)                     \
     X("mask_feature_prompt",        mask.feature_prompt)                      \

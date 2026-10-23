@@ -980,6 +980,7 @@ DatasetSettings GuiApp::capture_dataset_settings() const {
     s.colmap = _colmap_job;
     s.mask = _mask;
     s.mask_model_id = _model_id;
+    s.mask_feature_model_id = _feature_model_id;
     s.mask_detector_id = _mask_detector_id;
     s.use_found_masks = _use_found_masks;
     s.border_enable = _border_enable;
@@ -1016,6 +1017,8 @@ void GuiApp::apply_dataset_settings(const DatasetSettings& in) {
     _mask.object_count = objects;
     _mask.current_object = current;
     if (find_model(s.mask_model_id)) _model_id = s.mask_model_id;
+    if (s.mask_feature_model_id.empty() || find_feature_model(s.mask_feature_model_id))
+        _feature_model_id = s.mask_feature_model_id;
     if (find_detector(s.mask_detector_id)) _mask_detector_id = s.mask_detector_id;
     _use_found_masks = s.use_found_masks;
     _border_enable = s.border_enable;
@@ -3260,7 +3263,9 @@ void GuiApp::frame() {
     pump_batch_fetch();
     if (!_download_model_id.empty() && _download.state() == FileDownload::State::Done) {
         const ModelEntry* e = find_model(_download_model_id);
-        if (!e || !_download.start(*e, detector_for(*e, _download_detector_id)))
+        const ModelEntry* fe =
+            _download_model_id == _model_id ? find_feature_model(_feature_model_id) : nullptr;
+        if (!e || !_download.start(*e, detector_for(*e, _download_detector_id), fe))
             _download_model_id.clear();
     }
     pump_source_probes();
@@ -4119,7 +4124,7 @@ void GuiApp::start_downloads_with_consent(DownloadQueue& queue,
 }
 
 MaskModelFiles GuiApp::selected_mask_model() const {
-    return cached_mask_model(_model_id, _mask_detector_id);
+    return cached_mask_model(_model_id, _mask_detector_id, _feature_model_id);
 }
 
 // Fetch the selected checkpoint, from wherever the screen offers it. Consent
@@ -4130,8 +4135,10 @@ void GuiApp::request_model_download(const std::string& id, const std::string& de
     if (!e || _download.state() == ModelDownload::State::Running) return;
     _license_notice.clear();
     const TextDetector* d = detector_for(*e, detector_id);
+    const ModelEntry* fe = id == _model_id ? find_feature_model(_feature_model_id) : nullptr;
     const std::string families[] = {model_is_cached(*e) ? "" : e->family,
-                                    d && !detector_is_cached(*d) ? spirula::license::family::kGdino : ""};
+                                    d && !detector_is_cached(*d) ? spirula::license::family::kGdino : "",
+                                    fe && !model_is_cached(*fe) ? fe->family : ""};
     for (const std::string& family : families)
         if (!family.empty() && !license_accepted(family)) {
             _license_prompt = family;
@@ -4140,7 +4147,7 @@ void GuiApp::request_model_download(const std::string& id, const std::string& de
             _license_tick = false;
             return;
         }
-    if (_download.start(*e, d)) {
+    if (_download.start(*e, d, fe)) {
         _download_model_id = id;
         _download_detector_id = detector_id;
     }
@@ -4202,9 +4209,13 @@ const WorkspaceState& GuiApp::workspace_state() {
 void GuiApp::fill_masking(PrepJob& prep) const {
     // A click-only pick hides the prompt boxes, so what is left in them is not run.
     const MaskModelFiles mask_model = selected_mask_model();
+    // A sky model of its own answers the sky field whatever the pick reads.
+    const bool sky = (mask_model.text && mask_model.kind != MaskModelKind::Classes) ||
+                     !mask_model.feature_model.empty();
     prep.mask_prompt = mask_model.text ? _mask.prompt : "";
     prep.mask_negative_prompt = mask_model.text ? _mask.negative_prompt : "";
-    prep.mask_feature_prompt = mask_model.text ? _mask.feature_prompt : "";
+    prep.mask_feature_prompt = sky ? _mask.feature_prompt : "";
+    prep.mask_feature_model_path = mask_model.feature_model;
     prep.mask_keep_subject = _mask.keep_subject;
     prep.mask_max_image_size = _mask.max_image_size;
     prep.mask_dilate_ratio = _mask.boundary_ratio();
@@ -4213,7 +4224,9 @@ void GuiApp::fill_masking(PrepJob& prep) const {
     prep.mask_memory = _mask_memory;
     prep.mask_detect_every = _mask_detect_every;
     prep.mask_memory_frames = _mask_memory_frames;
-    prep.mask_clicks = _mask.clicks;
+    // A class model reads names, not clicks; clicks drawn under another pick stay put.
+    prep.mask_clicks = mask_model.kind == MaskModelKind::Classes ? std::vector<MaskClick>{}
+                                                                 : _mask.clicks;
     prep.mask_model_path = mask_model.model;
     prep.mask_detector_path = mask_model.detector;
     prep.mask_detector_threshold = _mask.box_threshold;
@@ -4295,6 +4308,7 @@ void GuiApp::sync_dataset_jobs() {
     _colmap_job.mask_clicks = prep.mask_clicks;
     _colmap_job.mask_model_path = prep.mask_model_path;
     _colmap_job.mask_detector_path = prep.mask_detector_path;
+    _colmap_job.mask_feature_model_path = prep.mask_feature_model_path;
     _colmap_job.mask_detector_threshold = prep.mask_detector_threshold;
 
     PlanRequest req;
@@ -5899,6 +5913,7 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
         entry = find_model(_model_id);
         const bool was_subject = before && before->kind == MaskModelKind::Subject;
         const bool is_subject = entry && entry->kind == MaskModelKind::Subject;
+        const bool is_classes = entry && entry->kind == MaskModelKind::Classes;
         // BiRefNet is for object captures, so picking it means keeping what it
         // finds; leaving it for an empty SAM prompt goes back to removing.
         if (is_subject && !was_subject) _mask.keep_subject = true;
@@ -5907,10 +5922,14 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
             ImGui::PushTextWrapPos(px(560.0f));
             ui::TextDisabled(dmsg::mask_subject_note);
             ImGui::PopTextWrapPos();
+        } else if (is_classes) {
+            ImGui::PushTextWrapPos(px(560.0f));
+            ui::TextDisabled(dmsg::mask_classes_note);
+            ImGui::PopTextWrapPos();
         } else if (!selected_mask_model().text && _mask.clicks.empty()) {
             ui::TextColored(kWarn, dmsg::mask_no_text_prompts);
         }
-        if (!is_subject && !_mask.clicks.empty()) {
+        if (!is_subject && !is_classes && !_mask.clicks.empty()) {
             int objects = 0;
             for (const MaskClick& c : _mask.clicks)
                 objects = std::max(objects, c.object + 1);
@@ -5984,8 +6003,23 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
         ui::help_on_hover(dmsg::mask_polarity_help);
     }
     const bool keep_subject = _mask.keep_subject;
+    // The sky pass: its own small model, or the masking model's own words. With
+    // a model of its own the field shows under any pick, BiRefNet included.
+    auto draw_sky = [&]() {
+        draw_feature_model_picker(_feature_model_id, _download, [this] {
+            request_model_download(_model_id, _mask_detector_id);
+        });
+        // A COCO model has no sky class: without a sky model the field is moot.
+        if ((picked.text && kind != MaskModelKind::Classes) || !_feature_model_id.empty()) {
+            ImGui::SetNextItemWidth(px(320.0f));
+            ui::InputTextEnglish(dmsg::mask_features_only, "sky; cloud",
+                                 &_mask.feature_prompt);
+            ui::help_on_hover(dmsg::mask_features_only_help);
+        }
+    };
     if (subject) {
         if (ui::CollapsingHeader(dmsg::mask_advanced)) {
+            draw_sky();
             ImGui::SetNextItemWidth(px(220.0f));
             if (ui::InputInt(dmsg::mask_max_size, &_mask.max_image_size))
                 _mask.max_image_size = std::max(0, _mask.max_image_size);
@@ -5997,6 +6031,7 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
         return;
     }
     const bool grounded = kind == MaskModelKind::Grounded;
+    const bool classes = kind == MaskModelKind::Classes;
     // Clicks only: no boxes to type into, and no scores to threshold.
     const bool text = picked.text;
 
@@ -6006,7 +6041,9 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
         ImGui::SetNextItemWidth(px(320.0f));
         ui::InputTextEnglish(
             keep_subject ? dmsg::mask_what_to_keep : dmsg::mask_what_to_remove,
-            keep_subject ? "the statue; its pedestal" : "tourist; pedestrian; child; person; car; shadow of a person",
+            classes        ? "person; bicycle; backpack"
+            : keep_subject ? "the statue; its pedestal"
+                           : "tourist; pedestrian; child; person; car; shadow of a person",
             &_mask.prompt);
         ui::help_on_hover(keep_subject ? dmsg::mask_prompt_help_keep
                                        : dmsg::mask_prompt_help_remove);
@@ -6025,19 +6062,15 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
             ui::TextDisabled(dmsg::mask_english_only);
             ImGui::PopTextWrapPos();
         }
-        draw_subject_palette(_mask.prompt, _mask.negative_prompt, keep_subject);
+        // The palette's phrases are SAM's, not class names.
+        if (!classes) draw_subject_palette(_mask.prompt, _mask.negative_prompt, keep_subject);
     }
 
     if (ui::CollapsingHeader(dmsg::mask_advanced)) {
-        if (text) {
-            ImGui::SetNextItemWidth(px(320.0f));
-            ui::InputTextEnglish(dmsg::mask_features_only, "sky; cloud",
-                                 &_mask.feature_prompt);
-            ui::help_on_hover(dmsg::mask_features_only_help);
-        }
+        draw_sky();
         // The preview reads these off the same fields. Grounding DINO scores
         // on its own scale, so the slider is its threshold there, and it keeps
-        // every box, so there is no NMS to set.
+        // every box, so there is no NMS to set; a class model keeps every box too.
         if (text) {
             ImGui::SetNextItemWidth(px(220.0f));
             ui::SliderFloat(dmsg::mask_threshold,
@@ -6045,7 +6078,7 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
                             "%.2f");
             ui::help_on_hover(dmsg::mask_threshold_help);
         }
-        if (text && !grounded) {
+        if (text && !grounded && !classes) {
             ImGui::SetNextItemWidth(px(220.0f));
             ui::SliderFloat(dmsg::mask_nms, &_mask.nms, 0.05f, 0.95f, "%.2f");
             ui::help_on_hover(dmsg::mask_nms_help);
@@ -6057,10 +6090,11 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
         draw_margin_slider(_mask.dilate_ratio, _mask.shrink_ratio, keep_subject, px(220.0f),
                            /*inline_label=*/true);
 
-        // The rest is the memory bank, which photos never get.
+        // The rest is the memory bank, which photos never get and a class
+        // model, detecting every frame alone, never has.
         bool any_video = false;
         for (const PrepInput& s : inputs) any_video = any_video || s.is_video;
-        if (any_video) {
+        if (any_video && !classes) {
             // A clicked object means nothing on any frame but its own without
             // the bank, so it forces the option on and the box shows what will
             // run.
@@ -8860,7 +8894,9 @@ void GuiApp::draw_license_modal() {
     if (const ModelEntry* e = find_model(_license_model_id))
         ui::TextDisabled(dmsg::license_download_size,
                          {human_bytes(missing_download_bytes(
-                             *e, detector_for(*e, _license_detector_id)))});
+                             *e, detector_for(*e, _license_detector_id),
+                             _license_model_id == _model_id ? find_feature_model(_feature_model_id)
+                                                            : nullptr))});
     ImGui::Spacing();
 
     // Every family, none exempt: Accept stays off until the user says they have read it.

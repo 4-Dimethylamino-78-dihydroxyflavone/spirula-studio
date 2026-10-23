@@ -101,6 +101,9 @@ void usage() {
     line("track --model <file> --frames <dir> [options]");
     help_row("--text <phrase>", H::trk_text);
     help_row("--neg-text <phrase>", H::trk_neg_text);
+    help_row("--feature-text <phrase>", H::trk_feature_text);
+    help_row("--feature-model <id|file>", H::trk_feature_model);
+    help_row("--feature-out <dir>", H::trk_feature_out);
     help_row("--point x,y", H::trk_point);
     help_row("--neg-point x,y", H::trk_neg_point);
     help_row("--object", H::trk_object);
@@ -182,6 +185,7 @@ struct Options {
     std::string command;
     std::string model, image, frames, out_dir, text, neg_text, video_path;
     std::string detector;
+    std::string feature_text, feature_model, feature_out;
     float detector_threshold = 0.3f;   // sam::MaskOptions, same default
     std::optional<bool> keep;          // --keep-prompted / --remove-prompted
     std::string device;
@@ -251,6 +255,9 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--out") o.out_dir = next("--out");
         else if (a == "--text") o.text = next("--text");
         else if (a == "--neg-text") o.neg_text = next("--neg-text");
+        else if (a == "--feature-text") o.feature_text = next("--feature-text");
+        else if (a == "--feature-model") o.feature_model = next("--feature-model");
+        else if (a == "--feature-out") o.feature_out = next("--feature-out");
         else if (a == "--detect-every") o.detect_every = std::atoi(next("--detect-every"));
         else if (a == "--memory-frames") o.memory_frames = std::atoi(next("--memory-frames"));
         else if (a == "--max-size") o.max_size = std::atoi(next("--max-size"));
@@ -391,6 +398,8 @@ sam::MaskOptions mask_options(const Options& o) {
     mo.detector_threshold = o.detector_threshold;
     mo.text = o.text;
     mo.neg_text = o.neg_text;
+    mo.feature_text = o.feature_text;
+    mo.feature_model = o.feature_model;
     const bool subject = birefnet::find_model_source(o.model) || birefnet::is_checkpoint(o.model);
     // BiRefNet's mask IS the subject, so keeping it is what a bare run means.
     mo.keep_prompted = o.keep.value_or(subject);
@@ -410,7 +419,7 @@ sam::MaskOptions mask_options(const Options& o) {
 }
 
 // `segment` through the mask policy: the path for a model that is not a SAM
-// session on its own -- BiRefNet, or SAM 2 with Grounding DINO finding boxes.
+// session on its own -- BiRefNet, YOLO, or SAM 2 with Grounding DINO finding boxes.
 int segment_with_masker(const Options& o) {
     nn::Image image =
         nn::load_image(o.image, o.image_gamut, o.image_is_linear, o.image_exposure);
@@ -420,15 +429,18 @@ int segment_with_masker(const Options& o) {
     mo.max_size = 0;
     sam::Masker masker;
     std::string error;
-    sam::Mask mask;
+    sam::Mask mask, features;
     sam::Result r;
-    if (!masker.init(mo, error) || !masker.run(image, mask, &r, 0)) {
+    if (!masker.init(mo, error) ||
+        !masker.run(image, mask, &r, 0, masker.hasFeatureMask() ? &features : nullptr)) {
         std::fprintf(stderr, "%s\n",
                      format(cmsg::error_line, {error.empty() ? masker.lastError() : error}).c_str());
         return 1;
     }
     write_results(o, image, r, "seg");
     if (!o.out_dir.empty()) sam::save_mask_png(mask, o.out_dir + "/seg_mask.png");
+    if (!o.out_dir.empty() && !features.data.empty())
+        sam::save_mask_png(features, o.out_dir + "/seg_feature.png");
     return 0;
 }
 
@@ -456,8 +468,7 @@ int cmd_segment(const Options& o) {
         return 2;
     }
     if (!app::require_model_license(o.model)) return 2;
-    if (!o.detector.empty() || birefnet::find_model_source(o.model) ||
-        birefnet::is_checkpoint(o.model))
+    if (!o.detector.empty() || sam::is_subject_model(o.model) || sam::is_class_model(o.model))
         return segment_with_masker(o);
     sam::Session session;
     if (!load_session(o, session)) return 1;
@@ -571,9 +582,11 @@ int cmd_track(const Options& o) {
         if (frame.empty()) continue;
 
         t0 = nn::now_ms();
-        sam::Mask mask;
+        sam::Mask mask, features;
         sam::Result r;
-        if (!masker.run(frame, mask, o.overlay ? &r : nullptr, (int64_t)f)) {
+        const bool want_features = !o.feature_out.empty() && masker.hasFeatureMask();
+        if (!masker.run(frame, mask, o.overlay ? &r : nullptr, (int64_t)f,
+                        want_features ? &features : nullptr)) {
             std::fprintf(stderr, "%s\n",
                          format(cmsg::error_line, {masker.lastError()}).c_str());
             return 1;
@@ -609,6 +622,18 @@ int cmd_track(const Options& o) {
                 wj.path = path;
                 writers.submit(std::move(wj));
             }
+        }
+        if (want_features && !features.data.empty()) {
+            std::error_code dec;
+            fs::create_directories(o.feature_out, dec);
+            char path[512];
+            std::snprintf(path, sizeof path, "%s/frame_%05zu.png", o.feature_out.c_str(), f);
+            app::turn_pixels(app::inverse_turn(loaded.turn), 1, features.data, features.width,
+                             features.height);
+            app::WriteJob wj;
+            wj.mask = std::move(features);
+            wj.path = path;
+            writers.submit(std::move(wj));
         }
         t_write += nn::now_ms() - t0;
     }

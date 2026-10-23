@@ -332,6 +332,7 @@ private:
     MaskModelFiles selected_mask_model() const;
     // Fetch them (with consent), and whether a run would need them and not
     // find them. `detector_id` is ignored for an entry that takes none.
+    // The dataset screen's pick (`id == _model_id`) brings its sky model along.
     void request_model_download(const std::string& id, const std::string& detector_id);
     bool mask_model_missing() const;
     bool mask_model_missing(bool enable, const std::vector<PrepInput>& inputs) const;
@@ -1105,6 +1106,7 @@ private:
     // runs a model the last one happened to pick.
     std::string _model_id = "sam2.1-base-plus";
     std::string _mask_detector_id = "gdino-tiny";   // its words (TextDetector)
+    std::string _feature_model_id;                  // the sky model; "" = _model_id's own pass
     std::string _mask_editor_model_id = "sam2.1-base-plus";
     ModelDownload _download;
     // The pick _download is fetching: with a detector it is three files,

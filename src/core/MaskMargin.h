@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace margin {
@@ -27,10 +28,35 @@ inline int radius_px(float x0, float y0, float x1, float y1, float ratio) {
     return ratio > 0.0f ? r : -r;
 }
 
+// The first and last x of `row` holding a byte over 127, or -1. Eight bytes at
+// a time: >127 is the top bit, and most of a frame's rows hold none.
+inline int first_set(const uint8_t* row, int w) {
+    int x = 0;
+    for (uint64_t v; x + 8 <= w; x += 8) {
+        std::memcpy(&v, row + x, 8);
+        if (v & 0x8080808080808080ull) break;
+    }
+    for (; x < w; ++x)
+        if (row[x] > 127) return x;
+    return -1;
+}
+inline int last_set(const uint8_t* row, int w) {
+    int x = w;
+    for (uint64_t v; x >= 8; x -= 8) {
+        std::memcpy(&v, row + x - 8, 8);
+        if (v & 0x8080808080808080ull) break;
+    }
+    while (x-- > 0)
+        if (row[x] > 127) return x;
+    return -1;
+}
+
 // ORs a w x h mask (>127 = set) into `hit` (1 = covered) with its boundary moved
 // `radius` px: outward stops at the frame border, inward repeats the border
-// pixel, so a subject the frame cuts off keeps that edge.
-inline void accumulate(const uint8_t* m, int w, int h, int radius, std::vector<uint8_t>& hit) {
+// pixel, so a subject the frame cuts off keeps that edge. `par` as in edt::.
+template <class Par = edt::Serial>
+inline void accumulate(const uint8_t* m, int w, int h, int radius, std::vector<uint8_t>& hit,
+                       const Par& par = Par()) {
     const size_t n = (size_t)w * (size_t)h;
     if (w <= 0 || h <= 0 || hit.size() != n) return;
     if (radius == 0) {
@@ -41,10 +67,9 @@ inline void accumulate(const uint8_t* m, int w, int h, int radius, std::vector<u
     int x0 = w, y0 = h, x1 = -1, y1 = -1;
     for (int y = 0; y < h; ++y) {
         const uint8_t* row = m + (size_t)y * w;
-        int rx0 = -1, rx1 = -1;
-        for (int x = 0; x < w; ++x)
-            if (row[x] > 127) { if (rx0 < 0) rx0 = x; rx1 = x; }
+        const int rx0 = first_set(row, w);
         if (rx0 < 0) continue;
+        const int rx1 = last_set(row, w);
         if (rx0 < x0) x0 = rx0;
         if (rx1 > x1) x1 = rx1;
         if (y < y0) y0 = y;
@@ -59,23 +84,27 @@ inline void accumulate(const uint8_t* m, int w, int h, int radius, std::vector<u
     const int cy1 = radius > 0 ? std::min(h - 1, y1 + pad) : y1 + pad;
     const int cw = cx1 - cx0 + 1, ch = cy1 - cy0 + 1;
     std::vector<uint8_t> crop((size_t)cw * ch);
-    for (int y = 0; y < ch; ++y) {
-        const uint8_t* src = m + (size_t)std::clamp(cy0 + y, 0, h - 1) * w;
-        uint8_t* dst = crop.data() + (size_t)y * cw;
-        for (int x = 0; x < cw; ++x)
-            dst[x] = src[std::clamp(cx0 + x, 0, w - 1)] > 127 ? 1 : 0;
-    }
-    edt::apply_mask_boundary_offset_in_place(crop.data(), ch, cw, (float)radius);
-    for (int y = 0; y < ch; ++y) {
-        const int dy = cy0 + y;
-        if (dy < 0 || dy >= h) continue;
-        const uint8_t* src = crop.data() + (size_t)y * cw;
-        uint8_t* dst = hit.data() + (size_t)dy * w;
-        for (int x = 0; x < cw; ++x) {
-            const int dx = cx0 + x;
-            if (dx >= 0 && dx < w && src[x]) dst[dx] = 1;
+    par((int64_t)ch, [&](int64_t lo, int64_t hi) {
+        for (int64_t y = lo; y < hi; ++y) {
+            const uint8_t* src = m + (size_t)std::clamp(cy0 + (int)y, 0, h - 1) * w;
+            uint8_t* dst = crop.data() + (size_t)y * cw;
+            for (int x = 0; x < cw; ++x)
+                dst[x] = src[std::clamp(cx0 + x, 0, w - 1)] > 127 ? 1 : 0;
         }
-    }
+    });
+    edt::apply_mask_boundary_offset_in_place(crop.data(), ch, cw, (float)radius, par);
+    par((int64_t)ch, [&](int64_t lo, int64_t hi) {
+        for (int64_t y = lo; y < hi; ++y) {
+            const int dy = cy0 + (int)y;
+            if (dy < 0 || dy >= h) continue;
+            const uint8_t* src = crop.data() + (size_t)y * cw;
+            uint8_t* dst = hit.data() + (size_t)dy * w;
+            for (int x = 0; x < cw; ++x) {
+                const int dx = cx0 + x;
+                if (dx >= 0 && dx < w && src[x]) dst[dx] = 1;
+            }
+        }
+    });
 }
 
 }  // namespace margin

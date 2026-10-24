@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <future>
 #include <map>
+#include <optional>
 
 namespace sam {
 
@@ -43,32 +45,54 @@ nn::Image downscale_to_fit(const nn::Image& src, int max_size) {
 
     const double sx = (double)src.width / out.width;
     const double sy = (double)src.height / out.height;
+    // Each column's taps once, as byte offsets. A source row's horizontal blend
+    // is the same double whichever output row reads it, so each is made once and
+    // kept while the next output row may want it; the sums are unchanged.
+    std::vector<int> xa((size_t)out.width), xb((size_t)out.width);
+    std::vector<double> wxs((size_t)out.width);
+    for (int x = 0; x < out.width; ++x) {
+        double fx = (x + 0.5) * sx - 0.5;
+        if (fx < 0.0) fx = 0.0;
+        const int x0 = (int)fx;
+        xa[(size_t)x] = x0 * 3;
+        xb[(size_t)x] = ((x0 < src.width - 1) ? x0 + 1 : x0) * 3;
+        wxs[(size_t)x] = fx - x0;
+    }
+    const size_t row_n = (size_t)out.width * 3;
     // Row-parallel: at 4K in, this is tens of milliseconds of the per-frame
     // budget on one thread and a rounding error on many, and every caller runs
     // it once per frame with the GPU idle behind it.
     nn::parallel_for(out.height, [&](int64_t y_lo, int64_t y_hi) {
+    std::vector<double> slot[2] = {std::vector<double>(row_n), std::vector<double>(row_n)};
+    int key[2] = {-1, -1};
+    auto blended = [&](int r, int other) -> const double* {
+        for (int i = 0; i < 2; ++i)
+            if (key[i] == r) return slot[i].data();
+        const int i = key[0] == other ? 1 : 0;
+        const uint8_t* row = &src.data[(size_t)r * src.width * 3];
+        double* h = slot[i].data();
+        for (int x = 0; x < out.width; ++x) {
+            const double wx = wxs[(size_t)x];
+            const uint8_t* p = row + xa[(size_t)x];
+            const uint8_t* q = row + xb[(size_t)x];
+            for (int c = 0; c < 3; ++c)
+                h[x * 3 + c] = (1 - wx) * (double)p[c] + wx * (double)q[c];
+        }
+        key[i] = r;
+        return h;
+    };
     for (int y = (int)y_lo; y < (int)y_hi; ++y) {
         double fy = (y + 0.5) * sy - 0.5;
         if (fy < 0.0) fy = 0.0;
         const int y0 = (int)fy;
         const int y1 = (y0 < src.height - 1) ? y0 + 1 : y0;
         const double wy = fy - y0;
-        for (int x = 0; x < out.width; ++x) {
-            double fx = (x + 0.5) * sx - 0.5;
-            if (fx < 0.0) fx = 0.0;
-            const int x0 = (int)fx;
-            const int x1 = (x0 < src.width - 1) ? x0 + 1 : x0;
-            const double wx = fx - x0;
-            for (int c = 0; c < 3; ++c) {
-                const double p00 = src.data[((size_t)y0 * src.width + x0) * 3 + c];
-                const double p01 = src.data[((size_t)y0 * src.width + x1) * 3 + c];
-                const double p10 = src.data[((size_t)y1 * src.width + x0) * 3 + c];
-                const double p11 = src.data[((size_t)y1 * src.width + x1) * 3 + c];
-                const double v = (1 - wy) * ((1 - wx) * p00 + wx * p01) +
-                                 wy * ((1 - wx) * p10 + wx * p11);
-                out.data[((size_t)y * out.width + x) * 3 + c] =
-                    (uint8_t)std::min(255, std::max(0, (int)(v + 0.5)));
-            }
+        const double* h0 = blended(y0, y1);
+        const double* h1 = blended(y1, y0);
+        uint8_t* o = &out.data[(size_t)y * row_n];
+        for (size_t i = 0; i < row_n; ++i) {
+            const double v = (1 - wy) * h0[i] + wy * h1[i];
+            o[i] = (uint8_t)std::min(255, std::max(0, (int)(v + 0.5)));
         }
     }
     }, /*min_chunk=*/16);
@@ -78,18 +102,26 @@ nn::Image downscale_to_fit(const nn::Image& src, int max_size) {
 namespace {
 
 // Nearest-neighbour, matching mask.py's Image.NEAREST upscale back to the
-// source resolution. Anything smoother would put grey along every edge of a
-// mask that is by definition binary.
+// source resolution, each byte through `map` on the way. Anything smoother
+// would put grey along every edge of a mask that is by definition binary.
+template <class Map>
 void upscale_nearest(const std::vector<uint8_t>& src, int sw, int sh,
-                     std::vector<uint8_t>& dst, int dw, int dh) {
+                     std::vector<uint8_t>& dst, int dw, int dh, const Map& map) {
     dst.resize((size_t)dw * dh);
+    std::vector<int> xs((size_t)dw);
+    for (int x = 0; x < dw; ++x) xs[(size_t)x] = std::min(sw - 1, (int)((int64_t)x * sw / dw));
     nn::parallel_for(dh, [&](int64_t y_lo, int64_t y_hi) {
+        int prev = -1;
         for (int y = (int)y_lo; y < (int)y_hi; ++y) {
             const int sy = std::min(sh - 1, (int)((int64_t)y * sh / dh));
-            for (int x = 0; x < dw; ++x) {
-                const int sx = std::min(sw - 1, (int)((int64_t)x * sw / dw));
-                dst[(size_t)y * dw + x] = src[(size_t)sy * sw + sx];
+            uint8_t* d = dst.data() + (size_t)y * dw;
+            if (sy == prev) {
+                std::memcpy(d, d - dw, (size_t)dw);
+                continue;
             }
+            prev = sy;
+            const uint8_t* s = src.data() + (size_t)sy * sw;
+            for (int x = 0; x < dw; ++x) d[x] = map(s[xs[(size_t)x]]);
         }
     }, /*min_chunk=*/64);
 }
@@ -371,8 +403,23 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
     return true;
 }
 
+struct Masker::Prepared {
+    int src_w = 0, src_h = 0;
+    nn::Image scaled;   // empty when the frame already fits: run() reads the frame
+};
+
+std::shared_ptr<const Masker::Prepared> Masker::prepare(const nn::Image& image) const {
+    const Impl& s = *impl_;
+    auto p = std::make_shared<Prepared>();
+    p->src_w = image.width;
+    p->src_h = image.height;
+    if (s.opts.max_size > 0 && std::max(image.width, image.height) > s.opts.max_size)
+        p->scaled = downscale_to_fit(image, s.opts.max_size);
+    return p;
+}
+
 bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_out,
-                 int64_t frame_id, sam::Mask* features_out) {
+                 int64_t frame_id, sam::Mask* features_out, const Prepared* prepared) {
     Impl& s = *impl_;
     if (frame_id < 0) frame_id = s.frame;
     if (features_out) *features_out = sam::Mask{};
@@ -382,11 +429,27 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
     const std::vector<std::string>& feat = features_out ? s.feat : no_phrases;
     const bool feat_own = !s.opts.feature_model.empty();
     const std::vector<std::string>& feat_sam = feat_own ? no_phrases : feat;
-    const nn::Image scaled = downscale_to_fit(image, s.opts.max_size);
+    std::shared_ptr<const Prepared> own;
+    if (!prepared) {
+        own = prepare(image);
+        prepared = own.get();
+    }
+    if (prepared->src_w != image.width || prepared->src_h != image.height) {
+        s.error = "the prepared frame was made from another image";
+        return false;
+    }
+    const nn::Image& scaled = prepared->scaled.empty() ? image : prepared->scaled;
     const size_t n = (size_t)scaled.width * scaled.height;
     const double fx = (double)scaled.width / std::max(1, image.width);
     const double fy = (double)scaled.height / std::max(1, image.height);
     std::vector<uint8_t> hit(n, 0);
+    // Both YOLO models read the same canvas, made once.
+    const int yolo_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
+    std::optional<yolo::Canvas> canvas;
+    auto yolo_canvas = [&]() -> const yolo::Canvas* {
+        if (!canvas) canvas = yolo::letterbox(scaled, yolo_size);
+        return &*canvas;
+    };
     sam::Result all;
     sam::Result neg;
     sam::Result feat_found;
@@ -416,12 +479,13 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         try {
             yolo::DetectOptions yo;
             yo.conf = s.opts.threshold;
-            yo.img_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
+            yo.img_size = yolo_size;
             yo.classes = s.pos_ids;
             yo.refine = s.opts.refine_sky;
             yo.classes.insert(yo.classes.end(), s.neg_ids.begin(), s.neg_ids.end());
             std::vector<yolo::Detection> found =
-                s.pos_ids.empty() ? std::vector<yolo::Detection>{} : s.classes.detect(scaled, yo);
+                s.pos_ids.empty() ? std::vector<yolo::Detection>{}
+                                  : s.classes.detect(scaled, yo, yolo_canvas());
             for (yolo::Detection& f : found) {
                 sam::Detection d;
                 // A semantic class comes with an empty box, so the margin
@@ -573,16 +637,36 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         cp.nms_threshold = s.opts.nms;
         Impl::append(feat_found, s.session.segmentConcept(cp));
     }
+    // Covered (a byte over `above`) -> 0, 255 under `keep`, at the caller's
+    // resolution.
+    auto emit = [&](const std::vector<uint8_t>& covered, uint8_t above, bool keep,
+                    sam::Mask& m) {
+        const uint8_t on = keep ? 255 : 0, off = keep ? 0 : 255;
+        m.width = image.width;
+        m.height = image.height;
+        upscale_nearest(covered, scaled.width, scaled.height, m.data, image.width, image.height,
+                        [on, off, above](uint8_t c) { return c > above ? on : off; });
+    };
+    // Every positive detection reached `all` as it was found, so the union and
+    // the margin happen once here. The boxes it measures the margin from are
+    // still in `scaled` pixels; the overlay below is what converts them.
+    auto compose_out = [&] {
+        compose_hit(all, neg, s.opts.dilate_ratio, hit);
+        // With nothing to keep by name, "keep the named" would keep nothing.
+        emit(hit, 0, s.opts.keep_prompted && hasTarget(), out);
+    };
     // The feature model: one mask per named class, boxes left empty so the
-    // margin below has nothing to measure.
+    // margin has nothing to measure. `out` needs nothing from it, so it is
+    // composed on another thread while this pass waits on the GPU.
     if (features_out && feat_own && !feat.empty()) {
+        std::future<void> composed = std::async(std::launch::async, compose_out);
         try {
             yolo::DetectOptions yo;
             yo.conf = s.opts.threshold;
-            yo.img_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
+            yo.img_size = yolo_size;
             yo.classes = s.feat_ids;
             yo.refine = s.opts.refine_sky;
-            for (yolo::Detection& f : s.features.detect(scaled, yo)) {
+            for (yolo::Detection& f : s.features.detect(scaled, yo, yolo_canvas())) {
                 sam::Detection d;
                 d.score = d.mask.iou_score = f.score;
                 d.mask.width = scaled.width;
@@ -594,32 +678,10 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             s.error = e.what();
             return false;
         }
+        composed.get();
+    } else {
+        compose_out();
     }
-
-    // Every positive detection reached `all` as it was found, so the union and
-    // the margin happen once here. The boxes it measures the margin from are
-    // still in `scaled` pixels; the overlay below is what converts them.
-    compose_hit(all, neg, s.opts.dilate_ratio, hit);
-
-    // Covered -> 0 (255 under `keep`), at the caller's resolution.
-    auto emit = [&](const std::vector<uint8_t>& covered, bool keep, sam::Mask& m) {
-        std::vector<uint8_t> mask(n);
-        const uint8_t* src = covered.data();
-        uint8_t* dst = mask.data();
-        nn::parallel_for((int64_t)n, [src, dst, keep](int64_t lo, int64_t hi) {
-            for (int64_t i = lo; i < hi; ++i)
-                dst[i] = (uint8_t)(((src[i] != 0) == keep) ? 255 : 0);
-        }, /*min_chunk=*/65536);
-        m.width = image.width;
-        m.height = image.height;
-        if (scaled.width == image.width && scaled.height == image.height)
-            m.data = std::move(mask);
-        else
-            upscale_nearest(mask, scaled.width, scaled.height, m.data, image.width,
-                            image.height);
-    };
-    // With nothing to keep by name, "keep the named" would keep nothing.
-    emit(hit, s.opts.keep_prompted && hasTarget(), out);
     if (features_out && !feat.empty()) {
         // Grounding DINO answers a phrase it cannot place with a box round the
         // whole frame (0.32 for "sky" indoors, 0.59 on real sky), which SAM
@@ -634,9 +696,14 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
                  fd.end());
         // No margin: it covers the halo round a moving object, and grown into
         // the skyline it would take the rooftops a distant scene registers by.
-        std::vector<uint8_t> covered(n, 0);
-        compose_hit(feat_found, sam::Result{}, 0.0f, covered);
-        emit(covered, false, *features_out);
+        // So one mask, the sky alone, is its own union.
+        if (fd.size() == 1 && fd[0].mask.data.size() == n) {
+            emit(fd[0].mask.data, 127, false, *features_out);
+        } else {
+            std::vector<uint8_t> covered(n, 0);
+            compose_hit(feat_found, sam::Result{}, 0.0f, covered);
+            emit(covered, 0, false, *features_out);
+        }
     }
 
     if (overlay_out) {
@@ -647,7 +714,7 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
                 if (d.mask.data.size() != n) continue;
                 std::vector<uint8_t> up;
                 upscale_nearest(d.mask.data, scaled.width, scaled.height, up, image.width,
-                                image.height);
+                                image.height, [](uint8_t v) { return v; });
                 d.mask.data = std::move(up);
                 d.mask.width = image.width;
                 d.mask.height = image.height;

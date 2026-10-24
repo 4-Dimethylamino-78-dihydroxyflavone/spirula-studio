@@ -102,19 +102,37 @@ Image resize_image(const Image& src, int width, int height) {
     const int C = src.channels;
     const Taps tx = taps(src.width, width), ty = taps(src.height, height);
 
-    // Horizontal pass into float rows, then vertical.
+    // Horizontal pass into float rows, then vertical. Each output sums its taps
+    // in tap order, the arithmetic the models' parity was measured on; the bytes
+    // are converted once and the vertical sum runs a whole row at a time.
     std::vector<float> mid((size_t)src.height * width * C);
     parallel_for(src.height, [&](int64_t lo, int64_t hi) {
+        std::vector<float> rowf((size_t)src.width * C);
         for (int64_t y = lo; y < hi; ++y) {
             const uint8_t* row = src.data.data() + (size_t)y * src.width * C;
+            for (size_t i = 0; i < rowf.size(); ++i) rowf[i] = row[i];
             float* dst = mid.data() + (size_t)y * width * C;
             for (int x = 0; x < width; ++x) {
                 const float* w = &tx.w[(size_t)x * tx.stride];
+                const float* p = rowf.data() + (size_t)tx.first[(size_t)x] * C;
+                const int n = tx.count[(size_t)x];
+                float* d = dst + (size_t)x * C;
+                if (C == 3) {
+                    float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+                    for (int k = 0; k < n; ++k, p += 3) {
+                        a0 += w[k] * p[0];
+                        a1 += w[k] * p[1];
+                        a2 += w[k] * p[2];
+                    }
+                    d[0] = a0;
+                    d[1] = a1;
+                    d[2] = a2;
+                    continue;
+                }
                 for (int c = 0; c < C; ++c) {
                     float acc = 0.0f;
-                    for (int k = 0; k < tx.count[(size_t)x]; ++k)
-                        acc += w[k] * row[(size_t)(tx.first[(size_t)x] + k) * C + c];
-                    dst[(size_t)x * C + c] = acc;
+                    for (int k = 0; k < n; ++k) acc += w[k] * p[(size_t)k * C + c];
+                    d[c] = acc;
                 }
             }
         }
@@ -126,14 +144,23 @@ Image resize_image(const Image& src, int width, int height) {
     out.channels = C;
     out.data.resize((size_t)width * height * C);
     parallel_for(height, [&](int64_t lo, int64_t hi) {
+        const size_t n = (size_t)width * C;
+        std::vector<float> acc_v(n);
+        float* acc = acc_v.data();
         for (int64_t y = lo; y < hi; ++y) {
             const float* w = &ty.w[(size_t)y * ty.stride];
-            uint8_t* dst = out.data.data() + (size_t)y * width * C;
-            for (int i = 0; i < width * C; ++i) {
-                float acc = 0.0f;
-                for (int k = 0; k < ty.count[(size_t)y]; ++k)
-                    acc += w[k] * mid[(size_t)(ty.first[(size_t)y] + k) * width * C + i];
-                dst[i] = (uint8_t)std::min(255.0f, std::max(0.0f, std::round(acc)));
+            std::fill(acc, acc + n, 0.0f);
+            for (int k = 0; k < ty.count[(size_t)y]; ++k) {
+                const float* m = mid.data() + (size_t)(ty.first[(size_t)y] + k) * n;
+                const float wk = w[k];
+                for (size_t i = 0; i < n; ++i) acc[i] += wk * m[i];
+            }
+            uint8_t* dst = out.data.data() + (size_t)y * n;
+            // std::round without the libm call: the weights and the bytes are
+            // non-negative, so is every sum, and its fraction is exact.
+            for (size_t i = 0; i < n; ++i) {
+                const int t = (int)acc[i];
+                dst[i] = (uint8_t)std::min(255, t + (acc[i] - (float)t >= 0.5f ? 1 : 0));
             }
         }
     }, 8);

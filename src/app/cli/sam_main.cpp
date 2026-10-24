@@ -558,18 +558,21 @@ int cmd_track(const Options& o) {
     // and together they are about a third of a frame -- see app/WriterPool.h.
     app::WriterPool writers;
     // The way up the model was trained on, with the turn kept so the mask goes
-    // back in the frame the file stores -- see app/FrameLook.h.
+    // back in the frame the file stores (app/FrameLook.h), and the masker's
+    // downscale; YOLO's canvas as well left this thread behind the masking.
     struct Loaded {
         nn::Image img;
         sfm::ExifTransform turn;
+        std::shared_ptr<const sam::Masker::Prepared> prep;
     };
     std::future<Loaded> ahead;
     auto load_at = [&](size_t i) {
         return std::async(std::launch::async,
-                          [p = files[i], g = o.image_gamut, l = o.image_is_linear,
+                          [&masker, p = files[i], g = o.image_gamut, l = o.image_is_linear,
                            e = o.image_exposure] {
                               Loaded out;
                               out.img = app::load_upright(p, g, l, e, out.turn);
+                              if (!out.img.empty()) out.prep = masker.prepare(out.img);
                               return out;
                           });
     };
@@ -590,7 +593,7 @@ int cmd_track(const Options& o) {
         sam::Result r;
         const bool want_features = !o.feature_out.empty() && masker.hasFeatureMask();
         if (!masker.run(frame, mask, o.overlay ? &r : nullptr, (int64_t)f,
-                        want_features ? &features : nullptr)) {
+                        want_features ? &features : nullptr, loaded.prep.get())) {
             std::fprintf(stderr, "%s\n",
                          format(cmsg::error_line, {masker.lastError()}).c_str());
             return 1;

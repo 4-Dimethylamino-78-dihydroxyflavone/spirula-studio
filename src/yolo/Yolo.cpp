@@ -41,18 +41,14 @@ const char* const kCityscapes[19] = {
     "vegetation", "terrain", "sky", "person", "rider", "car", "truck", "bus", "train",
     "motorcycle", "bicycle"};
 
-struct Canvas {
-    int   H = 0, W = 0;          // padded to multiples of 32
-    int   h_fit = 0, w_fit = 0;  // the image inside it, top-left
-    float r = 1.0f;              // image pixels -> canvas pixels
-    std::vector<float> hwc;      // [H, W, 3] in 0..1, grey 114 past the image
-};
+}  // namespace
 
-// Ultralytics' LetterBox with the padding on the right and bottom only, and
-// no upscaling: the network is fully convolutional, so the canvas only has to
-// be a multiple of 32, not square.
 Canvas letterbox(const nn::Image& img, int img_size) {
+    NN_CHECK(!img.empty() && img.channels == 3, "yolo: the image is empty or not RGB");
     Canvas c;
+    c.img_size = img_size;
+    c.src_w = img.width;
+    c.src_h = img.height;
     const int longest = std::max(img.width, img.height);
     c.r = (img_size > 0 && longest > img_size) ? (float)img_size / (float)longest : 1.0f;
     c.w_fit = std::max(1, (int)std::lround(img.width * c.r));
@@ -73,6 +69,8 @@ Canvas letterbox(const nn::Image& img, int img_size) {
     return c;
 }
 
+namespace {
+
 struct Cand {
     int   anchor = 0, cls = -1;
     float score = 0.0f;
@@ -81,14 +79,13 @@ struct Cand {
 
 // The one-to-one head needs no NMS: every anchor is its own candidate, kept
 // when its best requested class clears the threshold, best scores first.
+// `scores` holds the logits of `cls` only, in that order, per anchor.
 std::vector<Cand> decode(const HeadOutputs& ho, const std::vector<float>& boxes,
-                         const std::vector<float>& scores, int nc, const Canvas& cv,
-                         const nn::Image& img, const DetectOptions& o) {
+                         const std::vector<float>& scores, const std::vector<int>& cls,
+                         const Canvas& cv, const nn::Image& img, const DetectOptions& o) {
     const float conf = std::min(0.999f, std::max(0.001f, o.conf));
     const float thr = std::log(conf / (1.0f - conf));
-    std::vector<int> cls = o.classes;
-    if (cls.empty())
-        for (int c = 0; c < nc; ++c) cls.push_back(c);
+    const size_t nk = cls.size();
     const float inv = 1.0f / cv.r;
     std::vector<Cand> out;
     int64_t off = 0;
@@ -98,11 +95,11 @@ std::vector<Cand> decode(const HeadOutputs& ho, const std::vector<float>& boxes,
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x) {
                 const int64_t a = off + (int64_t)y * w + x;
-                const float* sc = &scores[(size_t)a * nc];
+                const float* sc = &scores[(size_t)a * nk];
                 float best = -INFINITY;
                 int   bc = -1;
-                for (int c : cls)
-                    if (sc[c] > best) { best = sc[c]; bc = c; }
+                for (size_t j = 0; j < nk; ++j)
+                    if (sc[j] > best) { best = sc[j]; bc = cls[j]; }
                 if (best < thr) continue;
                 const float* d = &boxes[(size_t)a * 4];
                 Cand k;
@@ -133,17 +130,22 @@ struct MaskFetch {
 
     MaskFetch(vk::Arena& arena, int Ho_, int Wo_) : Ho(Ho_), Wo(Wo_) {
         bytes = nn::arena_tensor(arena, DType::U8, ((int64_t)Ho * Wo + 3) / 4 * 4);
-        tmp.resize((size_t)Ho * Wo);
     }
     void fetch(const Tensor& map, float threshold, const nn::Image& img, const Box* box,
                std::vector<uint8_t>& out) {
         nn::resize_binarize(bytes, map, Ho, Wo, threshold);
         read(img, box, out);
     }
-    // `bytes` as written, cropped to the image and `box`.
+    // `bytes` as written, cropped to the image and `box`. Only the rows kept
+    // come down, straight into `out` when they are already its rows.
     void read(const nn::Image& img, const Box* box, std::vector<uint8_t>& out) {
-        vk::Stream::get().download(tmp.data(), bytes.ptr, tmp.size());
         const int W = img.width, H = img.height;
+        vk::Stream& s = vk::Stream::get();
+        if (!box && Wo == W) {
+            out.resize((size_t)W * H);
+            s.download(out.data(), bytes.ptr, out.size());
+            return;
+        }
         int x0 = 0, x1 = W, y0 = 0, y1 = H;
         if (box) {
             x0 = std::max(0, (int)std::floor(box->x0));
@@ -152,26 +154,28 @@ struct MaskFetch {
             y1 = std::min(H, (int)std::ceil(box->y1));
         }
         out.assign((size_t)W * H, 0);
-        if (x1 <= x0) return;
+        if (x1 <= x0 || y1 <= y0) return;
+        tmp.resize((size_t)(y1 - y0) * Wo);
+        s.download(tmp.data(), bytes.ptr + (uint64_t)y0 * Wo, tmp.size());
         for (int y = y0; y < y1; ++y)
-            std::memcpy(&out[(size_t)y * W + x0], &tmp[(size_t)y * Wo + x0], (size_t)(x1 - x0));
+            std::memcpy(&out[(size_t)y * W + x0], &tmp[(size_t)(y - y0) * Wo + x0],
+                        (size_t)(x1 - x0));
     }
 };
 
 // Each survivor's mask: its coefficients against the prototypes in one GEMM,
 // then each row through MaskFetch at logit 0 (probability 0.5, Ultralytics'
 // gt_(0.0)).
-void instance_masks(Model& m, const HeadOutputs& ho, const std::vector<float>& coeff_host, int nm,
-                    const std::vector<Cand>& cands, const nn::Image& img, MaskFetch& fetch,
-                    std::vector<Detection>& dets) {
+void instance_masks(Model& m, const HeadOutputs& ho, int nm, const std::vector<Cand>& cands,
+                    const nn::Image& img, MaskFetch& fetch, std::vector<Detection>& dets) {
     const int n = (int)cands.size();
     const int64_t hw = (int64_t)ho.hp * ho.wp;
-    std::vector<float> cf((size_t)n * nm);
-    for (int i = 0; i < n; ++i)
-        std::copy_n(coeff_host.begin() + (size_t)cands[(size_t)i].anchor * nm, nm,
-                    cf.begin() + (size_t)i * nm);
+    std::vector<int32_t> anchors((size_t)n);
+    for (int i = 0; i < n; ++i) anchors[(size_t)i] = cands[(size_t)i].anchor;
+    Tensor ids = nn::arena_tensor(m.arena, DType::I32, n);
+    vk::Stream::get().upload(ids.ptr, anchors.data(), anchors.size() * sizeof(int32_t));
     Tensor cfd = nn::arena_tensor(m.arena, DType::F32, n, nm, 1, 1, 2);
-    nn::tensor_from_host(cfd, cf.data(), (int64_t)cf.size());
+    nn::gather_rows(cfd, ho.coeff, ids);
     Tensor logits = nn::arena_tensor(m.arena, DType::F32, n, hw, 1, 1, 2);
     nn::matmul_nt(logits, cfd, ho.protos.view(hw, nm));
     for (int i = 0; i < n; ++i)
@@ -280,13 +284,19 @@ Task Predictor::task() const {
                                                                   : Task::Instance;
 }
 
-std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOptions& o) {
+std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOptions& o,
+                                         const Canvas* canvas) {
     NN_CHECK(loaded(), "yolo: no model loaded");
     NN_CHECK(!image.empty() && image.channels == 3, "yolo: the image is empty or not RGB");
     Model& m = impl_->m;
     const Hparams& hp = m.w.hp();
     const bool semantic = hp.head == HeadKind::Semantic;
-    const Canvas cv = letterbox(image, o.img_size);
+    NN_CHECK(!canvas || (canvas->img_size == o.img_size && canvas->src_w == image.width &&
+                         canvas->src_h == image.height),
+             "yolo: the canvas was made from another image or size");
+    Canvas own;
+    if (!canvas) own = letterbox(image, o.img_size);
+    const Canvas& cv = canvas ? *canvas : own;
     const int64_t hw = (int64_t)(cv.H / 4) * (cv.W / 4);
     // The whole canvas at image scale, so every mask row maps 1:1 onto the image.
     const int Wo = std::max(image.width, (int)std::lround(cv.W / cv.r));
@@ -297,8 +307,15 @@ std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOpt
                                      (uint64_t)nn::guide_scratch_elems(cv.H / 8, cv.W / 8) * 4 +
                                      (uint64_t)hw / 4 * nn::kGuideChannels * 4
                                : 0;
+    // The requested classes' logits, gathered so only they come down.
+    std::vector<int> cls = o.classes;
+    if (cls.empty())
+        for (int c = 0; c < hp.nc; ++c) cls.push_back(c);
+    for (int c : cls) NN_CHECK(c >= 0 && c < hp.nc, "yolo: class %d is not one of the %d", c, hp.nc);
+    const uint64_t picked =
+        semantic || o.classes.empty() ? 0 : (uint64_t)cv.H * cv.W / 48 * cls.size() * 4;
     m.arena.reserve(m.planArena(cv.H, cv.W) + (uint64_t)o.max_det * (uint64_t)hw * 4 +
-                    (uint64_t)Ho * (uint64_t)Wo + guide + (16ull << 20));
+                    (uint64_t)Ho * (uint64_t)Wo + guide + picked + (16ull << 20));
     const uint64_t cap = m.arena.capacity();
 
     std::vector<Detection> dets;
@@ -308,13 +325,9 @@ std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOpt
         nn::tensor_from_host(img, cv.hwc.data(), (int64_t)cv.hwc.size());
         const HeadOutputs ho = m.forward(img, cv.H, cv.W);
         if (semantic) {
-            std::vector<int> cls = o.classes;
-            if (cls.empty())
-                for (int c = 0; c < hp.nc; ++c) cls.push_back(c);
             MaskFetch fetch(m.arena, Ho, Wo);
             const int64_t n = (int64_t)ho.sem_h * ho.sem_w;
             for (int c : cls) {
-                NN_CHECK(c >= 0 && c < hp.nc, "yolo: class %d is not one of the %d", c, hp.nc);
                 Detection d;
                 d.cls = c;
                 d.score = 1.0f;
@@ -330,11 +343,18 @@ std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOpt
                 dets.push_back(std::move(d));
             }
         } else {
-            std::vector<float> boxes((size_t)ho.anchors * 4), scores((size_t)ho.anchors * hp.nc),
-                coeff((size_t)ho.anchors * hp.nm);
+            const int64_t k = (int64_t)cls.size();
+            Tensor picked_scores = ho.scores;
+            if (!o.classes.empty()) {
+                picked_scores = nn::arena_tensor(m.arena, DType::F32, ho.anchors, k, 1, 1, 2);
+                for (int64_t j = 0; j < k; ++j)
+                    nn::strided_copy(picked_scores.offsetElems(j), ho.scores.offsetElems(cls[j]),
+                                     ho.anchors, 1, hp.nc, k);
+            }
+            std::vector<float> boxes((size_t)ho.anchors * 4), scores((size_t)(ho.anchors * k));
             nn::tensor_to_host(ho.boxes, boxes.data(), (int64_t)boxes.size());
-            nn::tensor_to_host(ho.scores, scores.data(), (int64_t)scores.size());
-            const std::vector<Cand> cands = decode(ho, boxes, scores, hp.nc, cv, image, o);
+            nn::tensor_to_host(picked_scores, scores.data(), (int64_t)scores.size());
+            const std::vector<Cand> cands = decode(ho, boxes, scores, cls, cv, image, o);
             dets.resize(cands.size());
             for (size_t i = 0; i < cands.size(); ++i) {
                 dets[i].box = cands[i].box;
@@ -342,9 +362,8 @@ std::vector<Detection> Predictor::detect(const nn::Image& image, const DetectOpt
                 dets[i].cls = cands[i].cls;
             }
             if (o.masks && !cands.empty()) {
-                nn::tensor_to_host(ho.coeff, coeff.data(), (int64_t)coeff.size());
                 MaskFetch fetch(m.arena, Ho, Wo);
-                instance_masks(m, ho, coeff, hp.nm, cands, image, fetch, dets);
+                instance_masks(m, ho, hp.nm, cands, image, fetch, dets);
             }
         }
     }

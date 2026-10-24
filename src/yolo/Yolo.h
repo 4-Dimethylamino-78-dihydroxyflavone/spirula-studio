@@ -42,6 +42,21 @@ struct Detection {
     std::vector<uint8_t> mask;
 };
 
+// The image resized and padded the way the network reads it. Making one is
+// most of detect()'s host time on a large frame, and one serves every model.
+struct Canvas {
+    int   H = 0, W = 0;          // padded to multiples of 32
+    int   h_fit = 0, w_fit = 0;  // the image inside it, top-left
+    float r = 1.0f;              // image pixels -> canvas pixels
+    int   img_size = 0, src_w = 0, src_h = 0;   // what it was made from
+    std::vector<float> hwc;      // [H, W, 3] in 0..1, grey 114 past the image
+};
+
+// Ultralytics' LetterBox with the padding on the right and bottom only, and
+// no upscaling: the network is fully convolutional, so the canvas only has to
+// be a multiple of 32, not square.
+Canvas letterbox(const nn::Image& image, int img_size);
+
 struct DetectOptions {
     // Instance: the class probability a detection must reach. Semantic: the
     // probability a pixel must give the class, after the softmax.
@@ -86,7 +101,10 @@ public:
     int  classId(const std::string& name) const { return class_id(task(), name); }
     const char* className(int id) const { return class_name(task(), id); }
 
-    std::vector<Detection> detect(const nn::Image& image, const DetectOptions& opts);
+    // `canvas`, when given, is letterbox(image, opts.img_size), made once for
+    // several models.
+    std::vector<Detection> detect(const nn::Image& image, const DetectOptions& opts,
+                                  const Canvas* canvas = nullptr);
 
     // The network on a prepared canvas: `chw` is [3, H, W] f32 in 0..1 with
     // both sides multiples of 32. Nothing is resized or decoded.

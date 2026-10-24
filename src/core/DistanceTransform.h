@@ -86,60 +86,67 @@ inline void dt_row_squared(const uint8_t* m, int w, uint8_t src_value, float* d)
 // image twice per column, which measured 64% of the transform at 3840^2.
 inline constexpr int kColBlock = 16;
 
-// 2D squared-Euclidean DT via separable 1D passes (row, then col).
-// `src_value` selects which mask value (0 or 1) acts as the source set.
-// `cols` / `cols_out` are scratch of kColBlock * h.
-inline void dt2d_squared(const uint8_t* mask, int h, int w, uint8_t src_value,
-                         float* d2_out, float* cols, float* cols_out,
-                         int* v_buf, double* z_buf)
-{
-    for (int y = 0; y < h; ++y)
-        dt_row_squared(mask + (size_t)y * w, w, src_value,
-                       d2_out + (size_t)y * w);
+// Runs body(lo, hi) over the whole of [0, n) on the calling thread. A caller
+// with threads passes its own `par` of the same shape.
+struct Serial {
+    template <class F> void operator()(int64_t n, const F& body) const { body(0, n); }
+};
 
-    for (int x0 = 0; x0 < w; x0 += kColBlock) {
-        const int nc = std::min(kColBlock, w - x0);
-        for (int y = 0; y < h; ++y) {
-            const float* src = d2_out + (size_t)y * w + x0;
-            for (int c = 0; c < nc; ++c) cols[(size_t)c * h + y] = src[c];
+// 2D squared-Euclidean DT via separable 1D passes (row, then col).
+// `src_value` selects which mask value (0 or 1) acts as the source set. Rows,
+// then column blocks, are independent, which is what `par` splits.
+template <class Par>
+inline void dt2d_squared(const uint8_t* mask, int h, int w, uint8_t src_value,
+                         float* d2_out, const Par& par)
+{
+    par((int64_t)h, [&](int64_t y0, int64_t y1) {
+        for (int64_t y = y0; y < y1; ++y)
+            dt_row_squared(mask + (size_t)y * w, w, src_value,
+                           d2_out + (size_t)y * w);
+    });
+
+    par((int64_t)(w + kColBlock - 1) / kColBlock, [&](int64_t b0, int64_t b1) {
+        std::unique_ptr<float[]>  cols(new float[(size_t)kColBlock * h]);
+        std::unique_ptr<float[]>  cols_out(new float[(size_t)kColBlock * h]);
+        std::unique_ptr<int[]>    v_buf(new int[h]);
+        std::unique_ptr<double[]> z_buf(new double[(size_t)h + 1]);
+        for (int64_t b = b0; b < b1; ++b) {
+            const int x0 = (int)b * kColBlock;
+            const int nc = std::min(kColBlock, w - x0);
+            for (int y = 0; y < h; ++y) {
+                const float* src = d2_out + (size_t)y * w + x0;
+                for (int c = 0; c < nc; ++c) cols[(size_t)c * h + y] = src[c];
+            }
+            for (int c = 0; c < nc; ++c)
+                dt_1d_squared(cols.get() + (size_t)c * h, cols_out.get() + (size_t)c * h,
+                              h, v_buf.get(), z_buf.get());
+            for (int y = 0; y < h; ++y) {
+                float* dst = d2_out + (size_t)y * w + x0;
+                for (int c = 0; c < nc; ++c) dst[c] = cols_out[(size_t)c * h + y];
+            }
         }
-        for (int c = 0; c < nc; ++c)
-            dt_1d_squared(cols + (size_t)c * h, cols_out + (size_t)c * h,
-                          h, v_buf, z_buf);
-        for (int y = 0; y < h; ++y) {
-            float* dst = d2_out + (size_t)y * w + x0;
-            for (int c = 0; c < nc; ++c) dst[c] = cols_out[(size_t)c * h + y];
-        }
-    }
+    });
 }
 
-// Shrink (offset_px < 0) or dilate (offset_px > 0) a binary mask in place
-// by abs(offset_px) Euclidean pixels. Output: 1 where signed-distance <=
-// offset_px, signed-distance = (dist to foreground) - (dist to background).
+// Shrink (offset_px < 0) or dilate (> 0) a 0/1 mask in place by |offset_px|
+// Euclidean px: 1 where dist-to-foreground minus dist-to-background <= offset_px.
+// One of the two is 0 at every pixel, so each direction needs one transform.
+template <class Par = Serial>
 inline void apply_mask_boundary_offset_in_place(uint8_t* mask, int h, int w,
-                                                float offset_px)
+                                                float offset_px, const Par& par = Par())
 {
     if (offset_px == 0.0f || h <= 0 || w <= 0 || (h == 1 && w == 1)) return;
 
-    const int mx = std::max(h, w);
     // new[] over vector: the row pass writes every element, so vector's
-    // value-initialising zero fill is 118 MB of pure memset at 3840^2.
-    std::unique_ptr<float[]>  d2_fg(new float[(size_t)h * w]);
-    std::unique_ptr<float[]>  d2_bg(new float[(size_t)h * w]);
-    std::unique_ptr<float[]>  cols(new float[(size_t)kColBlock * h]);
-    std::unique_ptr<float[]>  cols_out(new float[(size_t)kColBlock * h]);
-    std::unique_ptr<int[]>    v_buf(new int[mx]);
-    std::unique_ptr<double[]> z_buf(new double[(size_t)mx + 1]);
-
-    dt2d_squared(mask, h, w, /*src_value=*/1, d2_fg.get(),
-                 cols.get(), cols_out.get(), v_buf.get(), z_buf.get());
-    dt2d_squared(mask, h, w, /*src_value=*/0, d2_bg.get(),
-                 cols.get(), cols_out.get(), v_buf.get(), z_buf.get());
-
-    for (size_t i = 0; i < (size_t)h * w; ++i) {
-        float sd = std::sqrt(d2_fg[i]) - std::sqrt(d2_bg[i]);
-        mask[i] = (sd <= offset_px) ? 1 : 0;
-    }
+    // value-initialising zero fill is 59 MB of pure memset at 3840^2.
+    std::unique_ptr<float[]> d2(new float[(size_t)h * w]);
+    const bool grow = offset_px > 0.0f;
+    dt2d_squared(mask, h, w, grow ? 1 : 0, d2.get(), par);
+    par((int64_t)h, [&](int64_t y0, int64_t y1) {
+        for (size_t i = (size_t)y0 * w; i < (size_t)y1 * w; ++i)
+            mask[i] = grow ? (mask[i] == 1 || std::sqrt(d2[i]) <= offset_px)
+                           : (mask[i] == 1 && -std::sqrt(d2[i]) <= offset_px);
+    });
 }
 
 }  // namespace edt

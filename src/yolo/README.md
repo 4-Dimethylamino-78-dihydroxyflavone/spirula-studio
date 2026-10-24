@@ -104,38 +104,56 @@ Each was settled by the exported graph, not by the module source as first read.
 
 ## Decode and masks
 
-The host downloads the three head buffers (`[A, 4]`, `[A, 80]`, `[A, 32]`,
-3.9 MB at 640²), keeps every anchor whose best requested class clears the
-threshold -- compared as logits, so the sigmoid runs on survivors only -- and
-sorts by score. The one-to-one head is trained to emit one box per object, so
-there is no NMS; `DetectOptions::max_det` caps the count.
+The device copies out the requested classes' logit columns, and the host
+downloads those and the boxes (`[A, 4]` and `[A, k]`, 168 KB at 640² for one
+class, against 3.9 MB for every head buffer), keeps every anchor whose best
+requested class clears the threshold -- compared as logits, so the sigmoid
+runs on survivors only -- and sorts by score. The one-to-one head is trained to
+emit one box per object, so there is no NMS; `DetectOptions::max_det` caps the
+count.
 
-Masks: the survivors' coefficients go up as `[n, 32]`, one `matmul_nt` against
-the prototypes gives `[n, hp * wp]` logits, and `resize_binarize` writes each
-row as packed bytes at the canvas size mapped to the image, thresholded at
-logit 0 (Ultralytics' `gt_(0.0)`). The host crops to the image and the box.
+Masks: the survivors' coefficients are gathered on the device as `[n, 32]`,
+one `matmul_nt` against the prototypes gives `[n, hp * wp]` logits, and
+`resize_binarize` writes each row as packed bytes at the canvas size mapped to
+the image, thresholded at logit 0 (Ultralytics' `gt_(0.0)`). Only the box's
+rows come down, and the host crops them to the image and the box.
 Ultralytics crops at prototype resolution before upsampling; cropping after is
 a boundary-pixel difference the masking margin swallows.
 
 ## Speed
 
-`spirula sam track` end to end over 40 frames (810x1080 and 1280x720 JPEGs,
-`--text person`, masks written), RTX 4060 Ti, decode and PNG encode overlapped
-with the GPU:
+`spirula sam track` end to end over 40 frames of a 360 capture (one lens of an
+Insta360 X4, 1920x1920 JPEGs, which `--max-size` caps at 1600), `--text
+person`, masks written, RTX 4060 Ti, medians of three runs. Another GPU job
+and about 1.5 cores of other work ran beside them throughout:
 
-| model | ms / frame |
+| run | ms / frame |
 |---|---|
-| `yolo26n-seg` | 64 |
-| `yolo26n-seg --dilate-ratio 0` | 46 |
-| `yolo26s-seg` | 83 |
-| `birefnet-lite`, same loop and frames | 266 |
+| `yolo26n-seg` | 106 |
+| `yolo26n-seg --dilate-ratio 0` | 93 |
+| `yolo26s-seg` | 104 |
+| `yolo26n-seg` + `--feature-model yolo26n-sem --feature-text sky` | 119 |
+| `birefnet-lite`, same loop and frames | 306 |
 
-Of the 64, about 19 ms is the host-side Euclidean margin (`core/MaskMargin.h`,
-the same for every model) and about 42 the detection: the letterbox resize, a
-480x640 forward, the decode and four masks. The forward alone on a 640x640
-canvas is 36 ms with the whole raw head downloaded (`yolo_test --repeat`); the
-first call costs ~1.8 s of pipeline creation and GEMM tiling. SAM 2.1 Tiny is
-246 ms/frame on the laptop `src/sam/README.md` measured and was not timed here.
+Where a person + sky frame goes, under the same load: the reading thread
+decodes the next JPEG (stb, ~75 ms) and makes the 1600 px downscale beside it
+(`sam::Masker::prepare`, ~16 ms). The main thread makes the one letterbox both
+models read (~25 ms; on the reading thread too, that thread fell behind), waits
+~21 ms on the seg forward and ~12 on the sky's, and spends ~12 on transfers,
+decode and the instance mask. The margin (~18 ms, the distance transform
+one-sided and threaded) and the person mask's upscale (~4) run on a third
+thread while the sky pass is on the GPU. So at these sizes the loop is bound
+by JPEG decoding, not by masking.
+
+None of the threading or loop order changes an output byte: every sum runs in
+the order a per-pixel loop would, and the 40 frames' masks were compared byte
+for byte under eight option sets (both models, the sky, `--refine-sky`,
+`--overlay`, no margin, a negative one, BiRefNet). The first frame costs ~4.5 s
+of pipeline creation when the driver's shader cache is cold (a new build) and
+~0.1 s when it is warm, ~110 ms on a 40-frame average. The forward alone on a
+640x640 canvas is 36 ms with the whole raw head downloaded (`yolo_test
+--repeat`). SAM 2.1 Tiny is 246 ms/frame on the laptop `src/sam/README.md`
+measured and was not timed here.
 
 ## The sky pass
 
@@ -160,8 +178,8 @@ open sky, Wikimedia CC0) and the 40-frame loop above:
 
 | run | ms / frame |
 |---|---|
-| `yolo26n-sem`, sky alone, track loop | 60 |
-| `yolo26n-seg` person + `yolo26n-sem` sky, same loop | 166 |
+| `yolo26n-sem`, sky alone, track loop (bound by JPEG decoding) | 84 |
+| `yolo26n-seg` person + `yolo26n-sem` sky, same loop | 119 |
 | `yolo26n-sem` detect at `--img-size` 640 / 1024 / 1280 | 58-70 / 71-86 / 106-116 |
 | `yolo26s-sem` detect at 1024 | ~125 |
 

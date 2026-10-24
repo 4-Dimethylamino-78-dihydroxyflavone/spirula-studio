@@ -39,7 +39,8 @@ void accumulate_dilated(const Mask& m, int radius, std::vector<uint8_t>& hit) {
         or_into(m, hit);
         return;
     }
-    margin::accumulate(m.data.data(), m.width, m.height, radius, hit);
+    margin::accumulate(m.data.data(), m.width, m.height, radius, hit,
+                       [](int64_t n, const auto& body) { nn::parallel_for(n, body); });
 }
 
 void compose_hit(const Result& positive, const Result& negative,

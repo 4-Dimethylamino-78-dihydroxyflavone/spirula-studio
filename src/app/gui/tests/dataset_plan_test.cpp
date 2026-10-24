@@ -449,6 +449,23 @@ int main() {
                    !p.ask(),
                "... and keeps the reconstruction, noting it");
     }
+    {   // A class model's memory, on with the bank: its length is a mask setting.
+        SfmJob bank = made;
+        bank.prep.mask_memory = true;
+        bank.prep.mask_class_memory_frames = 0;   // what a SAM model's job carries
+        SfmJob on = bank;
+        on.prep.mask_class_memory_frames = 15;
+        build(ws, bank);
+        expect(plan(bank)[Step::Masks].act == Act::Reuse, "bank on, no class memory: reused");
+        expect(plan(on)[Step::Masks].act == Act::Redo &&
+                   plan(on)[Step::Masks].why == Why::Settings,
+               "a class model's memory redoes the masks");
+        build(ws, on);
+        SfmJob longer = on;
+        longer.prep.mask_class_memory_frames = 30;
+        expect(plan(longer)[Step::Masks].act == Act::Redo, "... and so does a longer one");
+        build(ws, made);
+    }
     {   // Sharp sky edges, on a capture with a sky model of its own.
         SfmJob sky = made;
         sky.prep.mask_feature_model_path = "/cache/yolo26n-sem.onnx";

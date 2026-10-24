@@ -151,6 +151,10 @@ struct Masker::Impl {
     // given when its first seed landed.
     std::vector<SeedPrompt> pending;
     std::map<int, int> instance_of;
+    // The class memory: where each positive class was found with confidence,
+    // and on which of the sequence's frames (`step` counts them).
+    std::vector<std::pair<int64_t, yolo::DetectOptions::Seen>> seen;
+    int64_t step = 0;
 
     static void append(sam::Result& all, const sam::Result& r) {
         all.detections.insert(all.detections.end(), r.detections.begin(),
@@ -202,6 +206,8 @@ bool Masker::hasTarget() const {
 }
 bool Masker::hasFeatureMask() const { return !impl_->feat.empty(); }
 
+void Masker::new_sequence() { impl_->seen.clear(); }
+
 void Masker::unload() {
     impl_->trackers.clear();
     impl_->visual.reset();
@@ -215,6 +221,11 @@ void Masker::unload() {
     impl_->loaded_classes.clear();
     impl_->loaded_features.clear();
 }
+
+// The score a remembered class's candidate must still reach. On one lens of a
+// 360 walk, 0.05 over 15 frames took the frames masked from 115 of 540
+// to 350; 44 of 48 sampled additions were the person (src/yolo/README.md).
+constexpr float kWeakFloor = 0.05f;
 
 bool is_subject_model(const std::string& model) {
     return birefnet::find_model_source(model) != nullptr || birefnet::is_checkpoint(model);
@@ -257,6 +268,8 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
     impl_->trackers.clear();
     impl_->visual.reset();
     impl_->instance_of.clear();
+    impl_->seen.clear();
+    impl_->step = 0;
     impl_->frame = 0;
     impl_->opts = o;
     impl_->pos = split_phrases(o.text);
@@ -483,6 +496,14 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             yo.classes = s.pos_ids;
             yo.refine = s.opts.refine_sky;
             yo.classes.insert(yo.classes.end(), s.neg_ids.begin(), s.neg_ids.end());
+            if (s.opts.class_memory > 0) {
+                const int64_t keep = s.opts.class_memory;
+                s.seen.erase(std::remove_if(s.seen.begin(), s.seen.end(),
+                                            [&](const auto& m) { return s.step - m.first > keep; }),
+                             s.seen.end());
+                for (const auto& m : s.seen) yo.seen.push_back(m.second);
+                yo.seen_conf = kWeakFloor;
+            }
             std::vector<yolo::Detection> found =
                 s.pos_ids.empty() ? std::vector<yolo::Detection>{}
                                   : s.classes.detect(scaled, yo, yolo_canvas());
@@ -498,6 +519,10 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
                 d.mask.data = std::move(f.mask);
                 const bool positive =
                     std::find(s.pos_ids.begin(), s.pos_ids.end(), f.cls) != s.pos_ids.end();
+                // Only a confident find is remembered, so a weak one never
+                // stretches the memory by itself.
+                if (positive && s.opts.class_memory > 0 && f.score >= yo.conf)
+                    s.seen.push_back({s.step, {f.box, f.cls}});
                 (positive ? all : neg).detections.push_back(std::move(d));
             }
         } catch (const std::exception& e) {
@@ -729,6 +754,7 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         *overlay_out = std::move(all);
     }
     s.frame = frame_id + 1;
+    ++s.step;
     return true;
 }
 

@@ -999,6 +999,7 @@ private:
     bool _mask_memory = false;
     int  _mask_detect_every = 1;
     int  _mask_memory_frames = 0;
+    int  _mask_class_memory_frames = 15;   // a class model's, with the same switch
     // The static stencils are kept on the inputs themselves (PrepInput::
     // stencil); this only says whether the run is given them, so that turning
     // the option off and on again does not throw away what was drawn.

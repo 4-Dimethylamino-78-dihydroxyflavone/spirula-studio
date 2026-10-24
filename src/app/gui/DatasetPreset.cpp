@@ -73,6 +73,7 @@ namespace {
     X("mask_memory",                sfm.prep.mask_memory)                     \
     X("mask_detect_every",          sfm.prep.mask_detect_every)               \
     X("mask_memory_frames",         sfm.prep.mask_memory_frames)              \
+    X("mask_class_memory_frames",   sfm.prep.mask_class_memory_frames)        \
     /* ---- depth and normals ---- */                                         \
     X("geometry_enable",            sfm.geometry.enable)                      \
     X("geometry_model",             sfm.geometry.model)                       \
@@ -238,6 +239,7 @@ void sanitize_dataset_settings(DatasetSettings& s) {
     clamp_to(p.max_frames, 1, 1000000);
     clamp_to(p.mask_detect_every, 1, 1000);
     clamp_to(p.mask_memory_frames, 0, 64);
+    clamp_to(p.mask_class_memory_frames, 1, 1000);
 
     MaskSettings& m = s.mask;
     clamp_to(m.max_image_size, 64, 8192);

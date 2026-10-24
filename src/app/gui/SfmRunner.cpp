@@ -291,6 +291,7 @@ void SfmRunner::take_masking(PrepJob& prep) {
     prep.mask_memory = _live.prep.mask_memory;
     prep.mask_detect_every = _live.prep.mask_detect_every;
     prep.mask_memory_frames = _live.prep.mask_memory_frames;
+    prep.mask_class_memory_frames = _live.prep.mask_class_memory_frames;
     prep.mask_clicks = _live.prep.mask_clicks;
     prep.mask_model_path = _live.prep.mask_model_path;
     prep.mask_detector_path = _live.prep.mask_detector_path;

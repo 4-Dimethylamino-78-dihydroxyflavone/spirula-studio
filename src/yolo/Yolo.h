@@ -70,6 +70,15 @@ struct DetectOptions {
     // image's colour, sharp round thin branches (src/yolo/README.md, "The sky
     // pass"). A few ms a frame; every other class is thresholded as it was.
     bool  refine = false;
+    // A class model's memory (sam::MaskOptions::class_memory): a candidate under
+    // `conf` but at least `seen_conf` is kept when its box meets a `seen` box of
+    // its own class, grown by half that box's size on each side.
+    struct Seen {
+        Box box;
+        int cls = -1;
+    };
+    std::vector<Seen> seen;
+    float seen_conf = 1.0f;
 };
 
 // The head's output for one canvas, for a parity check: per anchor the box

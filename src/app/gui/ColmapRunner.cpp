@@ -296,6 +296,7 @@ void ColmapRunner::take_masking(PrepJob& prep) {
     prep.mask_memory = _live.mask_memory;
     prep.mask_detect_every = _live.mask_detect_every;
     prep.mask_memory_frames = _live.mask_memory_frames;
+    prep.mask_class_memory_frames = _live.mask_class_memory_frames;
     prep.mask_clicks = _live.mask_clicks;
     prep.image_gamut = _live.image_gamut;
     prep.image_is_linear = _live.image_is_linear;
@@ -479,6 +480,7 @@ PrepJob ColmapRunner::prep_job(const ColmapJob& job) {
     pj.mask_memory = job.mask_memory;
     pj.mask_detect_every = job.mask_detect_every;
     pj.mask_memory_frames = job.mask_memory_frames;
+    pj.mask_class_memory_frames = job.mask_class_memory_frames;
     pj.mask_clicks = job.mask_clicks;
     pj.mask_model_path = job.mask_model_path;
     pj.mask_detector_path = job.mask_detector_path;

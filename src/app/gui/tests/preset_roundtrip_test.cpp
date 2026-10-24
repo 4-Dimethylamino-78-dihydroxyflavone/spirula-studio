@@ -101,6 +101,7 @@ static void test_dataset_preset() {
     s.sfm.prep.mask_memory = true;
     s.sfm.prep.mask_detect_every = 4;
     s.sfm.prep.mask_memory_frames = 5;
+    s.sfm.prep.mask_class_memory_frames = 33;
 
     s.sfm.geometry.enable = true;
     s.sfm.dense.enable = true;
@@ -247,6 +248,7 @@ static void test_dataset_preset() {
     CHECK_EQ(b.sfm.prep.mask_memory, s.sfm.prep.mask_memory);
     CHECK_EQ(b.sfm.prep.mask_detect_every, s.sfm.prep.mask_detect_every);
     CHECK_EQ(b.sfm.prep.mask_memory_frames, s.sfm.prep.mask_memory_frames);
+    CHECK_EQ(b.sfm.prep.mask_class_memory_frames, s.sfm.prep.mask_class_memory_frames);
 
     CHECK_EQ(b.sfm.geometry.enable, s.sfm.geometry.enable);
     CHECK_EQ(b.sfm.dense.enable, s.sfm.dense.enable);
@@ -394,6 +396,11 @@ static void test_sanitize() {
     CHECK(s.mask.box_threshold >= 0.0f);
     CHECK(s.colmap.matcher >= 1);
     CHECK_EQ(s.colmap.camera_model, std::string("OPENCV"));
+    // Sanitizing leaves the defaults alone, or a key a preset predates would
+    // load as a value no one chose.
+    gui::DatasetSettings fresh, clean;
+    gui::sanitize_dataset_settings(clean);
+    CHECK_EQ(gui::dataset_settings_json(clean), gui::dataset_settings_json(fresh));
 
     // The colours and the formats have to have a pair between them, or the
     // run writes nothing at all.

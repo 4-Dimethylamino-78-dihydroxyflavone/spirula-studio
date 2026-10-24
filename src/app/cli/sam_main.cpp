@@ -104,6 +104,7 @@ void usage() {
     help_row("--feature-text <phrase>", H::trk_feature_text);
     help_row("--feature-model <id|file>", H::trk_feature_model);
     help_row("--refine-sky", H::trk_refine_sky);
+    help_row("--class-memory <frames>", H::trk_class_memory);
     help_row("--feature-out <dir>", H::trk_feature_out);
     help_row("--point x,y", H::trk_point);
     help_row("--neg-point x,y", H::trk_neg_point);
@@ -188,6 +189,7 @@ struct Options {
     std::string detector;
     std::string feature_text, feature_model, feature_out;
     bool refine_sky = false;           // sam::MaskOptions::refine_sky
+    int  class_memory = 0;             // sam::MaskOptions::class_memory
     float detector_threshold = 0.3f;   // sam::MaskOptions, same default
     std::optional<bool> keep;          // --keep-prompted / --remove-prompted
     std::string device;
@@ -261,6 +263,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--feature-model") o.feature_model = next("--feature-model");
         else if (a == "--feature-out") o.feature_out = next("--feature-out");
         else if (a == "--refine-sky") o.refine_sky = true;
+        else if (a == "--class-memory") o.class_memory = std::max(0, std::atoi(next("--class-memory")));
         else if (a == "--detect-every") o.detect_every = std::atoi(next("--detect-every"));
         else if (a == "--memory-frames") o.memory_frames = std::atoi(next("--memory-frames"));
         else if (a == "--max-size") o.max_size = std::atoi(next("--max-size"));
@@ -404,6 +407,7 @@ sam::MaskOptions mask_options(const Options& o) {
     mo.feature_text = o.feature_text;
     mo.feature_model = o.feature_model;
     mo.refine_sky = o.refine_sky;
+    mo.class_memory = o.class_memory;
     const bool subject = birefnet::find_model_source(o.model) || birefnet::is_checkpoint(o.model);
     // BiRefNet's mask IS the subject, so keeping it is what a bare run means.
     mo.keep_prompted = o.keep.value_or(subject);

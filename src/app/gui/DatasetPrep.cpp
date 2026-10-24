@@ -3323,6 +3323,9 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
     const std::vector<MaskClick> clicks =
         train ? clicks_for(job, in) : std::vector<MaskClick>{};
     mo.video = (in.is_video && job.mask_memory && train) || !clicks.empty();
+    // A class model's memory follows the bank's rule, and each camera folder
+    // is a sequence of its own (new_sequence() below).
+    mo.class_memory = in.is_video && job.mask_memory && train ? job.mask_class_memory_frames : 0;
     // Packed photo previews count files before the lens split.
     mo.seeds = seeds_from_clicks(
         clicks, cameras, ids,
@@ -3402,6 +3405,7 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
                          exposure, masker);
     RateLimitedProgress progress(_prog, Stage::Masks, lmsg::noun_images_masked,
                                  _masks_tally);
+    std::string sequence;   // the camera folder masked last
     for (size_t k = 0; k < todo.size(); k++) {
         if (_cancel.load()) { error = lmsg::err_cancelled.get(); return false; }
         sfm::ExifTransform turn;
@@ -3410,6 +3414,10 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
         if (img.empty()) {
             log(fmt(lmsg::warn_unreadable_skipped, {todo_files[k].string()}), false);
             continue;
+        }
+        if (cameras[todo[k]] != sequence) {
+            masker.new_sequence();
+            sequence = cameras[todo[k]];
         }
         sam::Mask mask, fmask;
         if (!masker.run(img, mask, nullptr, ids[todo[k]],

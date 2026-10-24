@@ -63,6 +63,10 @@ struct MaskOptions {
     // A semantic YOLO26 model's sky, main or feature, decided per pixel against
     // the image's colour: sharp round thin branches (yolo::DetectOptions::refine).
     bool refine_sky = false;
+    // A YOLO class model's memory, in frames; 0 = off. A candidate under
+    // `threshold` (down to 0.05) counts too where its class was found above it
+    // within this many frames before. Masker::new_sequence() starts it afresh.
+    int class_memory = 0;
     // Clicks seeding tracked instances. The only way to prompt a SAM 2
     // checkpoint, and usable alongside text on a SAM 3 one.
     std::vector<SeedPrompt> seeds;
@@ -150,6 +154,9 @@ public:
     bool hasFeatureMask() const;
     // Returns every model's weights to the device; init() loads them again.
     void unload();
+    // The frames from here on are another camera or another take: what the
+    // class memory saw no longer applies.
+    void new_sequence();
 
 private:
     struct Impl;

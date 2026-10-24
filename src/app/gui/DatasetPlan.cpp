@@ -738,6 +738,8 @@ StepFields masks_fields(const PrepJob& job) {
         if (memory) {
             add(f, "mask_detect_every", "", num(job.mask_detect_every));
             add(f, "mask_memory_frames", "", num(job.mask_memory_frames));
+            if (job.mask_class_memory_frames > 0)
+                add(f, "mask_class_memory", "", num(job.mask_class_memory_frames));
         }
         if (!job.mask_clicks.empty())
             add(f, "mask_clicks", "", clicks_digest(job.mask_clicks));

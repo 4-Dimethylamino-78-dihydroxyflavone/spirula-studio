@@ -130,6 +130,33 @@ rows come down, and the host crops them to the image and the box.
 Ultralytics crops at prototype resolution before upsampling; cropping after is
 a boundary-pixel difference the masking margin swallows.
 
+## Memory across frames
+
+A class model sees each frame alone, and a 360 capture's holder is mostly a
+sleeve or a shoulder at the rim of a fisheye, which YOLO scores far under 0.5
+or not at all. `MaskOptions::class_memory` (`--class-memory <frames>`; in the
+GUI, "Track objects across frames" under a class model, video inputs only, off
+by default) keeps, per sequence, where each named class was found above the
+threshold, and for that many frames keeps a candidate down to 0.05 whose box
+meets one of those, grown by half its size on each side. Only a confident find
+refreshes it, so weak ones cannot keep each other alive, and
+`Masker::new_sequence()` empties it at each camera folder.
+
+One lens of a 360 walk (540 frames of 832x832 LRV video, yolo26s-seg,
+`--text person`, two alternating runs on the GPU path):
+
+| memory | frames with the person masked | ms / frame |
+|---|---|---|
+| off | 115 | 53-59 |
+| 15 frames | 350 | 58-63 |
+| 50 frames | 410 | 59-61 |
+
+Of 48 sampled additions, 44 were the person; the rest were a reflection in a
+glass door, a dark doorway and a sign, each in a frame that held
+the person too. What memory still misses is the holder where YOLO proposes
+nothing at all for many frames running. The matching is a few box tests per
+candidate; the milliseconds are the masks and margins of the frames it adds.
+
 ## Speed
 
 `spirula sam track` end to end over 40 frames of a 360 capture (one lens of an

@@ -996,6 +996,7 @@ DatasetSettings GuiApp::capture_dataset_settings() const {
     s.sfm.prep.mask_memory = _mask_memory;
     s.sfm.prep.mask_detect_every = _mask_detect_every;
     s.sfm.prep.mask_memory_frames = _mask_memory_frames;
+    s.sfm.prep.mask_class_memory_frames = _mask_class_memory_frames;
     s.sfm.mask_features = _mask_features;
     s.sfm.geometry = _geometry;
     s.sfm.dense = _dense;
@@ -1032,6 +1033,7 @@ void GuiApp::apply_dataset_settings(const DatasetSettings& in) {
     _mask_memory = s.sfm.prep.mask_memory;
     _mask_detect_every = s.sfm.prep.mask_detect_every;
     _mask_memory_frames = s.sfm.prep.mask_memory_frames;
+    _mask_class_memory_frames = s.sfm.prep.mask_class_memory_frames;
     _mask_features = s.sfm.mask_features;
     _geometry = s.sfm.geometry;
     _dense = s.sfm.dense;
@@ -4243,6 +4245,8 @@ void GuiApp::fill_masking(PrepJob& prep) const {
     prep.mask_memory = _mask_memory;
     prep.mask_detect_every = _mask_detect_every;
     prep.mask_memory_frames = _mask_memory_frames;
+    prep.mask_class_memory_frames =
+        mask_model.kind == MaskModelKind::Classes ? _mask_class_memory_frames : 0;
     // A class model reads names, not clicks; clicks drawn under another pick stay put.
     prep.mask_clicks = mask_model.kind == MaskModelKind::Classes ? std::vector<MaskClick>{}
                                                                  : _mask.clicks;
@@ -4324,6 +4328,7 @@ void GuiApp::sync_dataset_jobs() {
     _colmap_job.mask_memory = prep.mask_memory;
     _colmap_job.mask_detect_every = prep.mask_detect_every;
     _colmap_job.mask_memory_frames = prep.mask_memory_frames;
+    _colmap_job.mask_class_memory_frames = prep.mask_class_memory_frames;
     _colmap_job.mask_clicks = prep.mask_clicks;
     _colmap_job.mask_model_path = prep.mask_model_path;
     _colmap_job.mask_detector_path = prep.mask_detector_path;
@@ -6127,34 +6132,42 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
         draw_margin_slider(_mask.dilate_ratio, _mask.shrink_ratio, keep_subject, px(220.0f),
                            /*inline_label=*/true);
 
-        // The rest is the memory bank, which photos never get and a class
-        // model, detecting every frame alone, never has.
+        // The rest is memory across frames, which photos never get: a SAM
+        // model's bank, or where a class model last found a class for sure.
         bool any_video = false;
         for (const PrepInput& s : inputs) any_video = any_video || s.is_video;
-        if (any_video && !classes) {
+        if (any_video) {
             // A clicked object means nothing on any frame but its own without
             // the bank, so it forces the option on and the box shows what will
             // run.
-            const bool forced = !_mask.clicks.empty();
+            const bool forced = !classes && !_mask.clicks.empty();
             bool memory = _mask_memory || forced;
             ImGui::BeginDisabled(forced);
             if (ui::Checkbox(dmsg::mask_memory, &memory)) _mask_memory = memory;
             ImGui::EndDisabled();
-            ui::help_on_hover_disabled(dmsg::mask_memory_help);
+            ui::help_on_hover_disabled(classes ? dmsg::mask_class_memory_help
+                                               : dmsg::mask_memory_help);
 
             ImGui::Indent();
             ImGui::BeginDisabled(!memory);
-            // Grounding DINO searches every frame; only clicks are tracked.
-            if (!grounded) {
+            if (classes) {
                 ImGui::SetNextItemWidth(px(200.0f));
-                if (ui::InputInt(dmsg::mask_detect_every, &_mask_detect_every))
-                    _mask_detect_every = std::clamp(_mask_detect_every, 1, 1000);
-                ui::help_on_hover_disabled(dmsg::mask_detect_every_help);
+                if (ui::InputInt(dmsg::mask_class_memory_frames, &_mask_class_memory_frames))
+                    _mask_class_memory_frames = std::clamp(_mask_class_memory_frames, 1, 1000);
+                ui::help_on_hover_disabled(dmsg::mask_class_memory_frames_help);
+            } else {
+                // Grounding DINO searches every frame; only clicks are tracked.
+                if (!grounded) {
+                    ImGui::SetNextItemWidth(px(200.0f));
+                    if (ui::InputInt(dmsg::mask_detect_every, &_mask_detect_every))
+                        _mask_detect_every = std::clamp(_mask_detect_every, 1, 1000);
+                    ui::help_on_hover_disabled(dmsg::mask_detect_every_help);
+                }
+                ImGui::SetNextItemWidth(px(200.0f));
+                if (ui::InputInt(dmsg::mask_memory_frames, &_mask_memory_frames))
+                    _mask_memory_frames = std::clamp(_mask_memory_frames, 0, 7);
+                ui::help_on_hover_disabled(dmsg::mask_memory_frames_help);
             }
-            ImGui::SetNextItemWidth(px(200.0f));
-            if (ui::InputInt(dmsg::mask_memory_frames, &_mask_memory_frames))
-                _mask_memory_frames = std::clamp(_mask_memory_frames, 0, 7);
-            ui::help_on_hover_disabled(dmsg::mask_memory_frames_help);
             ImGui::EndDisabled();
             ImGui::Unindent();
         }
@@ -7849,6 +7862,7 @@ std::string plan_key_label(const std::string& key) {
         {"pano_size", &dmsg::pano360_size}, {"mask_max_size", &dmsg::mask_max_size},
         {"mask_nms", &dmsg::mask_nms}, {"mask_detect_every", &dmsg::mask_detect_every},
         {"mask_memory_frames", &dmsg::mask_memory_frames},
+        {"mask_class_memory", &dmsg::mask_class_memory_frames},
         {"mask_prompt", &dmsg::mask_what_to_remove},
         {"mask_negative_prompt", &dmsg::mask_but_keep},
         {"feature_prompt", &dmsg::mask_features_only},

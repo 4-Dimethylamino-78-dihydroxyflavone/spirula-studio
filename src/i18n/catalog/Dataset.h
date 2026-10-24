@@ -6034,6 +6034,118 @@ SS_MSG(mask_memory_frames_help,
        "değerinden çok daha hızlıdır; bedeli, daha uzun süre gizlenen bir "
        "nesneyi kaybetmektir. 0 = modelin kendi değeri."));
 
+SS_MSG(mask_class_memory_help,
+    EN("A class model looks at each frame on its own, so a person mostly out of the frame "
+       "-- an arm along the rim of a fisheye -- can score too low to count. With this on, a "
+       "weaker match counts too where the same class was found with confidence a few frames "
+       "before. What it gains, and what else it takes, varies by capture."),
+    JA("クラスモデルは各フレームを単独で見るため、ほとんどフレームの外にいる人（魚眼の縁に"
+       "写った手など）はスコアが低すぎて数えられないことがあります。これをオンにすると、"
+       "少し前のフレームで同じクラスが確実に見つかった場所では、弱い一致も数えます。どれだけ"
+       "拾えるか、ほかに何を拾うかは撮影によって変わります。"),
+    ZH_HANS("类别模型逐帧单独判断，所以大半在画面外的人（比如鱼眼边缘的手）得分可能"
+            "太低而不被计入。打开后，在前几帧刚确定找到同一类别的位置，较弱的匹配也会计入。"
+            "能多找到多少、会不会误找别的东西，因拍摄而异。"),
+    ZH_HANT("類別模型逐格單獨判斷，所以大半在畫面外的人（例如魚眼邊緣的手）得分可能"
+            "太低而不被計入。開啟後，在前幾格剛確定找到同一類別的位置，較弱的匹配也會計入。"
+            "能多找到多少、會不會誤找別的東西，因拍攝而異。"),
+    KO("클래스 모델은 프레임을 하나씩 따로 보기 때문에, 대부분 프레임 밖에 있는 사람(어안의 "
+       "가장자리에 걸친 손 등)은 점수가 너무 낮아 잡히지 않을 수 있습니다. 이 옵션을 켜면 몇 "
+       "프레임 전에 같은 클래스를 확실히 찾은 자리에서는 약한 일치도 셉니다. 얼마나 더 "
+       "찾는지, 다른 것까지 잡는지는 촬영마다 다릅니다."),
+    DE("Ein Klassenmodell sieht jedes Bild für sich, daher kann eine Person, die fast ganz "
+       "aus dem Bild ist -- ein Arm am Rand eines Fischauges --, zu niedrig bewertet werden. "
+       "Eingeschaltet zählt auch ein schwächerer Treffer dort, wo dieselbe Klasse wenige "
+       "Bilder zuvor sicher gefunden wurde. Wie viel das bringt und was es sonst noch "
+       "erfasst, hängt von der Aufnahme ab."),
+    FR("Un modèle de classes regarde chaque image seule : une personne presque hors champ "
+       "-- un bras au bord d'un fisheye -- peut obtenir un score trop bas pour compter. "
+       "Activé, un résultat plus faible compte aussi là où la même classe a été trouvée avec "
+       "assurance quelques images plus tôt. Ce que cela rattrape, et ce que cela prend en "
+       "plus, dépend de la prise de vue."),
+    ES("Un modelo de clases mira cada fotograma por separado, así que una persona casi fuera "
+       "del encuadre -- un brazo en el borde de un ojo de pez -- puede puntuar demasiado bajo "
+       "para contar. Activado, una coincidencia más débil también cuenta donde la misma clase "
+       "se encontró con seguridad unos fotogramas antes. Lo que gana, y qué más se lleva, "
+       "varía según la captura."),
+    PT("Um modelo de classes vê cada quadro sozinho, então uma pessoa quase fora do quadro "
+       "-- um braço na borda de uma lente olho de peixe -- pode pontuar baixo demais para "
+       "contar. Ligado, uma correspondência mais fraca também conta onde a mesma classe foi "
+       "encontrada com segurança alguns quadros antes. O que ganha, e o que mais leva, varia "
+       "com a captura."),
+    IT("Un modello a classi guarda ogni fotogramma da solo, quindi una persona quasi fuori "
+       "campo -- un braccio sul bordo di un fisheye -- può ottenere un punteggio troppo basso "
+       "per contare. Attivo, conta anche una corrispondenza più debole dove la stessa classe "
+       "è stata trovata con sicurezza pochi fotogrammi prima. Quanto recupera, e cos'altro "
+       "prende, dipende dalla ripresa."),
+    NL("Een klassenmodel bekijkt elk beeld op zichzelf, dus een persoon die bijna buiten "
+       "beeld is -- een arm aan de rand van een fisheye -- kan te laag scoren om mee te "
+       "tellen. Aan telt ook een zwakkere treffer waar dezelfde klasse een paar beelden "
+       "eerder zeker werd gevonden. Wat het oplevert, en wat het verder meeneemt, verschilt "
+       "per opname."),
+    RU("Модель классов смотрит на каждый кадр отдельно, поэтому человек, почти вышедший из "
+       "кадра (рука у края «рыбьего глаза»), может получить слишком низкую оценку. Если "
+       "включить, засчитывается и более слабое совпадение там, где тот же класс уверенно "
+       "нашёлся несколькими кадрами раньше. Сколько это даёт и что ещё захватывает, "
+       "зависит от съёмки."),
+    TR("Sınıf modeli her kareye tek başına bakar, bu yüzden büyük kısmı kadrajın dışında "
+       "kalan bir kişi -- balıkgözünün kenarındaki bir kol -- sayılmak için fazla düşük puan "
+       "alabilir. Açıkken, aynı sınıfın birkaç kare önce kesin bulunduğu yerde daha zayıf "
+       "bir eşleşme de sayılır. Ne kadar kazandırdığı ve başka neyi de aldığı çekime göre "
+       "değişir."));
+
+SS_MSG(mask_class_memory_frames,
+    EN("Frames remembered"),
+    JA("覚えておくフレーム数"),
+    ZH_HANS("记住的帧数"),
+    ZH_HANT("記住的格數"),
+    KO("기억할 프레임 수"),
+    DE("Gemerkte Bilder"),
+    FR("Images mémorisées"),
+    ES("Fotogramas recordados"),
+    PT("Quadros lembrados"),
+    IT("Fotogrammi ricordati"),
+    NL("Onthouden beelden"),
+    RU("Кадров в памяти"),
+    TR("Hatırlanan kare"));
+
+SS_MSG(mask_class_memory_frames_help,
+    EN("How long a confident find is remembered, in frames: at 5 frames a second, 15 is "
+       "three seconds. Longer catches more of a person who stays at the edge, and more of "
+       "whatever moves near where they were."),
+    JA("確実に見つかった位置を何フレームのあいだ覚えておくか。毎秒 5 フレームなら 15 で "
+       "3 秒です。長くすると縁にいる人をより多く拾い、その近くで動くものも拾いやすくなります。"),
+    ZH_HANS("确定找到的位置记住多少帧：每秒 5 帧时，15 就是 3 秒。越长越能抓住停在边缘的人，"
+            "也越容易带上附近移动的东西。"),
+    ZH_HANT("確定找到的位置記住多少格：每秒 5 格時，15 就是 3 秒。越長越能抓住停在邊緣的人，"
+            "也越容易帶上附近移動的東西。"),
+    KO("확실히 찾은 위치를 몇 프레임 동안 기억할지입니다. 초당 5프레임이면 15는 3초입니다. "
+       "길수록 가장자리에 머무는 사람을 더 많이 잡고, 그 근처에서 움직이는 것도 더 잡습니다."),
+    DE("Wie lange ein sicherer Fund im Gedächtnis bleibt, in Bildern: bei 5 Bildern pro "
+       "Sekunde sind 15 drei Sekunden. Länger erfasst mehr von einer Person am Rand und mehr "
+       "von dem, was sich in ihrer Nähe bewegt."),
+    FR("Combien d'images une détection sûre reste en mémoire : à 5 images par seconde, 15 "
+       "font trois secondes. Plus long rattrape davantage une personne restée au bord, et "
+       "davantage de ce qui bouge près d'elle."),
+    ES("Cuántos fotogramas se recuerda un hallazgo seguro: a 5 fotogramas por segundo, 15 "
+       "son tres segundos. Más largo atrapa más de una persona que se queda en el borde, y "
+       "más de lo que se mueve cerca de ella."),
+    PT("Por quantos quadros um achado seguro fica na memória: a 5 quadros por segundo, 15 "
+       "são três segundos. Mais longo pega mais de uma pessoa que fica na borda, e mais do "
+       "que se move perto dela."),
+    IT("Per quanti fotogrammi si ricorda un rilevamento sicuro: a 5 fotogrammi al secondo, "
+       "15 sono tre secondi. Più lungo coglie di più una persona che resta al bordo, e di "
+       "più ciò che si muove vicino a lei."),
+    NL("Hoeveel beelden een zekere vondst onthouden blijft: bij 5 beelden per seconde is 15 "
+       "drie seconden. Langer vangt meer van een persoon die aan de rand blijft, en meer van "
+       "wat in de buurt beweegt."),
+    RU("Сколько кадров помнится уверенная находка: при 5 кадрах в секунду 15 — это три "
+       "секунды. Чем дольше, тем больше ловится человек у края — и всё, что движется рядом "
+       "с ним."),
+    TR("Kesin bir bulgunun kaç kare boyunca hatırlandığı: saniyede 5 karede 15, üç "
+       "saniyedir. Uzun tutmak kenarda kalan bir kişiyi daha çok yakalar, yakınında hareket "
+       "edenleri de."));
+
 SS_MSG(use_found_masks,
     EN("Use the masks found next to the photos"),
     JA("写真のとなりで見つかったマスクを使う"),

@@ -169,6 +169,7 @@ struct ColmapJob {
     bool mask_memory = false;            // track objects across a video's frames
     int mask_detect_every = 1;
     int mask_memory_frames = 0;
+    int mask_class_memory_frames = 0;
     std::vector<MaskClick> mask_clicks;  // clicked objects, see DatasetPrep.h
 
     // The photographs' colour space; masking and geometry convert to sRGB.

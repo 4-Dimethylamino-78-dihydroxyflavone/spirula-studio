@@ -57,14 +57,31 @@ struct Cand {
     Box   box;
 };
 
+// Whether `b` meets a remembered box of class `cls`, grown by half its size on
+// each side (src/yolo/README.md, "Memory across frames").
+bool seen_before(const std::vector<DetectOptions::Seen>& seen, int cls, const Box& b) {
+    for (const DetectOptions::Seen& n : seen) {
+        if (n.cls != cls) continue;
+        const float gx = (n.box.x1 - n.box.x0) * 0.5f, gy = (n.box.y1 - n.box.y0) * 0.5f;
+        if (b.x0 < n.box.x1 + gx && n.box.x0 - gx < b.x1 && b.y0 < n.box.y1 + gy &&
+            n.box.y0 - gy < b.y1)
+            return true;
+    }
+    return false;
+}
+
 // The one-to-one head needs no NMS: every anchor is its own candidate, kept
 // when its best requested class clears the threshold, best scores first.
 // `scores` holds the logits of `cls` only, in that order, per anchor.
 std::vector<Cand> decode(const HeadOutputs& ho, const std::vector<float>& boxes,
                          const std::vector<float>& scores, const std::vector<int>& cls,
                          const Canvas& cv, const nn::Image& img, const DetectOptions& o) {
-    const float conf = std::min(0.999f, std::max(0.001f, o.conf));
-    const float thr = std::log(conf / (1.0f - conf));
+    auto logit = [](float p) {
+        p = std::min(0.999f, std::max(0.001f, p));
+        return std::log(p / (1.0f - p));
+    };
+    const float thr = logit(o.conf);
+    const float weak_thr = o.seen.empty() ? thr : std::min(thr, logit(o.seen_conf));
     const size_t nk = cls.size();
     const float inv = 1.0f / cv.r;
     std::vector<Cand> out;
@@ -80,7 +97,7 @@ std::vector<Cand> decode(const HeadOutputs& ho, const std::vector<float>& boxes,
                 int   bc = -1;
                 for (size_t j = 0; j < nk; ++j)
                     if (sc[j] > best) { best = sc[j]; bc = cls[j]; }
-                if (best < thr) continue;
+                if (best < weak_thr) continue;
                 const float* d = &boxes[(size_t)a * 4];
                 Cand k;
                 k.anchor = (int)a;
@@ -90,6 +107,7 @@ std::vector<Cand> decode(const HeadOutputs& ho, const std::vector<float>& boxes,
                 k.box.y0 = std::min((float)img.height, std::max(0.0f, (y + 0.5f - d[1]) * s * inv));
                 k.box.x1 = std::min((float)img.width, std::max(0.0f, (x + 0.5f + d[2]) * s * inv));
                 k.box.y1 = std::min((float)img.height, std::max(0.0f, (y + 0.5f + d[3]) * s * inv));
+                if (best < thr && !seen_before(o.seen, bc, k.box)) continue;
                 out.push_back(k);
             }
         off += (int64_t)h * w;

@@ -348,6 +348,10 @@ struct PrepJob {
     // attention is linear in it and is most of a tracked frame. 0 = the model's.
     int  mask_detect_every = 1;
     int  mask_memory_frames = 0;
+    // With the bank on and a class model picked, the frames its memory keeps a
+    // confident find (sam::MaskOptions::class_memory); GuiApp::fill_masking()
+    // zeroes it for any other model, whose plan then leaves it out.
+    int  mask_class_memory_frames = 15;
     // Clicked objects, each tagged with its input (MaskClick::source). The only
     // way to prompt a SAM 2 checkpoint. Without a text prompt every input needs
     // its own, and run() refuses the job rather than half-mask the capture.

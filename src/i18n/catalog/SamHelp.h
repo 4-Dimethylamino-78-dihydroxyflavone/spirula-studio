@@ -342,6 +342,48 @@ SS_MSG(trk_refine_sky,
        "görüntünün kendi renginden belirler; ince dalların çevresindeki kenar ve aralarındaki "
        "gökyüzü piksel hassasiyetinde keskinleşir. Kare başına birkaç ms."));
 
+SS_MSG(trk_class_memory,
+    EN("With a YOLO26 class model: a weaker match (down to 0.05) also counts where the same "
+       "class was found above --threshold within this many frames before, which catches a "
+       "person mostly out of the frame. 0, the default, is off."),
+    JA("YOLO26 のクラスモデルと使います。このフレーム数以内に同じクラスが --threshold 以上で"
+       "見つかった場所では、弱い一致（0.05 まで）も数えます。ほとんどフレーム外の人を拾えます。"
+       "既定の 0 はオフです。"),
+    ZH_HANS("配合 YOLO26 类别模型使用：在此帧数以内同一类别曾以高于 --threshold 的分数找到"
+            "的位置，较弱的匹配（低至 0.05）也会计入，能抓住大半在画面外的人。默认 0 为关闭。"),
+    ZH_HANT("配合 YOLO26 類別模型使用：在此格數以內同一類別曾以高於 --threshold 的分數找到"
+            "的位置，較弱的匹配（低至 0.05）也會計入，能抓住大半在畫面外的人。預設 0 為關閉。"),
+    KO("YOLO26 클래스 모델과 함께 씁니다. 이 프레임 수 안에 같은 클래스가 --threshold 이상으로 "
+       "발견된 자리에서는 약한 일치(0.05까지)도 셉니다. 대부분 프레임 밖에 있는 사람을 잡아 "
+       "줍니다. 기본값 0은 끔입니다."),
+    DE("Mit einem YOLO26-Klassenmodell: ein schwächerer Treffer (bis 0.05) zählt auch dort, "
+       "wo dieselbe Klasse innerhalb so vieler Bilder davor über --threshold gefunden wurde -- "
+       "das fängt eine Person, die fast ganz aus dem Bild ist. 0, die Vorgabe, ist aus."),
+    FR("Avec un modèle de classes YOLO26 : un résultat plus faible (jusqu'à 0.05) compte aussi "
+       "là où la même classe a été trouvée au-dessus de --threshold dans ce nombre d'images "
+       "précédentes, ce qui rattrape une personne presque hors champ. 0, la valeur par défaut, "
+       "désactive."),
+    ES("Con un modelo de clases YOLO26: una coincidencia más débil (hasta 0.05) también cuenta "
+       "donde la misma clase se encontró por encima de --threshold dentro de estos fotogramas "
+       "anteriores, lo que atrapa a una persona casi fuera del encuadre. 0, el valor por "
+       "defecto, lo desactiva."),
+    PT("Com um modelo de classes YOLO26: uma correspondência mais fraca (até 0.05) também "
+       "conta onde a mesma classe foi encontrada acima de --threshold dentro desses quadros "
+       "anteriores, o que pega uma pessoa quase fora do quadro. 0, o padrão, desliga."),
+    IT("Con un modello a classi YOLO26: una corrispondenza più debole (fino a 0.05) conta "
+       "anche dove la stessa classe è stata trovata sopra --threshold entro questi fotogrammi "
+       "precedenti, il che coglie una persona quasi fuori campo. 0, il valore predefinito, la "
+       "disattiva."),
+    NL("Met een YOLO26-klassenmodel: een zwakkere treffer (tot 0.05) telt ook waar dezelfde "
+       "klasse binnen zoveel beelden ervoor boven --threshold werd gevonden, wat een persoon "
+       "vangt die bijna buiten beeld is. 0, de standaard, is uit."),
+    RU("С моделью классов YOLO26: более слабое совпадение (до 0.05) тоже засчитывается там, "
+       "где тот же класс нашёлся выше --threshold в пределах стольких предыдущих кадров, — так "
+       "ловится человек, почти вышедший из кадра. 0, по умолчанию, — выключено."),
+    TR("Bir YOLO26 sınıf modeliyle: aynı sınıfın bu kadar önceki kare içinde --threshold "
+       "üstünde bulunduğu yerde daha zayıf bir eşleşme (0.05'e kadar) de sayılır; büyük kısmı "
+       "kadraj dışında kalan bir kişiyi yakalar. Varsayılan 0 kapalıdır."));
+
 SS_MSG(trk_feature_out,
     EN("Where the feature masks go, one PNG per frame; without it they are not written."),
     JA("特徴点用マスクの出力先。フレームごとに 1 枚の PNG で、指定しなければ書き出しません。"),

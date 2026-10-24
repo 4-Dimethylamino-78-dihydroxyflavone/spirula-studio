@@ -336,6 +336,9 @@ private:
     void request_model_download(const std::string& id, const std::string& detector_id);
     bool mask_model_missing() const;
     bool mask_model_missing(bool enable, const std::vector<PrepInput>& inputs) const;
+    // What this run's YOLO models have no class for, ", "-joined; "" for none.
+    // The masker refuses the first at init, which on a video is after extraction.
+    std::string unknown_mask_classes() const;
     // What is missing and the button that fetches it, or its download's bar.
     void draw_model_fetch(FileDownload& dl, const spirula::i18n::Msg& missing,
                           const spirula::i18n::Msg& get, const std::function<void()>& request);

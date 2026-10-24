@@ -26,6 +26,7 @@
 #include "app/LogLuts.h"
 #include "app/gui/DatasetPrep.h"
 #include "app/gui/MaskPrompt.h"
+#include "app/gui/PromptTerms.h"
 #include "app/gui/Subprocess.h"
 #include "app/gui/ViewBookmarks.h"
 #include "mesh/MeshImport.h"
@@ -4171,6 +4172,23 @@ bool GuiApp::mask_model_missing(bool enable, const std::vector<PrepInput>& input
     return selected_mask_model().empty();
 }
 
+std::string GuiApp::unknown_mask_classes() const {
+    if (!_mask_enable) return "";
+    std::vector<UnknownTerm> bad;
+    auto add = [&](const std::string& prompt, bool semantic) {
+        for (UnknownTerm& u : unknown_class_terms(prompt, semantic)) bad.push_back(std::move(u));
+    };
+    const ModelEntry* entry = find_model(_model_id);
+    if (entry && entry->kind == MaskModelKind::Classes) {
+        add(_mask.prompt, false);
+        add(_mask.negative_prompt, false);
+    }
+    if (!_feature_model_id.empty()) add(_mask.feature_prompt, true);
+    std::string names;
+    for (const UnknownTerm& u : bad) names += (names.empty() ? "" : ", ") + u.term;
+    return names;
+}
+
 void GuiApp::draw_model_fetch(FileDownload& dl, const Msg& missing, const Msg& get,
                               const std::function<void()>& request) {
     ImGui::SameLine();
@@ -6016,11 +6034,17 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
             ui::help_on_hover(dmsg::mask_refine_sky_help);
         }
         // A COCO model has no sky class: without a sky model the field is moot.
+        // A sky model reads Cityscapes' names, whose sky takes the clouds.
         if ((picked.text && kind != MaskModelKind::Classes) || !_feature_model_id.empty()) {
+            const bool sky_model = !_feature_model_id.empty();
             ImGui::SetNextItemWidth(px(320.0f));
-            ui::InputTextEnglish(dmsg::mask_features_only, "sky; cloud",
+            ui::InputTextEnglish(dmsg::mask_features_only, sky_model ? "sky" : "sky; cloud",
                                  &_mask.feature_prompt);
             ui::help_on_hover(dmsg::mask_features_only_help);
+            if (sky_model) {
+                draw_class_check(_mask.feature_prompt, /*semantic=*/true);
+                draw_class_palette(_mask.feature_prompt, /*semantic=*/true);
+            }
         }
     };
     if (subject) {
@@ -6044,22 +6068,30 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
     // English, whatever the interface language is -- see MaskPrompt.h. The
     // placeholder examples are English for the same reason.
     if (text) {
+        // A class model's examples are class names, and its own names are chips
+        // under the box they go into; SAM's palette phrases are not class names.
         ImGui::SetNextItemWidth(px(320.0f));
         ui::InputTextEnglish(
             keep_subject ? dmsg::mask_what_to_keep : dmsg::mask_what_to_remove,
-            classes        ? "person; bicycle; backpack"
+            classes        ? (keep_subject ? "car" : "person; backpack; handbag")
             : keep_subject ? "the statue; its pedestal"
                            : "tourist; pedestrian; child; person; car; shadow of a person",
             &_mask.prompt);
         ui::help_on_hover(keep_subject ? dmsg::mask_prompt_help_keep
                                        : dmsg::mask_prompt_help_remove);
+        if (classes) {
+            draw_class_check(_mask.prompt, /*semantic=*/false);
+            draw_class_palette(_mask.prompt, /*semantic=*/false);
+        }
         ImGui::SetNextItemWidth(px(320.0f));
         ui::InputTextEnglish(
             keep_subject ? dmsg::mask_but_remove : dmsg::mask_but_keep,
-            keep_subject ? "the hand holding it" : "person in a painting",
+            classes        ? (keep_subject ? "person" : "bicycle")
+            : keep_subject ? "the hand holding it" : "person in a painting",
             &_mask.negative_prompt);
         ui::help_on_hover(keep_subject ? dmsg::mask_negative_help_keep
                                        : dmsg::mask_negative_help_remove);
+        if (classes) draw_class_check(_mask.negative_prompt, /*semantic=*/false);
 
         // Only worth saying when the interface is not already English: for an
         // English user the box being English is not news.
@@ -6068,7 +6100,6 @@ void GuiApp::draw_masking_options(const MaskingPanel& p) {
             ui::TextDisabled(dmsg::mask_english_only);
             ImGui::PopTextWrapPos();
         }
-        // The palette's phrases are SAM's, not class names.
         if (!classes) draw_subject_palette(_mask.prompt, _mask.negative_prompt, keep_subject);
     }
 
@@ -8596,12 +8627,13 @@ void GuiApp::draw_dataset_form(float height, bool running) {
         const bool need_geom_model = geometry_model_missing();
         const bool need_dense_model = dense_model_missing();
         const bool need_model = need_mask_model || need_feat_model || need_geom_model || need_dense_model;
+        const std::string unknown_classes = unknown_mask_classes();
         if (ready) draw_dataset_plan(dataset_plan());
         // The button names what pressing it does: a folder that already holds
         // a reconstruction is added to, not built.
         const bool adding = workspace_state().model && !_redo_model;
-        ImGui::BeginDisabled(!ready || need_model || native_work_busy() ||
-                             _batch_active);
+        ImGui::BeginDisabled(!ready || need_model || !unknown_classes.empty() ||
+                             native_work_busy() || _batch_active);
         if (ui::Button(adding ? dmsg::update_dataset : dmsg::create_dataset,
                        ImVec2(px(200.0f), px(34.0f))))
             start_dataset_job();
@@ -8634,6 +8666,9 @@ void GuiApp::draw_dataset_form(float height, bool running) {
                                  else if (need_geom_model) request_geometry_download();
                                  else                      request_dense_download();
                              });
+        } else if (!unknown_classes.empty()) {
+            ImGui::SameLine();
+            ui::TextColored(kErr, dmsg::mask_unknown_classes, {unknown_classes});
         }
         if (ready) {
             draw_dataset_rerun(workspace_state());

@@ -379,6 +379,12 @@ inline bool ToggleButton(const Msg& m, std::initializer_list<Arg> a, bool* v) {
 inline bool SmallButton(const Msg& m) {
     return ImGui::SmallButton(detail::label(m));
 }
+inline bool SmallButton(const Msg& m, std::initializer_list<Arg> a) {
+    return ImGui::SmallButton(detail::label(format(m, a), m));
+}
+// A face that is a model's own vocabulary -- a YOLO class name, which the model
+// reads in English whatever the interface language is.
+inline bool SmallButtonRaw(const char* text) { return ImGui::SmallButton(text); }
 // A button whose face is punctuation or a glyph ("...", "<"), not a word.
 inline bool ButtonRaw(const char* id, const ImVec2& size = ImVec2(0, 0)) {
     return ImGui::Button(id, size);

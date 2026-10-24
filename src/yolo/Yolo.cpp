@@ -6,12 +6,11 @@
 #include "nn/core/Parallel.h"
 #include "nn/io/Onnx.h"
 #include "nn/vk/Stream.h"
+#include "yolo/Classes.h"
 #include "yolo/model/Model.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <unordered_set>
 
@@ -21,25 +20,6 @@ namespace {
 using nn::DType;
 using nn::Tensor;
 namespace vk = nn::vk;
-
-// COCO, in the order every Ultralytics detection head emits them.
-const char* const kCoco[80] = {
-    "person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
-    "traffic light", "fire hydrant", "stop sign", "parking meter", "bench", "bird", "cat", "dog",
-    "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe", "backpack", "umbrella",
-    "handbag", "tie", "suitcase", "frisbee", "skis", "snowboard", "sports ball", "kite",
-    "baseball bat", "baseball glove", "skateboard", "surfboard", "tennis racket", "bottle",
-    "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana", "apple", "sandwich", "orange",
-    "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch", "potted plant",
-    "bed", "dining table", "toilet", "tv", "laptop", "mouse", "remote", "keyboard", "cell phone",
-    "microwave", "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase", "scissors",
-    "teddy bear", "hair drier", "toothbrush"};
-
-// Cityscapes' train ids, the order the semantic export's metadata lists.
-const char* const kCityscapes[19] = {
-    "road", "sidewalk", "building", "wall", "fence", "pole", "traffic light", "traffic sign",
-    "vegetation", "terrain", "sky", "person", "rider", "car", "truck", "bus", "train",
-    "motorcycle", "bicycle"};
 
 }  // namespace
 
@@ -218,25 +198,16 @@ void sky_mask(vk::Arena& arena, const Tensor& pc, const Tensor& canvas, const Ca
 // Public surface
 // ---------------------------------------------------------------------------
 
-int class_count(Task task) { return task == Task::Semantic ? 19 : 80; }
+int class_count(Task task) { return task == Task::Semantic ? kCityscapesCount : kCocoCount; }
 
 const char* class_name(Task task, int id) {
     if (id < 0 || id >= class_count(task)) return "?";
-    return task == Task::Semantic ? kCityscapes[id] : kCoco[id];
+    return task == Task::Semantic ? kCityscapesClasses[id] : kCocoClasses[id];
 }
 
 int class_id(Task task, const std::string& name) {
-    const size_t b = name.find_first_not_of(" \t\r\n");
-    if (b == std::string::npos) return -1;
-    const size_t e = name.find_last_not_of(" \t\r\n");
-    std::string key = name.substr(b, e - b + 1);
-    for (char& ch : key) ch = (char)std::tolower((unsigned char)ch);
-    for (int i = 0; i < class_count(task); ++i)
-        if (key == class_name(task, i)) return i;
-    char* end = nullptr;
-    const long n = std::strtol(key.c_str(), &end, 10);
-    if (end != key.c_str() && *end == '\0' && n >= 0 && n < class_count(task)) return (int)n;
-    return -1;
+    return find_class(task == Task::Semantic ? kCityscapesClasses : kCocoClasses,
+                      class_count(task), name);
 }
 
 bool is_checkpoint(const std::string& path) {

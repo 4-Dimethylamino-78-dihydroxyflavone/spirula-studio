@@ -5,6 +5,7 @@
 #include "app/gui/Layout.h"
 #include "app/gui/ModelCache.h"
 #include "app/gui/ProgressView.h"
+#include "app/gui/PromptTerms.h"
 #include "app/gui/Ui.h"
 #include "i18n/catalog/Dataset.h"
 
@@ -74,42 +75,6 @@ const std::vector<MaskSubject>& exceptions_impl() {
     return v;
 }
 
-std::string trim(const std::string& s) {
-    size_t a = 0, b = s.size();
-    while (a < b && std::isspace((unsigned char)s[a])) a++;
-    while (b > a && std::isspace((unsigned char)s[b - 1])) b--;
-    return s.substr(a, b - a);
-}
-
-std::string lower(std::string s) {
-    for (char& c : s) c = (char)std::tolower((unsigned char)c);
-    return s;
-}
-
-std::vector<std::string> split_terms(const std::string& prompt) {
-    std::vector<std::string> out;
-    size_t start = 0;
-    while (start <= prompt.size()) {
-        const size_t sep = prompt.find(';', start);
-        const std::string piece =
-            trim(prompt.substr(start, sep == std::string::npos
-                                          ? std::string::npos : sep - start));
-        if (!piece.empty()) out.push_back(piece);
-        if (sep == std::string::npos) break;
-        start = sep + 1;
-    }
-    return out;
-}
-
-std::string join_terms(const std::vector<std::string>& terms) {
-    std::string out;
-    for (const std::string& t : terms) {
-        if (!out.empty()) out += "; ";
-        out += t;
-    }
-    return out;
-}
-
 // One chip. Highlighted when its term is already in the target field, which
 // makes the palette double as a readout of what the field says.
 bool chip(const MaskSubject& s, std::string& target) {
@@ -124,24 +89,38 @@ bool chip(const MaskSubject& s, std::string& target) {
     return hit;
 }
 
-// Chips laid out left to right, wrapping at the content edge. ImGui has no
-// flow layout, so the wrap is done by hand against the next chip's measured
-// width -- SameLine() unconditionally would run off the panel in the
-// languages whose words are longest (German, and Portuguese here).
-bool chip_row(const std::vector<MaskSubject>& group, std::string& target) {
+// SameLine() when a chip with face `text` still fits after the last item.
+// ImGui has no flow layout, and SameLine() unconditionally would run off the
+// panel in the languages whose words are longest (German, and Portuguese here).
+void flow_after(const char* text) {
     const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float w = ImGui::CalcTextSize(text).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + w < right)
+        ImGui::SameLine();
+}
+
+// Chips laid out left to right, wrapping at the content edge.
+bool chip_row(const std::vector<MaskSubject>& group, std::string& target) {
     bool edited = false;
     for (size_t i = 0; i < group.size(); i++) {
-        if (i) {
-            const float last = ImGui::GetItemRectMax().x;
-            const float w = ImGui::CalcTextSize(group[i].label->get()).x +
-                            ImGui::GetStyle().FramePadding.x * 2.0f;
-            if (last + spacing + w < right) ImGui::SameLine();
-        }
+        if (i) flow_after(group[i].label->get());
         edited |= chip(group[i], target);
     }
     return edited;
+}
+
+// A chip whose face is the class name itself: the model reads it in English,
+// and a translated face would hide the word that goes into the box.
+bool class_chip(const char* name, std::string& target) {
+    const bool on = prompt_has_term(target, name);
+    if (on) {
+        const ImVec4& c = ImGui::GetStyle().Colors[ImGuiCol_ButtonActive];
+        ImGui::PushStyleColor(ImGuiCol_Button, c);
+    }
+    const bool hit = ui::SmallButtonRaw(name);
+    if (on) ImGui::PopStyleColor();
+    if (hit) prompt_toggle_term(target, name);
+    return hit;
 }
 
 }  // namespace
@@ -152,22 +131,22 @@ const std::vector<MaskSubject>& mask_exception_subjects() {
 }
 
 bool prompt_has_term(const std::string& prompt, const char* term) {
-    const std::string want = lower(trim(term));
+    const std::string want = lower_term(trim_term(term));
     for (const std::string& t : split_terms(prompt))
-        if (lower(t) == want) return true;
+        if (lower_term(t) == want) return true;
     return false;
 }
 
 void prompt_toggle_term(std::string& prompt, const char* term) {
-    const std::string want = lower(trim(term));
+    const std::string want = lower_term(trim_term(term));
     std::vector<std::string> terms = split_terms(prompt);
     const size_t before = terms.size();
     terms.erase(std::remove_if(terms.begin(), terms.end(),
                                [&](const std::string& t) {
-                                   return lower(t) == want;
+                                   return lower_term(t) == want;
                                }),
                 terms.end());
-    if (terms.size() == before) terms.push_back(trim(term));
+    if (terms.size() == before) terms.push_back(trim_term(term));
     prompt = join_terms(terms);
 }
 
@@ -189,6 +168,44 @@ bool draw_subject_palette(std::string& prompt, std::string& negative,
     edited |= chip_row(mask_exception_subjects(), negative);
 
     ImGui::TreePop();
+    return edited;
+}
+
+bool draw_class_check(std::string& prompt, bool semantic) {
+    const std::vector<UnknownTerm> bad = unknown_class_terms(prompt, semantic);
+    if (bad.empty()) return false;
+    std::string names;
+    for (const UnknownTerm& u : bad) names += (names.empty() ? "" : ", ") + u.term;
+    ui::TextColoredWrapped(kPickerErr, dmsg::mask_unknown_classes, {names});
+    const std::string fixed = prompt_with_guesses(prompt, semantic);
+    if (fixed.empty()) return false;
+    ImGui::PushID(&prompt);
+    const bool hit = ui::SmallButton(dmsg::mask_use_classes, {fixed});
+    ImGui::PopID();
+    if (hit) prompt = fixed;
+    return hit;
+}
+
+bool draw_class_palette(std::string& target, bool semantic) {
+    ImGui::PushID(&target);
+    const bool open = ui::TreeNode(dmsg::mask_class_palette);
+    ui::help_on_hover(dmsg::mask_class_palette_help);
+    bool edited = false;
+    if (open) {
+        // Where COCO's supercategories start -- vehicle, outdoor, animal,
+        // accessory, sports, kitchen, food, furniture, electronic, appliance,
+        // indoor -- each on a line of its own, which is all the grouping needed.
+        static const int kGroups[] = {1, 9, 14, 24, 29, 39, 46, 56, 62, 68, 73};
+        const char* const* names = class_table(semantic);
+        for (int i = 0; i < class_table_size(semantic); ++i) {
+            const bool group = !semantic && std::find(std::begin(kGroups), std::end(kGroups),
+                                                      i) != std::end(kGroups);
+            if (i && !group) flow_after(names[i]);
+            edited |= class_chip(names[i], target);
+        }
+        ImGui::TreePop();
+    }
+    ImGui::PopID();
     return edited;
 }
 

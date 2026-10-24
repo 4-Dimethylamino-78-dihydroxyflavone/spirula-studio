@@ -13,6 +13,15 @@ reach it the same way; every instance becomes one detection and goes through
 the same margin, union and polarity as a prompted object. The named classes
 are *removed* by default, which is the camera-holder case.
 
+A class model reads its class names and nothing else, so the GUI's prompt
+fields follow the model: class names as the examples, the model's own names
+as a chip palette in place of SAM's phrases, and a name it has no class for
+flagged as it is typed, with a one-click guess (`people` -> `person`, or
+`cloud` -> `sky` for a sky model). Create Dataset waits until every field
+reads, rather than the run stopping at `Masker::init` after the frames are
+out. The tables and the matching rule are one header, `Classes.h`, which the
+masker reads too.
+
 ## Rules
 
 - **Vulkan only**, like every model directory on `nn/`. Built with
@@ -55,7 +64,8 @@ at the probability threshold. They exist for the sky pass below.
 ## Layout
 
 ```
-Yolo.h                 the public surface: Predictor, DetectOptions, Detection, the class table
+Yolo.h                 the public surface: Predictor, DetectOptions, Detection, Canvas
+Classes.h              COCO's and Cityscapes' names and the matching rule, header-only for the GUI
 Yolo.cpp               letterbox, host decode, device masks
 model/Fetch.{h,cpp}    the id table: URL + SHA-256, the licence family
 model/Weights.{h,cpp}  initializers -> device tensors, folded (below)

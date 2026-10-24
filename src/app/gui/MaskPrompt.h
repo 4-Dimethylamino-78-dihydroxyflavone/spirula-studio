@@ -57,6 +57,15 @@ void prompt_toggle_term(std::string& prompt, const char* term);
 bool draw_subject_palette(std::string& prompt, std::string& negative,
                           bool keep_subject);
 
+// Under a field a YOLO model reads (`semantic`: the sky model's Cityscapes
+// names, else COCO's): the phrases it has no class for, and a button putting
+// the guesses of PromptTerms.h in their place. True when it did.
+bool draw_class_check(std::string& prompt, bool semantic);
+
+// The class model's own names as chips toggling in and out of `target`, in
+// place of the SAM palette, whose phrases are not class names.
+bool draw_class_palette(std::string& target, bool semantic);
+
 // The margin a match's outline moves by, 0-50% of its size: removing grows it
 // (`dilate_ratio`), keeping trims it (`shrink_ratio`). `inline_label` puts the
 // label beside a `width` slider, else above it. True when it changed.

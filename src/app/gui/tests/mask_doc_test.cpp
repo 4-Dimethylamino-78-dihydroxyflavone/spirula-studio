@@ -9,6 +9,7 @@
 #include "app/gui/mask/Livewire.h"
 #include "app/gui/mask/MaskAdd.h"
 #include "app/gui/MaskPrompt.h"
+#include "app/gui/PromptTerms.h"
 #include "app/gui/Picture.h"
 #include "app/gui/MaskSettings.h"
 #include "app/gui/mask/MaskSam.h"
@@ -5153,6 +5154,35 @@ void test_mask_picker_row() {
     check(all, "picker row: the dataset screen's branch order, all eight inputs");
 }
 
+// A class model's prompt: case and ids pass, a word for a class is guessed,
+// and the fix writes only real classes -- or it would write what it flags.
+void test_class_prompt_check() {
+    const std::vector<gui::UnknownTerm> bad =
+        gui::unknown_class_terms("person; People ; Car; 0; cloud; people", false);
+    check(bad.size() == 2 && bad[0].term == "People" && bad[0].guess == "person" &&
+              bad[1].term == "cloud" && bad[1].guess.empty(),
+          "class check: case and ids pass, each unknown flagged once with its guess");
+    check(gui::prompt_with_guesses("tourist; visitor; pedestrian; photographer; child; "
+                                   "person; hand; backpack; selfie stick; shadow of person",
+                                   false) == "person; backpack",
+          "class fix: the 360 preset's SAM phrases become the classes they name");
+    check(gui::prompt_with_guesses("sky; cloud", true) == "sky",
+          "class fix: Cityscapes' sky takes the clouds");
+    check(gui::class_guess("buses", false) == "bus" &&
+              gui::class_guess("bicyles", false) == "bicycle" &&
+              gui::class_guess("persn", false) == "person" &&
+              gui::class_guess("poster", false).empty() &&
+              gui::class_guess("coat", false).empty(),
+          "class guess: plurals and typos, never a near miss on a short or other word");
+    bool real = true;
+    for (bool sem : {false, true})
+        for (const char* w : {"people", "tourist", "vehicle", "phone held up", "screen", "bag",
+                              "cloud", "tree", "grass", "cyclist", "sign", "house"})
+            for (const std::string& g : gui::split_terms(gui::class_guess(w, sem)))
+                real = real && gui::is_class(g, sem);
+    check(real, "class guess: every guess is one of the model's own classes");
+}
+
 // ---------------------------------------------------------------------------
 // SAM assist: a stable canvas, and a click mapped by what was shown
 // ---------------------------------------------------------------------------
@@ -8802,6 +8832,7 @@ int main() {
     test_session_sam_blocker_clears_its_own_error();
     test_canvas_mode_is_exclusive();
     test_mask_picker_row();
+    test_class_prompt_check();
     test_strip_reserve();
     test_click_maps_by_shown_layout();
     test_click_maps_by_clicked_pane();

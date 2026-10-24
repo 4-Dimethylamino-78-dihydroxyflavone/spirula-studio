@@ -16944,6 +16944,77 @@ SS_MSG(mask_classes_note,
        "adları sıralar (person, bicycle, car, dog...), tıklamalar okunmaz. Adını "
        "bilmediği şeyler için bir SAM modeli seçin."));
 
+SS_MSG(mask_unknown_classes,
+    EN("Not among this model's classes: {0}"),
+    JA("このモデルのクラスにない名前：{0}"),
+    ZH_HANS("不在这个模型类别中的名称：{0}"),
+    ZH_HANT("不在這個模型類別中的名稱：{0}"),
+    KO("이 모델의 클래스에 없는 이름: {0}"),
+    DE("Nicht unter den Klassen dieses Modells: {0}"),
+    FR("Absent des classes de ce modèle : {0}"),
+    ES("No está entre las clases de este modelo: {0}"),
+    PT("Não está entre as classes deste modelo: {0}"),
+    IT("Non è tra le classi di questo modello: {0}"),
+    NL("Niet onder de klassen van dit model: {0}"),
+    RU("Нет среди классов этой модели: {0}"),
+    TR("Bu modelin sınıfları arasında yok: {0}"));
+
+SS_MSG(mask_use_classes,
+    EN("Use: {0}"),
+    JA("置き換え：{0}"),
+    ZH_HANS("改为：{0}"),
+    ZH_HANT("改為：{0}"),
+    KO("바꾸기: {0}"),
+    DE("Ersetzen durch: {0}"),
+    FR("Remplacer par : {0}"),
+    ES("Cambiar por: {0}"),
+    PT("Trocar por: {0}"),
+    IT("Sostituisci con: {0}"),
+    NL("Vervangen door: {0}"),
+    RU("Заменить на: {0}"),
+    TR("Şununla değiştir: {0}"));
+
+SS_MSG(mask_class_palette,
+    EN("Classes it knows"),
+    JA("このモデルのクラス"),
+    ZH_HANS("这个模型的类别"),
+    ZH_HANT("這個模型的類別"),
+    KO("이 모델의 클래스"),
+    DE("Klassen des Modells"),
+    FR("Classes du modèle"),
+    ES("Clases del modelo"),
+    PT("Classes do modelo"),
+    IT("Classi del modello"),
+    NL("Klassen van het model"),
+    RU("Классы модели"),
+    TR("Modelin sınıfları"));
+
+SS_MSG(mask_class_palette_help,
+    EN("Every name this model reads, and the only ones. Click a name to put it in the "
+       "field above; click it again to take it out."),
+    JA("このモデルが読む名前はこれで全部です。名前をクリックすると上の欄に入り、"
+       "もう一度クリックすると外れます。"),
+    ZH_HANS("这个模型能读的名称就是这些。点击名称把它放进上面的输入框，再点一次就会移除。"),
+    ZH_HANT("這個模型能讀的名稱就是這些。點擊名稱把它放進上面的輸入框，再點一次就會移除。"),
+    KO("이 모델이 읽는 이름은 이것이 전부입니다. 이름을 클릭하면 위 칸에 들어가고, "
+       "다시 클릭하면 빠집니다."),
+    DE("Jeder Name, den dieses Modell liest, und nur diese. Ein Klick setzt den Namen "
+       "ins Feld darüber, ein zweiter nimmt ihn wieder heraus."),
+    FR("Tous les noms que ce modèle lit, et les seuls. Un clic met le nom dans le champ "
+       "au-dessus, un second l'en retire."),
+    ES("Todos los nombres que este modelo lee, y los únicos. Un clic pone el nombre en "
+       "el campo de arriba y otro lo quita."),
+    PT("Todos os nomes que este modelo lê, e os únicos. Um clique coloca o nome no "
+       "campo acima e outro o retira."),
+    IT("Tutti i nomi che questo modello legge, e solo questi. Un clic mette il nome nel "
+       "campo sopra, un altro lo toglie."),
+    NL("Elke naam die dit model leest, en alleen deze. Een klik zet de naam in het veld "
+       "erboven, nog een klik haalt hem weg."),
+    RU("Все имена, которые читает эта модель, и только они. Щелчок вставляет имя в "
+       "поле выше, повторный убирает его."),
+    TR("Bu modelin okuduğu adların tamamı, yalnızca bunlar. Bir ada tıklamak onu "
+       "üstteki alana koyar, yeniden tıklamak çıkarır."));
+
 SS_MSG(mask_feature_model,
     EN("Sky model"),
     JA("空のモデル"),

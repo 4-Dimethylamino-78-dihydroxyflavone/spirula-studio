@@ -1717,15 +1717,24 @@ void SegmentPanel::draw(MaskSettings& settings, app::FrameStencil& stencil) {
         ui::TextDisabled(dmsg::preview_clicks_only);
         ImGui::PopTextWrapPos();
     } else {
+    const bool classes = _model.kind == MaskModelKind::Classes;
     ImGui::Spacing();
     ui::Text(keep ? dmsg::preview_what_kept : dmsg::preview_what_removed);
     ImGui::SetNextItemWidth(-1);
     edited |= ui::InputTextEnglishRaw(
         "##prompt",
-        keep ? "the statue; its pedestal" : "tourist; pedestrian; child; person; car; shadow of a person",
+        classes ? (keep ? "car" : "person; backpack; handbag")
+        : keep  ? "the statue; its pedestal"
+                : "tourist; pedestrian; child; person; car; shadow of a person",
         &settings.prompt);
     ui::help_on_hover(keep ? dmsg::preview_prompt_help_keep
                            : dmsg::preview_prompt_help_remove);
+    // A class model reads its own names only: those as chips, and what it has
+    // no class for flagged here rather than by the next try.
+    if (classes) {
+        edited |= draw_class_check(settings.prompt, /*semantic=*/false);
+        edited |= draw_class_palette(settings.prompt, /*semantic=*/false);
+    }
 
     ImGui::Spacing();
     ui::Text(keep ? dmsg::preview_but_remove_these
@@ -1733,17 +1742,18 @@ void SegmentPanel::draw(MaskSettings& settings, app::FrameStencil& stencil) {
     ImGui::SetNextItemWidth(-1);
     edited |= ui::InputTextEnglishRaw(
         "##negprompt",
-        keep ? "the hand holding it" : "person in a painting",
+        classes ? (keep ? "person" : "bicycle")
+        : keep  ? "the hand holding it" : "person in a painting",
         &settings.negative_prompt);
     ui::help_on_hover(keep ? dmsg::preview_negative_help_keep
                            : dmsg::preview_negative_help_remove);
+    if (classes) edited |= draw_class_check(settings.negative_prompt, /*semantic=*/false);
 
     // The palette matters more here than on the dataset screen: this panel is
-    // where a prompt is actually iterated on, one try at a time. A class model
-    // wants class names, which the palette's phrases are not.
+    // where a prompt is actually iterated on, one try at a time.
     if (spirula::i18n::current() != spirula::i18n::Lang::en)
         ui::TextDisabled(dmsg::mask_english_only);
-    if (_model.kind == MaskModelKind::Classes) {
+    if (classes) {
         ImGui::PushTextWrapPos(0.0f);
         ui::TextDisabled(dmsg::mask_classes_note);
         ImGui::PopTextWrapPos();
@@ -1762,12 +1772,17 @@ void SegmentPanel::draw(MaskSettings& settings, app::FrameStencil& stencil) {
     // Below the margin, which does not apply to it. A COCO model has no sky
     // class, so it takes the field only with a sky model of its own.
     if ((_model.text && _model.kind != MaskModelKind::Classes) || !_model.feature_model.empty()) {
+        const bool sky_model = !_model.feature_model.empty();
         ImGui::Spacing();
         ui::Text(dmsg::mask_features_only);
         ImGui::SetNextItemWidth(-1);
-        edited |= ui::InputTextEnglishRaw("##featprompt", "sky; cloud",
+        edited |= ui::InputTextEnglishRaw("##featprompt", sky_model ? "sky" : "sky; cloud",
                                           &settings.feature_prompt);
         ui::help_on_hover(dmsg::preview_features_only_help);
+        if (sky_model) {
+            edited |= draw_class_check(settings.feature_prompt, /*semantic=*/true);
+            edited |= draw_class_palette(settings.feature_prompt, /*semantic=*/true);
+        }
     }
 
     if (_model.kind != MaskModelKind::Classes) {

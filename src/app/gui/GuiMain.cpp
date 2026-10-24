@@ -14,6 +14,9 @@
 #include "app/gui/Layout.h"
 #include "app/gui/NavCamera.h"
 #include "app/gui/VulkanPrime.h"
+#if defined(SS_BUILD_SAM)
+#include "nn/Device.h"
+#endif
 #include "i18n/catalog/Brand.h"
 
 #ifdef _WIN32
@@ -322,6 +325,11 @@ int spirula_gui_main(int argc, char** argv) {
         // still current.
         app.shutdown();
     }
+#if defined(SS_BUILD_SAM)
+    // A preview leaves the inference device up for its next use; it has to go
+    // before static destructors run, as finish_tool() takes it down for a tool.
+    nn::shutdown();
+#endif
 
     gui::automation::shutdown();
     ImGui_ImplOpenGL3_Shutdown();

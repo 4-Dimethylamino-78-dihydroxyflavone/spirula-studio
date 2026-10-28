@@ -16744,6 +16744,99 @@ SS_MSG(model_yolo26s_seg_blurb,
     TR("Küçük YOLO26: aynı 80 sınıf, daha az kaçırır ve kenarları daha temizdir; kare "
        "başına üçte bir daha uzun sürer. 42 MB, AGPL-3.0."));
 
+SS_MSG(model_yolo26m_seg_label,
+    EN("YOLO26m-seg (class names, balanced)"),
+    JA("YOLO26m-seg（クラス名、バランス型）"),
+    ZH_HANS("YOLO26m-seg（类别名称，均衡）"),
+    ZH_HANT("YOLO26m-seg（類別名稱，均衡）"),
+    KO("YOLO26m-seg(클래스 이름, 균형 잡힘)"),
+    DE("YOLO26m-seg (Klassennamen, ausgewogen)"),
+    FR("YOLO26m-seg (noms de classes, équilibré)"),
+    ES("YOLO26m-seg (nombres de clase, equilibrado)"),
+    PT("YOLO26m-seg (nomes de classe, equilibrado)"),
+    IT("YOLO26m-seg (nomi di classe, equilibrato)"),
+    NL("YOLO26m-seg (klassenamen, evenwichtig)"),
+    RU("YOLO26m-seg (имена классов, сбалансированный)"),
+    TR("YOLO26m-seg (sınıf adları, dengeli)"));
+
+SS_MSG(model_yolo26m_seg_blurb,
+    EN("The medium YOLO26: misses fewer people than the small one, and fewer of their "
+       "hands and legs, for about twice YOLO26n's GPU time per frame. 95 MB, AGPL-3.0."),
+    JA("中型の YOLO26。小型より人を見落としにくく、手足の取りこぼしも減ります。1 フレーム"
+       "あたりの GPU 時間は YOLO26n の約 2 倍です。95 MB、AGPL-3.0。"),
+    ZH_HANS("中型的 YOLO26：人漏得比小型更少，手和腿也漏得更少，每帧的 GPU 时间约为 "
+            "YOLO26n 的两倍。95 MB，AGPL-3.0。"),
+    ZH_HANT("中型的 YOLO26：人漏得比小型更少，手和腿也漏得更少，每格的 GPU 時間約為 "
+            "YOLO26n 的兩倍。95 MB，AGPL-3.0。"),
+    KO("중형 YOLO26: 소형보다 사람도, 손과 다리도 덜 놓칩니다. 프레임당 GPU 시간은 "
+       "YOLO26n의 약 두 배입니다. 95 MB, AGPL-3.0."),
+    DE("Das mittlere YOLO26: übersieht weniger Personen als das kleine und lässt weniger "
+       "Hände und Beine aus, für etwa die doppelte GPU-Zeit von YOLO26n pro Bild. 95 MB, "
+       "AGPL-3.0."),
+    FR("Le YOLO26 moyen : manque moins de personnes que le petit, et moins de leurs mains "
+       "et de leurs jambes, pour environ deux fois le temps GPU de YOLO26n par image. "
+       "95 Mo, AGPL-3.0."),
+    ES("El YOLO26 mediano: se le escapan menos personas que al pequeño, y menos manos y "
+       "piernas, por cerca del doble del tiempo de GPU de YOLO26n por fotograma. 95 MB, "
+       "AGPL-3.0."),
+    PT("O YOLO26 médio: perde menos pessoas que o pequeno, e menos mãos e pernas, por "
+       "cerca do dobro do tempo de GPU do YOLO26n por quadro. 95 MB, AGPL-3.0."),
+    IT("Il YOLO26 medio: si lascia sfuggire meno persone del piccolo, e meno mani e "
+       "gambe, per circa il doppio del tempo GPU di YOLO26n per fotogramma. 95 MB, "
+       "AGPL-3.0."),
+    NL("De middelgrote YOLO26: mist minder mensen dan de kleine, en minder handen en "
+       "benen, voor ongeveer twee keer de GPU-tijd van YOLO26n per frame. 95 MB, "
+       "AGPL-3.0."),
+    RU("Средняя YOLO26: пропускает меньше людей, чем малая, и реже упускает их руки и "
+       "ноги, примерно вдвое дольше YOLO26n на GPU на кадр. 95 МБ, AGPL-3.0."),
+    TR("Orta YOLO26: küçük olandan daha az kişiyi, elleri ve bacakları daha az kaçırır; "
+       "kare başına GPU süresi YOLO26n'in yaklaşık iki katıdır. 95 MB, AGPL-3.0."));
+
+SS_MSG(model_yolo26x_seg_label,
+    EN("YOLO26x-seg (class names, most careful)"),
+    JA("YOLO26x-seg（クラス名、最も丁寧）"),
+    ZH_HANS("YOLO26x-seg（类别名称，最细致）"),
+    ZH_HANT("YOLO26x-seg（類別名稱，最細緻）"),
+    KO("YOLO26x-seg(클래스 이름, 가장 꼼꼼함)"),
+    DE("YOLO26x-seg (Klassennamen, am sorgfältigsten)"),
+    FR("YOLO26x-seg (noms de classes, le plus soigné)"),
+    ES("YOLO26x-seg (nombres de clase, el más cuidadoso)"),
+    PT("YOLO26x-seg (nomes de classe, o mais cuidadoso)"),
+    IT("YOLO26x-seg (nomi di classe, il più accurato)"),
+    NL("YOLO26x-seg (klassenamen, zorgvuldigst)"),
+    RU("YOLO26x-seg (имена классов, самый точный)"),
+    TR("YOLO26x-seg (sınıf adları, en özenli)"));
+
+SS_MSG(model_yolo26x_seg_blurb,
+    EN("The largest YOLO26: the fewest misses of all, hands and trousers included, for "
+       "about three times YOLO26n's GPU time per frame. 252 MB, AGPL-3.0."),
+    JA("最大の YOLO26。手やズボンを含め、見落としが最も少なくなります。1 フレームあたりの "
+       "GPU 時間は YOLO26n の約 3 倍です。252 MB、AGPL-3.0。"),
+    ZH_HANS("最大的 YOLO26：漏得最少，手和裤子也不例外，每帧的 GPU 时间约为 YOLO26n "
+            "的三倍。252 MB，AGPL-3.0。"),
+    ZH_HANT("最大的 YOLO26：漏得最少，手和褲子也不例外，每格的 GPU 時間約為 YOLO26n "
+            "的三倍。252 MB，AGPL-3.0。"),
+    KO("가장 큰 YOLO26: 손과 바지까지 포함해 놓치는 것이 가장 적습니다. 프레임당 GPU "
+       "시간은 YOLO26n의 약 세 배입니다. 252 MB, AGPL-3.0."),
+    DE("Das größte YOLO26: übersieht am wenigsten, auch Hände und Hosen, für etwa die "
+       "dreifache GPU-Zeit von YOLO26n pro Bild. 252 MB, AGPL-3.0."),
+    FR("Le plus grand YOLO26 : le moins d'oublis de tous, mains et pantalons compris, "
+       "pour environ trois fois le temps GPU de YOLO26n par image. 252 Mo, AGPL-3.0."),
+    ES("El YOLO26 más grande: al que menos se le escapa, manos y pantalones incluidos, "
+       "por cerca del triple del tiempo de GPU de YOLO26n por fotograma. 252 MB, "
+       "AGPL-3.0."),
+    PT("O maior YOLO26: o que menos deixa escapar, mãos e calças incluídas, por cerca "
+       "do triplo do tempo de GPU do YOLO26n por quadro. 252 MB, AGPL-3.0."),
+    IT("Il YOLO26 più grande: quello che si lascia sfuggire meno, mani e pantaloni "
+       "compresi, per circa il triplo del tempo GPU di YOLO26n per fotogramma. 252 MB, "
+       "AGPL-3.0."),
+    NL("De grootste YOLO26: mist het minst, handen en broeken inbegrepen, voor "
+       "ongeveer drie keer de GPU-tijd van YOLO26n per frame. 252 MB, AGPL-3.0."),
+    RU("Самая большая YOLO26: пропускает меньше всех, включая руки и брюки, примерно "
+       "втрое дольше YOLO26n на GPU на кадр. 252 МБ, AGPL-3.0."),
+    TR("En büyük YOLO26: eller ve pantolonlar dahil en az kaçıran odur; kare başına "
+       "GPU süresi YOLO26n'in yaklaşık üç katıdır. 252 MB, AGPL-3.0."));
+
 SS_MSG(model_yolo26n_sem_label,
     EN("YOLO26n-sem (sky, fastest)"),
     JA("YOLO26n-sem（空、最速）"),

@@ -73,8 +73,8 @@ std::string human_bytes(uint64_t b) {
 
 const std::vector<ModelEntry>& model_catalog() {
     // SAM 3 reads words itself, SAM 2.1 through a TextDetector, BiRefNet not at
-    // all. Blurbs give speed ratios, not milliseconds, which are one machine's;
-    // src/sam/README.md has the table.
+    // all, YOLO26 as class names. Blurbs give speed ratios, not one machine's
+    // milliseconds; src/sam/README.md and src/yolo/README.md have the tables.
     static const std::vector<ModelEntry> kCatalog = {
         {"sam3-q4_0", "sam3-q4_0.ggml",
          &dmsg::model_sam3_label, &dmsg::model_sam3_blurb,
@@ -104,6 +104,16 @@ const std::vector<ModelEntry>& model_catalog() {
          yolo::kLicenseFamily, 41912273ull, true, MaskModelKind::Classes,
          "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s-seg.onnx",
          nullptr, "d205b2c489e7cf0cdb183bb23e56dc8a32a79602e8c5b1f5ecb01af0dc6822c3"},
+        {"yolo26m-seg", "yolo26m-seg.onnx",
+         &dmsg::model_yolo26m_seg_label, &dmsg::model_yolo26m_seg_blurb,
+         yolo::kLicenseFamily, 94615730ull, true, MaskModelKind::Classes,
+         "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26m-seg.onnx",
+         nullptr, "38a6e1140fba87287d5943170975e111872a4a1c489d6209646455ac01081dac"},
+        {"yolo26x-seg", "yolo26x-seg.onnx",
+         &dmsg::model_yolo26x_seg_label, &dmsg::model_yolo26x_seg_blurb,
+         yolo::kLicenseFamily, 251680732ull, true, MaskModelKind::Classes,
+         "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x-seg.onnx",
+         nullptr, "f2cb1de3ae835cea37f24fcefdab652ef19ca11df908c00b1635c12897c03d27"},
         {"birefnet", "birefnet-general.safetensors",
          &dmsg::model_birefnet_label, &dmsg::model_birefnet_blurb,
          lic::kBirefnet, 444473596ull, false, MaskModelKind::Subject,

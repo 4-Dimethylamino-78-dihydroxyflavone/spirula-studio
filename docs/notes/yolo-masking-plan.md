@@ -6,16 +6,17 @@ names, on `src/nn/`. Its job is the camera holder in a 360 capture: ten
 thousand frames where SAM 2.1 Tiny costs ~250 ms each and SAM 3 ~1 s, and a
 10.5 GFLOP network should cost tens of milliseconds.
 
-Status (2026-10-23): **phases 1, 1b, 2 and 4 are built.** `spirula sam
-segment` and `track` take `--model yolo26n-seg` / `yolo26s-seg` with `--text`
-as COCO class names, parity with onnxruntime is at fp32 rounding (section 5),
-and the end-to-end loop runs at 64 ms/frame against BiRefNet-lite's 266 on
-the same frames (`src/yolo/README.md`, "Speed"). The sky pass runs on the
-semantic exports (section 9, measured), `--feature-model` / the GUI's "Sky
-model" combo run it beside any main model, and the dataset screen lists the
-four YOLO26 checkpoints. `spirula geometry --model moge3-vitl` runs. Not
-done: phase 3 (throughput on 16 MP frames), the open decisions in section 10.
-Nothing is committed yet. Delete sections as they land and fold what survives
+Status (2026-10-29): **phases 1, 1b, 2 and 4 are built.** `spirula sam
+segment` and `track` take `--model yolo26n-seg` through `yolo26x-seg` with
+`--text` as COCO class names, parity with onnxruntime is at fp32 rounding
+(section 5), and the end-to-end loop runs at 64 ms/frame against
+BiRefNet-lite's 266 on the same frames (`src/yolo/README.md`, "Speed"; which
+size to use is its "Sizes on 360 frames"). The sky pass runs on the semantic
+exports (section 9, measured), `--feature-model` / the GUI's "Sky model" combo
+run it beside any main model, and the dataset screen lists the n, s, m and x
+instance checkpoints and both semantic ones. `spirula geometry --model
+moge3-vitl` runs. Not done: phase 3 (throughput on 16 MP frames), the open
+decisions in section 10. Delete sections as they land and fold what survives
 into `src/yolo/README.md`.
 
 ---

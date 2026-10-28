@@ -200,7 +200,8 @@ frame: the forward overlaps the next frame's decode, so only x's shows.
 - The threshold is the caller's, but each size owns its scores: the same people
   score higher on the larger models (last two rows), so one conf finds more and
   flags more as the model grows. At equal false positives the order still holds,
-  x > m = l > s > n; l is m at twice the depth and buys nothing here.
+  x > m = l > s > n; l is m at twice the depth and buys nothing here, so the
+  GUI lists n, s, m and x.
 - Requiring person to be the anchor's best class (`yolo_test --rivals`) moves no
   size's false positives by more than 0.16 per 100 frames: on n's, the person
   score already beats every other class 99.4 % of the time.

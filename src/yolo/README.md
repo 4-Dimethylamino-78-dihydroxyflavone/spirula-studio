@@ -41,12 +41,18 @@ masker reads too.
 |---|---|---|---|---|
 | `yolo26n-seg` | `yolo26n-seg.onnx` | 11.2 MB | 3.1 M | 10.5 |
 | `yolo26s-seg` | `yolo26s-seg.onnx` | 41.9 MB | 11.5 M | 37.4 |
+| `yolo26m-seg` | `yolo26m-seg.onnx` | 94.6 MB | 27.1 M | 132.5 |
+| `yolo26l-seg` | `yolo26l-seg.onnx` | 112.3 MB | 31.5 M | 150.9 |
+| `yolo26x-seg` | `yolo26x-seg.onnx` | 251.7 MB | 70.7 M | 337.7 |
 
-Exported by ultralytics 8.4.38 with `end2end=True`: the one-to-one head only,
-BatchNorm fused into every conv, no DFL, no NMS. Any other `yolo26*-seg.onnx`
-from the same release should load, since every width and block count is read
-off the file; a YOLO11 export is refused at load (its box branch is 64 wide,
-the DFL bins).
+Exported by ultralytics 8.4.38 (n) and 8.4.41 (the rest) with `end2end=True`:
+the one-to-one head only, BatchNorm fused into every conv, no DFL, no NMS.
+Every width, block kind and count is read off the file, which is what the
+larger three need: from m up every C3k2 holds C3k blocks, l and x repeat each
+block twice, and the attention runs 4 heads (s, m, l) or 6 (x). m, l and x
+match onnxruntime as n does (f32, every layer within a relative L2 of 2.4e-6,
+class probabilities within 1.4e-6). A YOLO11 export is refused at load (its box
+branch is 64 wide, the DFL bins).
 
 The same release's **semantic** exports load as `Task::Semantic` (the loader
 tells the heads apart by their initializers):
@@ -156,6 +162,64 @@ glass door, a dark doorway and a sign, each in a frame that held
 the person too. What memory still misses is the holder where YOLO proposes
 nothing at all for many frames running. The matching is a few box tests per
 candidate; the milliseconds are the masks and margins of the frames it adds.
+Over the 14 captures in "Sizes on 360 frames", at conf 0.25, the grown-box
+match also multiplies the false positives by 4 to 7: the holder's box is large,
+and the clothes and bags beside the holder meet it.
+
+## Sizes on 360 frames
+
+2,460 frames of Insta360 X4 footage: 14 captures (indoors, outdoors, one at
+night), both lenses, three runs
+of 30 consecutive dataset frames per lens, each frame prepared as the masker
+prepares it (1600 px, 640 canvas). `yolo_test --list` kept every person
+candidate down to 0.05 for each size; the candidates were grouped across sizes
+into 5,540 objects by mask overlap and labelled a real person (the holder,
+someone else, a reflection), a depicted one, or neither, one label per track of
+neighbouring frames. A blind per-object audit agreed on 120 of 120 objects the
+n model found, and on about 95 % of the clear cases among the rest (adjudicated;
+the unclear ones are night reflections in glass, shadows, figures behind windows).
+Recall is over the 3,908 real people any size found at 0.05.
+
+| | n | s | m | l | x |
+|---|---|---|---|---|---|
+| detect, ms (1600 px frame, 640 canvas) | 24.9 | 30.7 | 45.4 | 52.1 | 79.7 |
+| recall / false positives per 100 frames, conf 0.10 | 0.51 / 6.4 | 0.61 / 9.4 | 0.71 / 10.2 | 0.70 / 10.0 | 0.76 / 12.0 |
+| the same, conf 0.25 | 0.41 / 1.6 | 0.53 / 2.0 | 0.62 / 3.5 | 0.62 / 3.4 | 0.67 / 4.1 |
+| recall at 2 false positives per 100 frames | 0.42 | 0.53 | 0.58 | 0.58 | 0.62 |
+| frames holding a person where one is found, conf 0.25 | 58 % | 75 % | 84 % | 84 % | 90 % |
+| class memory 15, conf 0.25 | 0.56 / 12.0 | 0.64 / 13.2 | 0.76 / 14.6 | 0.75 / 13.9 | 0.80 / 15.9 |
+| memory matched by box IoU >= 0.3 instead | 0.51 / 3.5 | 0.61 / 3.7 | 0.70 / 6.4 | 0.69 / 5.7 | 0.75 / 7.2 |
+| median score, 1,987 people every size finds | 0.71 | 0.86 | 0.90 | 0.91 | 0.92 |
+| tenth percentile of that score | 0.11 | 0.29 | 0.45 | 0.48 | 0.55 |
+
+Detect times are medians of four rounds alternating the sizes, 20 calls each,
+RTX 4060 Ti under light load. `sam track` over 40 1920 px frames, medians of
+four alternating rounds beside other work, is 88 / 94 / 94 / 96 / 116 ms per
+frame: the forward overlaps the next frame's decode, so only x's shows.
+
+- The threshold is the caller's, but each size owns its scores: the same people
+  score higher on the larger models (last two rows), so one conf finds more and
+  flags more as the model grows. At equal false positives the order still holds,
+  x > m = l > s > n; l is m at twice the depth and buys nothing here.
+- Requiring person to be the anchor's best class (`yolo_test --rivals`) moves no
+  size's false positives by more than 0.16 per 100 frames: on n's, the person
+  score already beats every other class 99.4 % of the time.
+
+The holder, 82 frames across the captures at conf 0.25, each size's masks and
+boxes against the raw crop, judged part by part:
+
+| | n | s | m | l | x |
+|---|---|---|---|---|---|
+| fully masked | 35 | 43 | 53 | 54 | 62 |
+| not masked at all | 24 | 9 | 6 | 5 | 1 |
+| a hand left out (76 frames show one) | 27 | 14 | 7 | 7 | 3 |
+| legs or trousers left out (of 45) | 23 | 13 | 9 | 8 | 6 |
+| feet left out (of 30) | 17 | 11 | 8 | 9 | 6 |
+| misses inside the model's own box | 13 / 47 | 11 / 35 | 15 / 28 | 13 / 26 | 12 / 18 |
+
+Six frames hold a part no size masks, feet in four. The larger the model, the
+more of what it misses is a mask stopping short inside its box rather than no
+detection, which the margin, not a bigger model, has to cover.
 
 ## Speed
 
@@ -302,7 +366,16 @@ is 2.5x fewer bytes.
 ./build_vulkan/yolo_test --model yolo26n-sem --image IMG --text sky --conf 0.5 --refine --out sky.png
 python3 tools/yolo/compare_ort.py --onnx yolo26n-seg.onnx --image IMG --dir /tmp/yolo \
     --test build_vulkan/yolo_test.exe [--stages]
+./build_vulkan/yolo_test --model A.onnx,B.onnx --list frames.txt --dump DIR --conf 0.05 [--rivals]
 ```
+
+With no arguments `yolo_test` runs every cached checkpoint through a synthetic
+canvas with only `Model::planArena` reserved, so a size the plan undercounts
+fails there. `--list` takes one image path per line and writes, per model, a
+JSON line per frame (each candidate's score, box and mask area) and a PNG whose
+bit k is candidate k's mask, at the `--conf` floor, so a comparison can apply
+any threshold or memory rule afterwards; `--rivals` writes each candidate's
+strongest other class instead.
 
 The parity script exposes the graph's own pre-selection tensor as an output, so
 the comparison is over every anchor rather than the 300 the export keeps, and

@@ -4,6 +4,7 @@
 #include "nn/core/Error.h"
 #include "nn/io/StageDump.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -372,9 +373,25 @@ HeadOutputs Model::forward(const Tensor& image, int H, int W) {
 }
 
 uint64_t Model::planArena(int H, int W) const {
-    // conv2d's 32 MiB column workspace plus the maps, linear in pixels; the
-    // caller checks the arena did not grow, which is how this stays honest.
-    return 80ull * 1048576ull + (uint64_t)H * (uint64_t)W * 200ull;
+    // Floats per canvas pixel at the peak: the input, the head buffers, every map
+    // forward() keeps to its end and its widest scope (the protos, or the stem).
+    // A flat 200 B/px fitted n and s only; m at 640x640 needs 453.
+    static const int kKept[][2] = {{1, 4},  {2, 4},   {3, 8},   {4, 8},   {5, 16},  {6, 16},
+                                   {7, 32}, {8, 32},  {9, 32},  {10, 32}, {10, 16}, {13, 16},
+                                   {13, 8}, {16, 8},  {17, 16}, {19, 16}, {20, 32}, {22, 32}};
+    const Hparams& hp = w.hp();
+    double kept = 3.0, scope = hp.widths[0] / 4.0;
+    for (const auto& k : kKept) kept += (double)hp.widths[k[0]] / (k[1] * k[1]);
+    if (hp.head == HeadKind::Semantic) {
+        kept += hp.nc / 64.0;
+        scope = std::max(scope, (double)w.get("sem.cv.b").numel() / 64.0);
+    } else {
+        const double c = (double)w.get("proto.fuse.b").numel();
+        kept += (4.0 + hp.nc + hp.nm) * (1.0 / 64 + 1.0 / 256 + 1.0 / 1024) + hp.nm / 16.0;
+        scope = std::max(scope, (hp.ch[0] + 2.0 * c) / 64.0 + 2.0 * c / 16.0);
+    }
+    // conv2d's 32 MiB column workspace and slack; detect() checks nothing grew.
+    return 80ull * 1048576ull + (uint64_t)(4.0 * (kept + scope) * H * W);
 }
 
 }  // namespace yolo

@@ -328,8 +328,7 @@ void draw_feature_model_picker(std::string& feature_id, FileDownload& download,
             ui::TextDisabled(dmsg::license_download_size, {human_bytes(picked->bytes)});
             break;
         case PickerRow::Downloading:
-            ui::ProgressBarRaw(std::max(download.progress(), 0.0f), ImVec2(260, 0),
-                               download.status().c_str());
+            download_bar(download, download.status());
             ImGui::SameLine();
             if (ui::Button(dmsg::stop)) download.cancel();
             break;

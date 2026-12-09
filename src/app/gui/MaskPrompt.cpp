@@ -197,7 +197,7 @@ bool draw_class_check(std::string& prompt, bool semantic) {
     if (bad.empty()) return false;
     std::string names;
     for (const UnknownTerm& u : bad) names += (names.empty() ? "" : ", ") + u.term;
-    ui::TextColoredWrapped(kPickerErr, dmsg::mask_unknown_classes, {names});
+    ui::TextColoredWrapped(kErr, dmsg::mask_unknown_classes, {names});
     const std::string fixed = prompt_with_guesses(prompt, semantic);
     if (fixed.empty()) return false;
     ImGui::PushID(&prompt);
@@ -374,7 +374,7 @@ void draw_feature_model_picker(std::string& feature_id, FileDownload& download,
             break;
     }
     if (download.state() == FileDownload::State::Failed)
-        ui::TextColoredWrappedRaw(kPickerErr, download.status());
+        ui::TextColoredWrappedRaw(kErr, download.status());
 }
 
 void draw_mask_model_picker(std::string& model_id, std::string* detector_id,

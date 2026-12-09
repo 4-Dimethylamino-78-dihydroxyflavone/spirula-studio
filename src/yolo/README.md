@@ -262,13 +262,15 @@ measured and was not timed here.
 COCO has no sky, so a class model cannot answer `--feature-text sky` by
 itself. A semantic export can: `sam::Masker` runs one as
 `MaskOptions::feature_model` beside whatever the main model is (SAM, BiRefNet
-or a seg model), or alone, and every named class becomes one detection with
-an empty box, so the default margin does not grow the sky into the rooftops.
+or a seg model). Its pixels land in the same mask as 128, the value SfM skips
+and training keeps, with no margin: grown into the skyline it would take the
+rooftops a distant scene registers by. Named as `--model` instead, a semantic
+class is masked like any other object, margin included.
 
 ```bash
-spirula sam track --model yolo26n-sem --text sky --out feature_masks/ --dilate-ratio 0
+spirula sam track --model yolo26n-sem --text sky --out sky_masks/ --dilate-ratio 0
 spirula sam track --model yolo26n-seg --text person \
-    --feature-model yolo26n-sem --feature-text sky --feature-out feature_masks/ ...
+    --feature-model yolo26n-sem --feature-text sky ...
 ```
 
 In the GUI it is the "Sky model" combo under the mask model (Advanced), which

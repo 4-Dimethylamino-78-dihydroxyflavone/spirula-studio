@@ -6,9 +6,10 @@
 # Bytes as a C++ string literal, not a `{0x..,}` array: the array form costs
 # g++ 440 MB of memory per 3 MB embedded, this one 43 MB (measured, g++ 13).
 function(ss_hex_to_literal hex out)
-    # 40 bytes a line keeps every literal far under MSVC's 64 KB cap. `\x` is
-    # greedy, but every byte is followed by a backslash, so it cannot run on.
-    string(REPEAT "[0-9a-f][0-9a-f]" 40 _grp)
+    # 2000 bytes a piece: MSVC caps one at 16380 characters, and its memory
+    # grows with the square of how many it joins (23 GB for 1.4 MB at 40). `\x`
+    # is greedy, but every byte is followed by a backslash, so it cannot run on.
+    string(REPEAT "." 4000 _grp)
     string(REGEX REPLACE "(${_grp})" "\\1|" _s "${hex}")
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "\\\\x\\1" _s "${_s}")
     string(REPLACE "|" "\"\n\"" _s "${_s}")

@@ -117,8 +117,10 @@ int main(int argc, char** argv) {
             options.device = devices.front();
             options.video = temporal;
             options.text = "person";
-            options.feature_text = sam::is_subject_model(options.model) ? "" : "sky";
-            if (temporal && !sam::is_subject_model(options.model)) {
+            // BiRefNet and a class model answer neither a feature phrase nor a seed.
+            const bool words = !sam::is_subject_model(options.model) && !sam::is_class_model(options.model);
+            options.feature_text = words ? "sky" : "";
+            if (temporal && words) {
                 sam::SeedPrompt seed;
                 seed.frame = 0; seed.object = 2; seed.prompt.pos_points.push_back({48, 32});
                 options.seeds.push_back(seed);

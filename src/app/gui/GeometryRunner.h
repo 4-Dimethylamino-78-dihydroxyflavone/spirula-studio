@@ -1,5 +1,7 @@
 #pragma once
 
+#include "data/ImageColors.h"
+
 // The depth-and-normal step of a dataset run: `spirula geometry` over the
 // dataset the reconstruction just wrote, or over one that was already there.
 //
@@ -24,6 +26,7 @@ struct GeometryJob {
     bool enable = false;
     // Canonical UUID from the frozen GUI choice; children must not re-rank.
     std::string device_uuid;
+    std::string worker_devices;
     // A model id (geometry_models()) or a path to an .onnx or .pt file.
     std::string model = "moge2-vitb";
     int  max_size = 1064;         // longest side of the maps, and of one face
@@ -39,6 +42,7 @@ struct GeometryJob {
     int  face_res = 0;            // `--face-res`: 0 output, 1 source
     bool overwrite = false;       // recompute maps that are already on disk
     // The dataset's colour space; frames convert to sRGB before inference.
+    spirula::ImageColors image_colors;
     std::string image_gamut;
     std::optional<bool> image_is_linear;
     std::string image_exposure;

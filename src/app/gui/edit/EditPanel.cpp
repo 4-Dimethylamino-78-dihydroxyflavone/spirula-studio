@@ -2,6 +2,7 @@
 // session in EditSession.h.
 
 #include "app/gui/edit/EditSession.h"
+#include "i18n/catalog/Dense.h"
 
 #include "app/gui/NavCamera.h"
 #include "app/gui/ProgressView.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <string>
 
 namespace msg = spirula::i18n::msg::edit;
@@ -70,7 +72,6 @@ const ActRow kActs[] = {
     {Act::Delete,    "Del",    ImGuiKey_Delete,false, false, false},
     {Act::Redo,      "Ctrl+Shift+Z", ImGuiKey_Z, true, true, false},
 };
-constexpr int kNumActs = (int)(sizeof kActs / sizeof kActs[0]);
 
 const ActRow& act_row(Act a) {
     for (const ActRow& r : kActs)
@@ -397,10 +398,14 @@ void EditSession::draw_panel() {
             constexpr int kPerRow = 3;
             const float w = (full - st.ItemSpacing.x * (kPerRow - 1)) / kPerRow;
             int col = 0;
+            static const Icon kToolIcons[kNumSelectTools] = {
+                Icon::Pointer, Icon::Region, Icon::Ellipse, Icon::Lasso,
+                Icon::Polygon, Icon::Brush,  Icon::Partition};
             for (int i = 0; i < kNumSelectTools; i++) {
                 if (col) ImGui::SameLine();
                 const ToolRow& row = tool_table()[i];
-                if (key_button(tool_label(row.id), w, row.key, _tool.id() == row.id)) {
+                if (ui::ToolTile(tool_label(row.id), kToolIcons[i], w, row.key,
+                                 _tool.id() == row.id)) {
                     _tool.set_id(row.id);
                     _pick = Pick::None;
                 }
@@ -616,8 +621,7 @@ void EditSession::draw_panel() {
         ui::TextDisabledWrapped(msg::sparse_edit_help);
     if (d.dirty()) ui::TextDisabled(msg::save_unsaved);
     if (!_status.empty())
-        ui::TextColoredWrappedRaw(_status_err ? ImVec4(1, 0.5f, 0.5f, 1)
-                                              : ImVec4(0.6f, 0.9f, 0.6f, 1),
+        ui::TextColoredWrappedRaw(_status_err ? kErr : kOk,
                                   _status);
     // The edit stays open behind a render, so what it did is what is filmed.
     if (_to_render) {
@@ -639,6 +643,7 @@ void EditSession::draw_panel() {
                              ImGuiCond_Appearing);
     if (ui::BeginPopupModal(msg::save_confirm_title)) {
         ui::TextWrapped(msg::save_confirm_body, {home});
+        draw_dense_choice();
         const int linked = d.linked_count();
         if (linked > 0) {
             // The other outputs of one run are the same surface; whether the
@@ -706,9 +711,30 @@ void EditSession::draw_panel() {
     }
 }
 
-// Training reads the reconstruction from disk, so an edit that is only in
-// memory is saved first -- over the model, or as a copy that becomes the
-// dataset trained on.
+void EditSession::draw_dense_choice() {
+    if (!_doc) return;
+    // Lists dense/ on disk, so not every frame; never while a save rewrites it.
+    const double now = ImGui::GetTime();
+    const bool stale = now - _dense_count_at > 1.0 || _dense_count_target != _save_target ||
+                       _dense_count_rev != _doc->placement_revision();
+    if (!busy() && stale) {
+        _dense_count_at = now;
+        _dense_count_target = _save_target;
+        _dense_count_rev = _doc->placement_revision();
+        try {
+            _dense_count = _doc->dense_to_move(_save_target);
+        } catch (const std::exception&) {
+            _dense_count = 0;
+        }
+    }
+    if (_dense_count <= 0) return;
+    _dense_asked_frame = ImGui::GetFrameCount();
+    ui::Checkbox(msg::move_dense_clouds, {(long long)_dense_count}, &_move_dense);
+    ui::help_on_hover(msg::move_dense_clouds_help);
+}
+
+// Training reads the cloud from disk, so an edit that is only in memory is
+// saved first -- over the original, or as a copy the run then starts from.
 void EditSession::draw_trainer_button(float full) {
     const std::string dataset = trainer_dataset();
     if (dataset.empty()) return;
@@ -717,8 +743,14 @@ void EditSession::draw_trainer_button(float full) {
     const int target = dense ? 0 : folder_target();
     ImGui::Spacing();
     if (ui::Button(msg::to_trainer, ImVec2(full, 0))) {
-        if (!_doc->dirty()) {
-            _to_trainer(dataset, dataset);
+        std::error_code ec;
+        // A PLY export does not carry the reconstruction's edited cameras.
+        const bool needs_model = !dense && !_trainer_saved_path.empty() &&
+            !std::filesystem::is_directory(_trainer_saved_path, ec);
+        if (!_doc->dirty() && !needs_model) {
+            const auto [to, seed] = trainer_handoff(_trainer_saved_path.empty()
+                ? (dense ? _doc->source_path() : dataset) : _trainer_saved_path);
+            _to_trainer(to, dataset, seed);
         } else {
             _save_target = target;
             _ask_train = true;
@@ -733,13 +765,16 @@ void EditSession::draw_trainer_button(float full) {
                              ImGuiCond_Appearing);
     if (ui::BeginPopupModal(msg::to_trainer_title)) {
         _save_target = target;
-        ui::TextWrapped(msg::to_trainer_body, {_doc->default_save_path(target)});
+        ui::TextWrapped(msg::to_trainer_body);
+        draw_dense_choice();
+        ImGui::BeginDisabled(!can_save_in_place());
         if (ui::Button(msg::save_over)) {
             _train_after_save = true;
             save_in_place();
             ImGui::CloseCurrentPopup();
         }
-        if (can_save_copy() && !dense) {   // a copy elsewhere would not be the seed
+        ImGui::EndDisabled();
+        if (can_save_copy()) {
             ImGui::SameLine();
             if (ui::Button(msg::save_copy)) {
                 _train_after_save = true;
@@ -759,6 +794,10 @@ void EditSession::draw_trainer_button(float full) {
 
 void EditSession::draw_transform_tab(float full) {
     EditDoc& d = *_doc;
+    if (!d.placement_allowed()) {
+        ui::TextWrapped(spirula::i18n::msg::dense::edit_source_frame);
+        return;
+    }
     const ImGuiStyle& st = ImGui::GetStyle();
     const float half = (full - st.ItemSpacing.x) * 0.5f;
     const float third = (full - st.ItemSpacing.x * 2) / 3.0f;
@@ -880,8 +919,8 @@ void EditSession::draw_transform_tab(float full) {
     const bool marker_dataset = !_marker_dataset.directory.empty();
     if (!marker_dataset) ui::TextDisabledWrapped(mmsg::marker_dataset_missing);
     if (!_marker_status.empty())
-        ui::TextColoredWrappedRaw(_marker_status_err ? ImVec4(1, 0.5f, 0.5f, 1)
-                                                   : st.Colors[ImGuiCol_Text], _marker_status);
+        ui::TextColoredWrappedRaw(_marker_status_err ? kErr : st.Colors[ImGuiCol_Text],
+                                  _marker_status);
     if (_marker_busy.load())
         ui::Text(mmsg::marker_progress, {(long long)_marker_done.load(), (long long)_marker_total.load()});
     ImGui::BeginDisabled(!marker_dataset);
@@ -979,6 +1018,13 @@ void EditSession::draw_transform_tab(float full) {
         const float fw = (std::max(full - lw - st.ItemInnerSpacing.x, full * 0.5f) -
                           st.ItemInnerSpacing.x * 2) / 3.0f;
         auto row = [&](const Msg& name, int first, int n, const char* fmt) {
+            // The name in a column of its own, then the fields.
+            const float x0 = ImGui::GetCursorPosX();
+            ImGui::AlignTextToFramePadding();
+            ImGui::PushStyleColor(ImGuiCol_Text, kTextSecondary);
+            ui::Text(name);
+            ImGui::PopStyleColor();
+            ImGui::SameLine(x0 + lw + st.ItemInnerSpacing.x);
             for (int k = 0; k < n; k++) {
                 if (k) ImGui::SameLine(0.0f, st.ItemInnerSpacing.x);
                 ImGui::PushID(first + k);
@@ -988,8 +1034,6 @@ void EditSession::draw_transform_tab(float full) {
                 commit |= ImGui::IsItemDeactivatedAfterEdit();
                 ImGui::PopID();
             }
-            ImGui::SameLine(0.0f, st.ItemInnerSpacing.x);
-            ui::Text(name);
         };
         row(xmsg::field_position, 0, 3, "%.4g");
         row(xmsg::field_rotation, 3, 3, "%.2f");

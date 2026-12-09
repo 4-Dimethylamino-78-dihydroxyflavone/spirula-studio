@@ -35,6 +35,8 @@ int batch_quantile_positive_radix_select(
     backend::Stream stream);
 
 static std::vector<float> g_tight, g_loose;
+// Finite inputs give finite outputs; the compare alone would pass NaN on both backends.
+static int64_t g_nonfinite = 0;
 
 template <typename T>
 T* upload(const std::vector<T>& host) {
@@ -99,6 +101,9 @@ struct MsCfg {
     float sat;            // blown-highlight cutoff; <= 0 disables it
     int loss = 0;         // PerceptualLoss
     int rgb_pattern = 0;
+    int mask_pattern = 0;
+    bool half_rgb = false;
+    bool seg_ign = false;  // 3-class mask: 0 ignore, 1 keep, 2 segment
 };
 
 void run_ms_cfg(Rng& r, const MsCfg& c) {
@@ -134,8 +139,17 @@ void run_ms_cfg(Rng& r, const MsCfg& c) {
                         rgb2[i] = 0.985f + 0.015f * r.uf(0.0f, 1.0f);
                     }
     }
-    float* render_rgb = upload(rgb1);
-    float* ref_rgb = upload(rgb2);
+    auto rgb_view = [&](const std::vector<float>& values) {
+        if (!c.half_rgb) return ttv(upload(values), {c.B, c.H, c.W, 3});
+        std::vector<uint16_t> half(values.size());
+        for (auto& x : half) {
+            const uint32_t bits = r.rng();
+            x = (uint16_t)(((10 + (bits >> 10) % 5) << 10) | (bits & 0x3ff));
+        }
+        return TorchTensorView{(uint64_t)upload(half), 2u, {c.B, c.H, c.W, 3}};
+    };
+    const auto render_rgb = rgb_view(rgb1);
+    const auto ref_rgb = rgb_view(rgb2);
     float* render_Ts = upload(r.vec(np, 0.0f, 1.0f));
 
     float* render_depth = nullptr;
@@ -175,7 +189,15 @@ void run_ms_cfg(Rng& r, const MsCfg& c) {
     uint8_t* ref_alpha = nullptr;
     if (c.with_alpha) {
         std::vector<uint8_t> m(npa);
-        for (auto& x : m) x = r.uf(0, 1) < 0.8f ? 1 : 0;
+        for (auto& x : m) {
+            const float u = r.uf(0, 1);
+            x = c.seg_ign ? (u < 0.5f ? 1 : u < 0.8f ? 2 : 0) : (u < 0.8f ? 1 : 0);
+        }
+        if (c.mask_pattern != 0) {
+            for (int64_t i = 0; i < npa; ++i)
+                m[i] = c.mask_pattern == 1 && (i / (Ha * Wa)) % 3 != 0 &&
+                       (i % Wa) >= Wa / 8;
+        }
         ref_alpha = upload(m);
     }
 
@@ -223,8 +245,7 @@ void run_ms_cfg(Rng& r, const MsCfg& c) {
     auto run_once = [&]() -> LossValues {
         return compute_multi_scale_per_pixel_losses(
             c.num_scales,
-            ttv(render_rgb, {c.B, c.H, c.W, 3}),
-            ttv(ref_rgb, {c.B, c.H, c.W, 3}),
+            render_rgb, ref_rgb,
             render_depth ? ttv(render_depth, {c.B, c.H, c.W, 1}) : ttv_null(),
             ref_depth ? ttv(ref_depth, {c.B, Hd, Wd, 1}) : ttv_null(),
             render_normal ? ttv(render_normal, {c.B, c.H, c.W, 3})
@@ -246,7 +267,7 @@ void run_ms_cfg(Rng& r, const MsCfg& c) {
             ttv(v_losses, {(int)LossIndex::length}), needs, num_train,
             cams ? ttv(cams, {c.B}) : ttv_null(),
             ttv(loss_map_out, {c.B, c.H, c.W, 1}), c.loss_map_mode,
-            c.quantile, c.nms_falloff, grads);
+            c.quantile, c.nms_falloff, grads, c.seg_ign);
     };
 
     run_once();  // primes the one-behind readouts
@@ -254,6 +275,7 @@ void run_ms_cfg(Rng& r, const MsCfg& c) {
     backend::device_synchronize();
 
     const bool gt_scaled = c.Hd != 0 || c.Hn != 0;
+    const size_t tight_from = g_tight.size(), loose_from = g_loose.size();
 
     readback_f(g_tight, (const float*)std::get<0>(grads.v_render_rgb), 3 * np);
     if (!c.minimal) {
@@ -291,6 +313,13 @@ void run_ms_cfg(Rng& r, const MsCfg& c) {
     g_loose.push_back(lv.ssim);
     g_loose.push_back(lv.delta_e);
     g_loose.push_back(lv.flip);
+
+    int64_t nonfinite = 0;
+    for (size_t i = tight_from; i < g_tight.size(); i++) nonfinite += !std::isfinite(g_tight[i]);
+    for (size_t i = loose_from; i < g_loose.size(); i++) nonfinite += !std::isfinite(g_loose[i]);
+    if (nonfinite)
+        std::fprintf(stderr, "msloss_parity: cfg %s has %lld non-finite outputs\n", c.name, (long long)nonfinite);
+    g_nonfinite += nonfinite;
 
     (void)n_grads;
     std::printf("msloss_parity: cfg %-12s done\n", c.name);
@@ -391,13 +420,10 @@ int main(int argc, char** argv) {
         // 2 scales, full-SSIM map; checks the SSIM scalar.
         {"scaled_gt", 2, 40, 48, 2, 80, 96, 30, 36, 0, 0, false, true, false,
          (int)DensifyLossMapMode::SsimFull, 0.9f, 0.5f, -1.0f},
-        // Minimal modalities, robust edge-aware map (residual + quantile +
-        // tukey + canny), equal-res mask (canny indexes the mask at render
-        // resolution), single scale.
-        {"robust_edge", 1, 48, 64, 1, 0, 0, 0, 0, 0, 0, true, false, true,
+        {"robust_edge", 1, 48, 64, 1, 0, 0, 0, 0, 24, 32, true, false, true,
          (int)DensifyLossMapMode::RobustEdgeAware, 0.85f, 0.5f, -1.0f},
         // Plain edge-aware map (canny of GT rgb), 2 scales.
-        {"edge_aware", 1, 32, 32, 2, 0, 0, 0, 0, 0, 0, true, false, true,
+        {"edge_aware", 1, 32, 32, 2, 0, 0, 0, 0, 64, 64, true, false, true,
          (int)DensifyLossMapMode::EdgeAware, 0.9f, 0.5f, -1.0f},
         // SSIM contrast*structure and structure-only map variants; the
         // latter with a smaller-resolution mask (SSIM's clamped mask path).
@@ -466,6 +492,15 @@ int main(int argc, char** argv) {
          (int)PerceptualLoss::SsimBlurTolerant},
     };
     for (const MsCfg& c : cfgs) run_ms_cfg(r, c);
+    const char* masked_cases[] = {"robust_half_random", "robust_half_partial", "robust_half_empty"};
+    for (int mask = 0; mask <= 2; ++mask) {
+        MsCfg c{masked_cases[mask], 9, 67, 91, 4, 0, 0, 0, 0, 0, 0,
+            true, false, true, (int)DensifyLossMapMode::RobustEdgeAware,
+            0.85f, 0.5f, -1.0f, (int)PerceptualLoss::SsimBlurTolerant};
+        c.mask_pattern = mask;
+        c.half_rgb = true;
+        run_ms_cfg(r, c);
+    }
     run_quantile(r);
     run_normalize_clip(r);
     // Near-identical windows expose cancellation hidden by unrelated noise.
@@ -477,6 +512,30 @@ int main(int argc, char** argv) {
         c.rgb_pattern = pattern;
         run_ms_cfg(matched, c);
     }
+    // segment_and_ignore masks: the 3-class pyramid, the per-class alpha terms
+    // and the post-upsample zeroing; one mask smaller than the render.
+    Rng tri(260731u);
+    MsCfg seg_cfgs[] = {
+        {"seg_ign_full", 2, 64, 80, 3, 0, 0, 0, 0, 0, 0, true, false, false,
+         (int)DensifyLossMapMode::LossFull, 0.9f, 0.5f, -1.0f},
+        {"seg_ign_edge", 1, 67, 91, 3, 0, 0, 0, 0, 0, 0, true, false, true,
+         (int)DensifyLossMapMode::RobustEdgeAware, 0.85f, 0.5f, -1.0f,
+         (int)PerceptualLoss::SsimBlurTolerant},
+        {"seg_ign_small", 1, 40, 48, 2, 0, 0, 0, 0, 16, 16, true, false, false,
+         (int)DensifyLossMapMode::SsimContrastStruct, 0.9f, 0.5f, 0.98f,
+         (int)PerceptualLoss::SCielab},
+    };
+    for (MsCfg& c : seg_cfgs) {
+        c.seg_ign = true;
+        run_ms_cfg(tri, c);
+    }
+    // Every pixel masked on one scale, where no zeroing pass follows (an image a
+    // region of interest never shows): PSNR's backward must stay finite there.
+    Rng empty(260733u);
+    MsCfg empty_cfg{"empty_mask", 2, 32, 40, 1, 0, 0, 0, 0, 0, 0, true, false, false,
+                    (int)DensifyLossMapMode::LossFull, 0.9f, 0.5f, -1.0f};
+    empty_cfg.mask_pattern = 2;
+    run_ms_cfg(empty, empty_cfg);
 
     auto write_all = [&](const char* path) {
         std::ofstream f(path, std::ios::binary);
@@ -491,7 +550,7 @@ int main(int argc, char** argv) {
         write_all(argv[2]);
         std::printf("msloss_parity: dumped %zu + %zu floats to %s\n",
                     g_tight.size(), g_loose.size(), argv[2]);
-        return 0;
+        return g_nonfinite ? 1 : 0;
     }
 
     if (const char* dump_got = std::getenv("MSLOSS_DUMP_GOT"))
@@ -557,7 +616,7 @@ int main(int argc, char** argv) {
         (long long)nf, fmax, (long long)fviol, 100.0 * ffrac, frms,
         (long long)nl, lmax, (long long)lviol, 100.0 * lfrac, lrms);
     bool pass = ffrac <= 5e-3 && frms <= 5e-3 &&
-                lfrac <= 2e-2 && lrms <= 5e-2;
+                lfrac <= 2e-2 && lrms <= 5e-2 && g_nonfinite == 0;
     std::printf(pass ? "msloss_parity: PASSED\n" : "msloss_parity: FAILED\n");
     return pass ? 0 : 1;
 }

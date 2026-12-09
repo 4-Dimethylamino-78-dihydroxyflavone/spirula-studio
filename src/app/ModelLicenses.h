@@ -5,6 +5,7 @@
 
 #include "core/LicenseConsent.h"
 #include "core/LicenseTexts.h"
+#include "flexglue/model/Fetch.h"
 #include "roma/model/Fetch.h"
 #include "yolo/model/Fetch.h"
 
@@ -20,6 +21,13 @@ inline void register_model_licenses() {
         spirula::roma::kLicenseFamily, "DINOv3 License (Meta) and RoMa v2 License (MIT)",
         spirula::roma::kDinoTerms, roma_text.c_str()};
     spirula::license::register_terms(&roma);
+    // The same for FlexGlue, whose checkpoint bundles DINOv3's ConvNeXt-B.
+    static const std::string flexglue_text = std::string(spirula::license::kDinov3License) +
+                                             "\n---\n\n" + spirula::license::kFlexGlueMit;
+    static const spirula::license::Terms flexglue{
+        flexglue::kLicenseFamily, "DINOv3 License (Meta) and FlexGlue License (MIT)",
+        spirula::roma::kDinoTerms, flexglue_text.c_str()};
+    spirula::license::register_terms(&flexglue);
     static const spirula::license::Terms yolo_terms{
         yolo::kLicenseFamily, "Ultralytics YOLO License (AGPL-3.0)", yolo::kLicenseUrl,
         spirula::license::kUltralyticsAgpl};

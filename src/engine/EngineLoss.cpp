@@ -30,7 +30,7 @@ static void _alloc_grad_buffers() {
     // FragmentBwd::atomicStore), so those three slots must remain allocated;
     // opacity/dc/sh still go via the screen buffer or the fused optim path.
     if (engine().optim.use_fused_proj_bwd_optim) {
-        bool need_world_geom = (engine().primitive == "3dgut");
+        bool need_world_geom = engine_primitive_eval3d(engine().primitive);
         if (need_world_geom) {
             engine().grad.means.resize(PoolSlot::EngVMeans, N);
             engine().grad.quats.resize(PoolSlot::EngVQuats, N);
@@ -49,18 +49,15 @@ static void _alloc_grad_buffers() {
         return;
     }
 
-    // Block-wise quantized gradient accumulation (non-FPBO, grad-quant path).
-    // Per-splat-block bounds: one float2 per 256 splats (n_bounds = ceil(N/256)).
-    // 3dgs/mip quantize all six attributes; 3dgut keeps means/quats/scales fp32
-    // (they receive rasterization-backward atomicAdds) and quantizes the rest.
-    // Zeroing is skip_grad_zero-gated (first sub-batch only); the projection-bwd
-    // kernel then decode-accumulates each sub-batch. Zero bounds -> decode 0.
+    // Non-FPBO quantized accumulators, one float2 bound per 256 splats; 3dgut and
+    // fp32_geometry keep means/quats/scales fp32. Only the first sub-batch zeroes
+    // (skip_grad_zero); the projection backward decode-accumulates the rest.
     if (engine().grad.quantize_grad) {
-        const bool is_gut = (engine().primitive == "3dgut");
+        const bool fp32_geometry = engine().grad.fp32_geometry || engine_primitive_eval3d(engine().primitive);
         const int64_t n_bounds = (N + 255) / 256;
         const bool skip_zero = engine().optim.skip_grad_zero;
 
-        if (is_gut) {
+        if (fp32_geometry) {
             engine().grad.means.resize(PoolSlot::EngVMeans, N);
             engine().grad.quats.resize(PoolSlot::EngVQuats, N);
             engine().grad.scales.resize(PoolSlot::EngVScales, N);
@@ -145,14 +142,17 @@ static void _engine_raster_proj_backward(
     TorchTensorView v_rgb_dist = _tv_null(),
     TorchTensorView v_depth_dist = _tv_null(),
     TorchTensorView v_normal_dist = _tv_null(),
-    float v_dist_rgb_per_depth = 0.0f
+    float v_dist_rgb_per_depth = 0.0f,
+    TorchTensorView v_render_normal = _tv_null()
 ) {
     SplatStageTimer stage_timer;
+    StepTimingScope timing(StepPart::Backward, StepScale::SplatsPixels);
     RenderOutput::TensorTuple v_render_outputs = std::make_tuple(
         DeviceTensor3D<float3>(v_render_rgb),
         _tv_valid(v_render_depth) ? DeviceTensor3D<float>(v_render_depth)
                                   : DeviceTensor3D<float>(),
-        DeviceTensor3D<float3>()  // no normal gradient yet
+        _tv_valid(v_render_normal) ? DeviceTensor3D<float3>(v_render_normal)
+                                   : DeviceTensor3D<float3>()
     );
     DeviceTensor3D<float> v_render_Ts(v_render_Ts_tv);
 
@@ -177,17 +177,9 @@ static void _engine_raster_proj_backward(
         );
     }
 
-    // Build the world-grad vector handed to rasterize_*_bwd. Three cases:
-    //   - non-fused: all six slots are real per-channel grad buffers.
-    //   - fused + 3dgs / mip: empty vector; raster_*_bwd writes nothing into
-    //     the world buffer (its atomicStore is screen-only for those prims).
-    //   - fused + 3dgut: mean/quat/scale slots are real (raster_*_bwd atomic-
-    //     adds them); opacity/dc/sh slots are null (those flow via screen or
-    //     are accumulated inside the FPBO kernel).
-    //   - grad-quant (non-fused, quantized grad): same raster handoff as fused
-    //     -- 3dgs/mip empty (screen-only), 3dgut mean/quat/scale into the fp32
-    //     world buffer; the projection contribution is folded in by the
-    //     requantize-accumulate projection-bwd kernel below.
+    // World-grad slots for rasterize_*_bwd: all six when non-fused and fp32; when
+    // fused or quantized, empty for 3dgs/mip (screen-only raster) and mean/quat/
+    // scale alone for 3dgut or quantized fp32_geometry.
     const bool grad_q = engine().grad.quantize_grad;
     std::vector<DeviceTensorFloatND> v_splats_w;
     if (!engine().optim.use_fused_proj_bwd_optim && !grad_q) {
@@ -205,7 +197,7 @@ static void _engine_raster_proj_backward(
             DeviceTensorFloatND(engine().grad.features_dc),   // [N, 3]
             DeviceTensorFloatND(engine().grad.features_sh),   // [N, K, 3]
         };
-    } else if (engine().primitive == "3dgut") {
+    } else if (engine_primitive_eval3d(engine().primitive) || (grad_q && engine().grad.fp32_geometry)) {
         v_splats_w = {
             DeviceTensorFloatND(engine().grad.means),         // [N, 3]
             DeviceTensorFloatND(engine().grad.quats),         // [N, 4]
@@ -258,9 +250,16 @@ static void _engine_raster_proj_backward(
         if (accum_weight.data_ptr()) {
             engine().fwd.accum_weight = accum_weight;
             engine().fwd.accum_mode = accum_mode;
+        } else {
+            engine().fwd.accum_weight = DeviceVector<float>();
+            engine().fwd.accum_mode = DensifyAccumMode::None;
         }
-    } else if (engine().primitive == "3dgut") {
-        auto [vw, vs, vviewmats, accum_weight] = rasterize_to_pixels_3dgut_bwd(
+    } else if (engine_primitive_eval3d(engine().primitive)) {
+        const bool rendered_normal = std::get<2>(engine().fwd.renders).data_ptr() != nullptr;
+        auto bwd = engine().primitive == "2dgs" ? rasterize_to_pixels_2dgs_bwd
+                   : rendered_normal            ? rasterize_to_pixels_3dgut_normal_bwd
+                                                : rasterize_to_pixels_3dgut_bwd;
+        auto [vw, vs, vviewmats, accum_weight] = bwd(
             engine().cur_num_splats,
             engine().fwd.splats_w,
             engine().fwd.splats_s,
@@ -300,6 +299,9 @@ static void _engine_raster_proj_backward(
         if (accum_weight.data_ptr()) {
             engine().fwd.accum_weight = accum_weight;
             engine().fwd.accum_mode = accum_mode;
+        } else {
+            engine().fwd.accum_weight = DeviceVector<float>();
+            engine().fwd.accum_mode = DensifyAccumMode::None;
         }
     } else {
         throw std::runtime_error("engine raster/proj backward: unknown primitive: " + engine().primitive);
@@ -309,6 +311,8 @@ static void _engine_raster_proj_backward(
     // In fused-proj-bwd-optim mode the projection backward is folded into the
     // optimizer step; we just stash the screen-space gradients for that call.
     engine().fwd.v_splats_s = v_splats_s_out;
+    engine_observe_projective_depth();
+    StepTimingScope proj_timing(StepPart::Backward, StepScale::Splats);
     if (!engine().optim.use_fused_proj_bwd_optim) {
         // SH VALUE-quant: when active in non-FPBO mode, project_vjp reads
         // the source SH via the codec instead of fp32 features_sh (which is
@@ -347,10 +351,9 @@ static void _engine_raster_proj_backward(
                 sh_bounds_stride = 256;
             }
         }
-        // Grad-quant path: non-atomic, block-wise quantized requantize-accumulate
-        // projection backward. Reads/writes engine().grad.*_q (per-splat-block);
-        // for 3dgut, means/quats/scales are the fp32 v_splats_w_out (raster's
-        // world contribution) that the kernel adds the projection grad onto.
+        // Grad-quant path: block-wise requantize-accumulate projection backward
+        // into engine().grad.*_q; with 3dgut or fp32_geometry, means/quats/scales
+        // add onto the fp32 v_splats_w_out instead.
         if (grad_q) {
             GradQuantBuffers gq;
             auto& g = engine().grad;
@@ -372,7 +375,7 @@ static void _engine_raster_proj_backward(
             };
             if (engine().primitive == "3dgs")       call_qg(projection_3dgs_backward_quantgrad);
             else if (engine().primitive == "mip")   call_qg(projection_mip_backward_quantgrad);
-            else if (engine().primitive == "3dgut") call_qg(projection_3dgut_backward_quantgrad);
+            else if (engine_primitive_eval3d(engine().primitive)) call_qg(projection_3dgut_backward_quantgrad);
             else throw std::runtime_error("grad-quant projection backward: unknown primitive: " + engine().primitive);
         } else if (engine().primitive == "3dgs") {
             projection_3dgs_backward(
@@ -394,7 +397,7 @@ static void _engine_raster_proj_backward(
                 engine().fwd.camera_ids, engine().fwd.gaussian_ids,
                 engine().fwd.aabb, v_splats_s_out, v_splats_w_out, nullptr,
                 vp_opt, vb_opt, num_sh_buffer, sh_value_bits, sh_bounds_stride);
-        } else if (engine().primitive == "3dgut") {
+        } else if (engine_primitive_eval3d(engine().primitive)) {
             projection_3dgut_backward(
                 engine().cur_num_splats, engine_color(), engine().fwd.splats_w,
                 _dt2d_tv(engine().camera.viewmats), _dv_tv(engine().camera.intrins),
@@ -490,6 +493,7 @@ static std::map<std::string, float> _engine_loss(
     float overexposure_reg_weight,
     float color_shift_reg_weight,
     float color_shift_reg_beta,
+    bool segment_and_ignore_mask,
     TorchTensorView map_out
 ) {
     const bool map_only = _tv_valid(map_out);
@@ -536,9 +540,12 @@ static std::map<std::string, float> _engine_loss(
     TorchTensorView render_Ts = TorchTensorView(
         (uint64_t)engine().fwd.render_Ts.data_ptr(), 4, {C, H, W, 1});
 
-    // Render normal: not yet available from forward (needs a normal-rendering
-    // primitive); render_normal/depth_normal stay null / derived below.
-    TorchTensorView render_normal = _tv_null();
+    // Camera-space render normal (2DGS, or 3DGUT when asked); depth_normal is
+    // derived below.
+    TorchTensorView render_normal =
+        std::get<2>(engine().fwd.renders).data_ptr() == nullptr ? _tv_null()
+        : TorchTensorView((uint64_t)std::get<2>(engine().fwd.renders).data_ptr(),
+                          4, {C, H, W, 3});
     TorchTensorView depth_normal = _tv_null();
 
     // Distortion image D = W*S - C^2 from the forward, only the channels the
@@ -570,7 +577,8 @@ static std::map<std::string, float> _engine_loss(
     // median-vs-depth-normal regularizer, which compares the median normal
     // against this depth normal.
     bool compute_depth_normal = (engine().gt.normal.data_ptr() != nullptr) ||
-        loss_weights[(int)LossWeightIndex::MedianDepthNormalReg] > 0.0f;
+        loss_weights[(int)LossWeightIndex::MedianDepthNormalReg] > 0.0f ||
+        (_tv_valid(render_normal) && loss_weights[(int)LossWeightIndex::NormalReg] > 0.0f);
     // bool is_ray_depth = (engine().primitive != "3dgs" && engine().primitive != "mip");
     bool is_ray_depth = true;
     if (compute_depth_normal) {
@@ -655,6 +663,8 @@ static std::map<std::string, float> _engine_loss(
     if (compute_depth_normal) {
         pixel_grads.v_depth_normal = _pool_tv(PoolSlot::EngVDepthNormal, C, H, W, 3);
     }
+    if (_tv_valid(render_normal))
+        pixel_grads.v_render_normal = _pool_tv(PoolSlot::EngVRenderNormal, C, H, W, 3);
     if (has_median) {
         pixel_grads.v_median_depth = _pool_tv(PoolSlot::EngVMedianDepth, C, H, W, 1);
         if (median_normal_active)
@@ -714,7 +724,8 @@ static std::map<std::string, float> _engine_loss(
         loss_map_mode,
         robust_edge_aware_quantile,
         nms_falloff,
-        pixel_grads
+        pixel_grads,
+        segment_and_ignore_mask
     );
 
     // The one place the error map is conditioned, so the preview copy below
@@ -739,6 +750,8 @@ static std::map<std::string, float> _engine_loss(
                              backend::MemcpyKind::DeviceToHost);
         return {};
     }
+
+    _engine_calib_warp_after_loss(pixel_grads.v_render_rgb);
 
     // --- Color-shift regularizer (combined bilagrid + PPISP) ---
     // Inject the design-(1) gradient on v_render_rgb BEFORE either bilagrid /
@@ -921,7 +934,8 @@ static std::map<std::string, float> _engine_loss(
         pixel_grads.v_rgb_dist,
         pixel_grads.v_depth_dist,
         pixel_grads.v_normal_dist,
-        v_dist_rgb_per_depth);
+        v_dist_rgb_per_depth,
+        pixel_grads.v_render_normal);
 
     // --- Build loss dict for display ---
     auto sdiv = [](float x, float y) -> float { return y != 0.0f ? x / y : 0.0f; };
@@ -968,7 +982,6 @@ static std::map<std::string, float> _engine_loss(
 
 
 std::map<std::string, float> engine_compute_loss_backward(
-    int step,
     std::array<float, (int)LossWeightIndex::length> loss_weights,
     float w_ssim,
     int perceptual_loss,
@@ -985,8 +998,10 @@ std::map<std::string, float> engine_compute_loss_backward(
     float saturation_threshold,
     float overexposure_reg_weight,
     float color_shift_reg_weight,
-    float color_shift_reg_beta
+    float color_shift_reg_beta,
+    bool segment_and_ignore_mask
 ) {
+    StepTimingScope timing(StepPart::Loss, StepScale::Pixels);
     return _engine_loss(loss_weights, w_ssim, perceptual_loss, num_loss_scales,
                         loss_scale_min_pixels, compute_loss_map, loss_map_mode,
                         robust_edge_aware_quantile, nms_falloff,
@@ -995,6 +1010,7 @@ std::map<std::string, float> engine_compute_loss_backward(
                         loss_map_accum_mode, saturation_threshold,
                         overexposure_reg_weight,
                         color_shift_reg_weight, color_shift_reg_beta,
+                        segment_and_ignore_mask,
                         _tv_null());
 }
 
@@ -1012,6 +1028,6 @@ bool engine_preview_loss_map(const LossConfig& loss, TorchTensorView out) {
                  loss.loss_map_normalize,
                  loss.loss_map_clip_quantile, loss.loss_map_power,
                  loss.loss_map_accum_mode, loss.saturation_threshold,
-                 0.0f, 0.0f, 0.0f, out);
+                 0.0f, 0.0f, 0.0f, loss.segment_and_ignore_mask, out);
     return true;
 }

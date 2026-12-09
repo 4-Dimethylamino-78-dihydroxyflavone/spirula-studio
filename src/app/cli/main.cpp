@@ -3,8 +3,8 @@
 //     spirula train [<preset>] --data <dir> [--flag value ...]
 //
 // where <preset> is one of 3dgs (the default), 360-camera, in-the-wild,
-// centered-object, hdr, synthetic, meshing, academic-baseline. Flags are the
-// FLATTENED config fields (--sh-degree, not --model.sh-degree); '-' and '_'
+// centered-object, hdr, synthetic, meshing. Flags are
+// the FLATTENED config fields (--sh-degree, not --model.sh-degree); '-' and '_'
 // are interchangeable; booleans take a value (--warp-to-pinhole 1). Struct,
 // flag table and preset appliers all come from config/TrainConfig.h.
 //
@@ -13,8 +13,11 @@
 // web viewer wiring.
 
 #include "app/DeviceIssue.h"
+#include "app/AppPaths.h"
+#include "app/RunLog.h"
 #include "app/Tools.h"
 #include "app/TrainerCore.h"
+#include "app/cli/FinishCommand.h"
 #include "app/webviewer/Viewer.h"
 #include "checkpoint/Resume.h"
 #include "i18n/catalog/Cli.h"
@@ -30,6 +33,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <set>
 #include <string>
@@ -49,6 +53,7 @@ namespace fs = std::filesystem;
 using namespace spirula;
 
 namespace cmsg = spirula::i18n::msg::cli;
+namespace tmsg = spirula::i18n::msg::train;
 using spirula::i18n::format;
 
 // Ctrl-C during training stops after the step and saves a resumable checkpoint.
@@ -137,18 +142,8 @@ void consume(std::array<T, N>& out, const std::string& key, int argc, char** arg
 // Choices validation for string fields. `choices` is "a|b|c", or one of the
 // free-form spellings train_choices_free_form() knows.
 void check_choices(const std::string& value, const std::string& key, const char* choices) {
-    if (train_choices_free_form(choices)) return;
-    std::string ch = choices;
-    std::string want = value.empty() ? "none" : value;
-    size_t pos = 0;
-    while (pos <= ch.size()) {
-        size_t bar = ch.find('|', pos);
-        std::string tok = ch.substr(pos, bar == std::string::npos ? std::string::npos : bar - pos);
-        if (tok == want) return;
-        if (bar == std::string::npos) break;
-        pos = bar + 1;
-    }
-    bad_value(key, value, "expected one of: " + ch);
+    if (!train_choice_valid(value, choices))
+        bad_value(key, value, std::string("expected one of: ") + choices);
 }
 // non-string fields (template rather than C-variadic: clang rejects passing
 // std::string through `...`)
@@ -164,6 +159,7 @@ bool set_config_field(TrainConfig& c, const std::string& key,
 #define SS_TRY_SET(type, member, default_, section, tier, choices)            \
     if (key == #member) {                                                      \
         consume(c.member, key, argc, argv, i);                                 \
+        train_upgrade_background_mode(c);                                      \
         check_choices(c.member, key, choices);                                 \
         seen.insert(#member);                                                  \
         return true;                                                           \
@@ -188,63 +184,6 @@ template <typename T> std::string value_str(const std::optional<T>& v) {
 template <typename T, size_t N> std::string value_str(const std::array<T, N>& v) {
     std::string s;
     for (size_t i = 0; i < N; i++) s += (i ? " " : "") + value_str(v[i]);
-    return s;
-}
-
-// ---- Help text shortening ---------------------------------------------------
-
-// Display columns of one UTF-8 codepoint: the CJK blocks are drawn full-width
-// in every terminal that can draw them at all, so a Japanese line fits half as
-// many characters as an English one.
-int char_columns(unsigned cp) {
-    return (cp >= 0x1100 && cp <= 0x115F) ||    // Hangul jamo
-           (cp >= 0x2E80 && cp <= 0xA4CF) ||    // radicals .. Yi
-           (cp >= 0xAC00 && cp <= 0xD7A3) ||    // Hangul syllables
-           (cp >= 0xF900 && cp <= 0xFAFF) ||    // compatibility ideographs
-           (cp >= 0xFE30 && cp <= 0xFE6F) ||    // CJK compatibility forms
-           (cp >= 0xFF00 && cp <= 0xFF60) ||    // full-width forms
-           (cp >= 0xFFE0 && cp <= 0xFFE6) ||
-           (cp >= 0x20000 && cp <= 0x3FFFD)     // ideographic planes
-           ? 2 : 1;
-}
-
-// The first sentence of a help string, cut to one terminal line. Not
-// substr(0, s.find(". ")): a CJK sentence ends in "。" with no space after
-// it, and a byte limit would both split a character and overflow the line.
-std::string help_summary(const char* text, size_t max_columns = 110) {
-    std::string s = text;
-
-    struct Ender { const char* text; size_t keep; };
-    static const Ender kEnders[] = {
-        {". ", 1}, {"! ", 1}, {"? ", 1},        // space-separated
-        {"\xe3\x80\x82", 3},                    // 。 ideographic full stop
-        {"\xef\xbc\x81", 3}, {"\xef\xbc\x9f", 3},  // ！ ？ full-width
-    };
-    size_t at = std::string::npos, keep = 0;
-    for (const Ender& e : kEnders) {
-        size_t p = s.find(e.text);
-        if (p != std::string::npos && (at == std::string::npos || p < at)) {
-            at = p;
-            keep = e.keep;
-        }
-    }
-    if (at != std::string::npos) s.resize(at + keep);
-
-    size_t cols = 0, i = 0;
-    while (i < s.size()) {
-        unsigned char c = (unsigned char)s[i];
-        size_t len = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : 4;
-        if (i + len > s.size()) break;
-        unsigned cp = c < 0x80 ? c : c & (0xFF >> (len + 1));
-        for (size_t k = 1; k < len; k++) cp = (cp << 6) | (s[i + k] & 0x3F);
-        size_t w = (size_t)char_columns(cp);
-        if (cols + w > max_columns - 3) {
-            s = s.substr(0, i) + "...";
-            break;
-        }
-        cols += w;
-        i += len;
-    }
     return s;
 }
 
@@ -396,15 +335,15 @@ void print_help(const char* argv0, const TrainConfig& c, int max_tier) {
         }                                                                      \
     }                                                                          \
     if (train_tier_rank(tier) <= max_tier) {                                   \
-        std::string h =                                                        \
-            help_summary(spirula::i18n::msg::field::member##_help.get());      \
         std::string ch = choices;                                              \
         std::string key_disp = #member;                                        \
         for (auto& ck : key_disp) if (ck == '_') ck = '-';                     \
-        std::printf("  --%-38s [%s]%s%s\n      %s\n", key_disp.c_str(),        \
+        std::printf("  --%-38s [%s]%s\n", key_disp.c_str(),                  \
                     value_str(c.member).c_str(),                               \
-                    train_choices_free_form(choices) ? "" : (" {" + ch + "}").c_str(), \
-                    "", h.c_str());                                            \
+                    train_choices_free_form(choices) ? "" : (" {" + ch + "}").c_str()); \
+        for (const std::string& line : i18n::wrap(                              \
+                 spirula::i18n::msg::field::member##_help.get(), 76))            \
+            std::printf("      %s\n", line.c_str());                           \
     }
     SS_CONFIG_FIELDS(SS_PRINT_HELP)
 #undef SS_PRINT_HELP
@@ -458,6 +397,38 @@ void dump_cameras_json(const char* path, const ParsedDataset& ds,
     std::fclose(f);
 }
 
+// The GUI's snapshot minus the panels a command line does not have.
+void write_run_settings(std::ofstream& f, const TrainConfig& cfg, const std::string& preset,
+                        int argc, char** argv) {
+    if (!f.is_open()) return;
+    std::string command;
+    for (int i = 0; i < argc; i++) {
+        const std::string a = argv[i];
+        const bool quote = a.empty() || a.find_first_of(" \t\"") != std::string::npos;
+        command += (i ? " " : "") + (quote ? "\"" + a + "\"" : a);
+    }
+    std::string out = runlog::run_heading();
+    out += runlog::entry("run_started", runlog::file_stamp());
+    out += runlog::entry("spirula_version", SS_VERSION);
+    out += runlog::entry("command", command);
+    const int cur = backend::device_current();
+    if (cur >= 0) {
+        const backend::DeviceInfo d = backend::device_info(cur);
+#ifdef SS_BACKEND_VULKAN
+        out += runlog::entry("native_device", d.uuid.empty() ? "auto" : d.uuid);
+        out += runlog::entry("native_device_name", d.name);
+#else
+        out += runlog::entry("cuda_device", std::to_string(cur));
+        out += runlog::entry("cuda_device_name", d.name);
+#endif
+    }
+    out += runlog::entry("preset", preset);
+    out += runlog::train_sections(cfg);
+    out += runlog::settings_end();
+    f << out;
+    f.flush();
+}
+
 }  // namespace
 
 
@@ -466,6 +437,8 @@ void dump_cameras_json(const char* path, const ParsedDataset& ds,
 // ===========================================================================
 
 int spirula_train_main(int argc, char** argv) {
+    std::string finish_command;   // set once the config is final
+    std::ofstream run_log;        // <dataset>/logs/train_<stamp>.log, as the GUI writes
     try {
         // ---- Preset + flags ------------------------------------------------
         std::string preset = "3dgs";
@@ -546,13 +519,26 @@ int spirula_train_main(int argc, char** argv) {
             throw std::runtime_error("--" #member " is required");
         SS_CONFIG_REQUIRED_FIELDS(SS_CHECK_REQUIRED)
 #undef SS_CHECK_REQUIRED
+        finish_command = cfg.finish_command;
 
         select_and_print_devices(device_flag, device_set);
+
+        const fs::path log_file = runlog::open(run_log, runlog::dataset_dir(cfg.data), "train",
+                                               runlog::file_stamp());
+        write_run_settings(run_log, cfg, preset, argc, argv);
 
         // ---- Session -------------------------------------------------------
         TrainerSession session;
         session.cfg = cfg;
         session.preset = preset;
+        session.run_log = log_file.string();
+        session.app_version = SS_VERSION;
+        session.roi_mask_cache = (std::filesystem::path(app::cache_dir()) / "roi-masks").string();
+        session.log_fn = [&run_log](const std::string& s) {
+            std::printf("%s\n", s.c_str());
+            std::fflush(stdout);
+            runlog::write_line(run_log, s);
+        };
 
         session.check_config();
         session.load_dataset();
@@ -583,7 +569,7 @@ int spirula_train_main(int argc, char** argv) {
         // ---- Train loop ------------------------------------------------------
         TrainerCallbacks cb;
         cb.on_step = [&](const TrainerProgress& p) {
-            if (p.step % 100 == 0 || p.step == p.total_steps - 1) {
+            if (p.step % 100 == 0 || p.step == p.total_steps - 1 || p.early_stopped) {
                 // step + 1 is steps completed, as in the GUI. Both numbers
                 // are padded here, not by the message, so they keep their
                 // column while the words around them change length.
@@ -591,21 +577,28 @@ int spirula_train_main(int argc, char** argv) {
                 std::snprintf(step, sizeof step, "%6d", p.step + 1);
                 std::snprintf(pct, sizeof pct, "%3d",
                               100 * (p.step + 1) / p.total_steps);
-                std::printf("%s", format(cmsg::train_step_line,
-                                         {step, p.total_steps, pct,
-                                          (long long)p.num_splats,
-                                          format_duration(session.elapsed_seconds()),
-                                          format_duration(session.eta_seconds())}).c_str());
-                for (const char* k : {"rgb_loss", "ssim", "delta_e", "flip", "psnr"}) {
+                std::string line = format(cmsg::train_step_line,
+                                          {step, p.total_steps, pct,
+                                           (long long)p.num_splats,
+                                           format_duration(session.elapsed_seconds()),
+                                           format_duration(session.eta_seconds())});
+                char kv[64];
+                for (const char* k : {"rgb_loss", "ssim", "delta_e", "flip", "psnr",
+                                      "pca_lambda1", "pca_tangent", "pca_normal"}) {
                     auto it = p.losses.find(k);
-                    if (it != p.losses.end()) std::printf("  %s=%.4g", k, it->second);
+                    if (it == p.losses.end()) continue;
+                    std::snprintf(kv, sizeof kv, "  %s=%.4g", k, it->second);
+                    line += kv;
                 }
                 for (const char* k : {"num_dead", "num_relocated", "num_added"}) {
                     auto it = p.losses.find(k);
-                    if (it != p.losses.end()) std::printf("  %s=%lld", k, (long long)it->second);
+                    if (it == p.losses.end()) continue;
+                    std::snprintf(kv, sizeof kv, "  %s=%lld", k, (long long)it->second);
+                    line += kv;
                 }
-                std::printf("\n");
+                std::printf("%s\n", line.c_str());
                 std::fflush(stdout);
+                runlog::write_line(run_log, line);
             }
         };
         const bool stop_on_interrupt = cfg.steps_per_save != 0;
@@ -620,15 +613,21 @@ int spirula_train_main(int argc, char** argv) {
             g_train_stop.store(nullptr);
         }
         if (g_train_interrupted.load()) {
-            std::printf("%s\n", format(cmsg::train_stopped_resume,
-                                       {(long long)session.cur_step.load(), cfg.num_iterations,
-                                        fs::absolute(session.out_dir).string()}).c_str());
+            const std::string stopped =
+                format(cmsg::train_stopped_resume,
+                       {(long long)session.cur_step.load(), cfg.num_iterations,
+                        fs::absolute(session.out_dir).string()});
+            std::printf("%s\n", stopped.c_str());
+            runlog::write_line(run_log, stopped);
             return 130;   // the shell's convention for SIGINT, 128 + 2
         }
         // Held-out eval. Replaces the engine's DataManager, so nothing may
         // train afterwards -- and the viewer, which only reads splats, is
-        // unaffected. TODO: early stopping on the validation split.
+        // unaffected.
         session.eval();
+        cli::run_finish_command(finish_command,
+                                format(tmsg::finish_cmd_trained,
+                                       {fs::absolute(session.out_dir).string()}));
 
         if (viewer_on && cfg.keep_viewer_alive) {
             std::printf("%s\n", cmsg::train_done_viewer.get());
@@ -637,7 +636,10 @@ int spirula_train_main(int argc, char** argv) {
         }
 
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "%s\n", format(cmsg::error_line, {e.what()}).c_str());
+        const std::string error = format(cmsg::error_line, {e.what()});
+        std::fprintf(stderr, "%s\n", error.c_str());
+        runlog::write_line(run_log, error);
+        cli::run_finish_command(finish_command, format(tmsg::finish_cmd_failed, {e.what()}));
         return 1;
     }
     return 0;

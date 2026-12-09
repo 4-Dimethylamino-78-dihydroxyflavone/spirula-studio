@@ -32,14 +32,13 @@ struct Session::Impl {
     // request spelled differently but naming the same GPU reuses the weights.
     std::string          device_selector;
 
-    // Text + exemplar tokens, the padding bias every prompt-facing attention
-    // applies, and the pooling weights DotProductScoring needs. Returns the
-    // token count. Arena-backed: valid until the caller's scope rewinds.
-    int64_t buildPrompt(const ConceptPrompt& prompt, nn::Tensor& out_prompt,
-                        nn::Tensor& out_bias, nn::Tensor& out_valid);
+    // Write the unpadded rows and their attention bias and pooling weights.
+    void buildPrompt(const ConceptPrompt& prompt, const nn::Tensor& text_only_geometry,
+                     const nn::Tensor& out_prompt, float* bias, float* valid);
 
     // Point/box prompt tokens for the SAM decoder. Returns the token count.
     int64_t buildSparsePrompt(const VisualPrompt& prompt, nn::Tensor& out_sparse);
+    void ensureTrkNeck();
 
     // The text encoder (24 blocks over 32 tokens) reads nothing but the prompt,
     // yet every frame asks again for each phrase of a masking run: entry i's
@@ -47,7 +46,7 @@ struct Session::Impl {
     std::vector<std::vector<int32_t>> text_cache_ids;
     size_t                            text_cache_next = 0;   // round-robin once full
 
-    Result runConcept(const ConceptPrompt& prompt);
+    std::vector<Result> runConcepts(const std::vector<ConceptPrompt>& prompts);
 
     // Resize + threshold + read back one mask per surviving detection.
     void exportMasks(const nn::Tensor& masks, int64_t n, int64_t mask_size,

@@ -26,6 +26,9 @@ struct FpboParams {
     uint64_t nq_means_bounds, nq_quats_bounds, nq_scales_bounds,
         nq_opacities_bounds, nq_dc_bounds;
     uint64_t radii, densify_score, steps, visit_counters;
+    uint64_t depth_states, depth_information, depth_centers, depth_cameras, depth_angular_bound;
+    float depth_lr, depth_angular_lr;
+    uint32_t has_depth, depth_photo, depth_relative, depth_has_bound;
     float lr_means, lr_quats, lr_scales, lr_opacs, lr_features_dc,
         lr_features_sh, lr_features_sb;
     float max_gauss_ratio, scale_regularization_weight;
@@ -41,9 +44,9 @@ struct FpboParams {
     uint32_t wgs_per_row;
     uint32_t num_sh_buffer;
     uint32_t has_visit, skip_unrendered_reg;
-    uint32_t sb_base, _pad0;
+    uint32_t sb_base, surfel;
 };
-static_assert(sizeof(FpboParams) == 48 * 8 + 19 * 4 + 13 * 4,
+static_assert(sizeof(FpboParams) == 53 * 8 + 21 * 4 + 17 * 4,
               "params layout must match the slang struct");
 
 using vkk::or_fallback;
@@ -69,7 +72,7 @@ void launch_fpbo_vk(
     const std::optional<TorchTensorView>& sh_value_packed,
     const std::optional<TorchTensorView>& sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     DeviceVector<float>& radii,
     DeviceVector<float>& densify_score,
     const float lr_means, const float lr_quats, const float lr_scales,
@@ -79,10 +82,11 @@ void launch_fpbo_vk(
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight, const float mcmc_scale_reg_weight,
     const float erank_reg_weight, const float erank_reg_weight_s3,
-    const float quat_norm_reg_weight, const float dc_reg_weight,
-    const float sh_reg_weight,
+    const float quat_norm_reg_weight, const bool surfel,
+    const float dc_reg_weight, const float sh_reg_weight,
     const float max_screen_size, const float max_screen_size_penalty,
     bool use_scale_agnostic_mean, bool color_trust_linear, float eps_tr,
+    bool sh_relative_step,
     std::variant<int32_t, TorchTensorView> step, int quantization_level) {
     if (N == 0)
         return;
@@ -104,7 +108,7 @@ void launch_fpbo_vk(
     // The row holds the model's every band; the kernel's degree is capped at
     // the runtime warmup degree (mirrors the CUDA dispatcher).
     const uint32_t num_sh_buffer = (uint32_t)(wb.raw_stride(5) / 3);
-    const vkk::ColorSpec cs = vkk::color_spec(color, num_sh_buffer);
+    const ColorSpec cs = color_spec(color, num_sh_buffer);
     const int sh_degree = (int)cs.sh_degree;
 
     const uint32_t C = (uint32_t)std::get<2>(viewmats)[0];
@@ -202,6 +206,17 @@ void launch_fpbo_vk(
     p.visit_counters = or_fallback((uint64_t)visit.counters);
     p.has_visit = visit.counters ? 1u : 0u;
     p.skip_unrendered_reg = visit.skip_unrendered_reg ? 1u : 0u;
+    p.depth_states = vkk::or_fallback(depth.states);
+    p.depth_information = vkk::or_fallback(depth.information);
+    p.depth_centers = vkk::or_fallback(depth.centers);
+    p.depth_cameras = vkk::or_fallback(depth.camera_indices);
+    p.depth_lr = depth.lr; p.depth_angular_lr = depth.angular_lr;
+    p.has_depth = depth.states ? 1u : 0u;
+    p.depth_photo = depth.single_photometric;
+    p.depth_relative = depth.angular_relative;
+    p.depth_angular_bound = vkk::or_fallback(depth.angular_bound);
+    p.depth_has_bound = depth.angular_bound ? 1u : 0u;
+
     p.lr_means = lr_means;
     p.lr_quats = lr_quats;
     p.lr_scales = lr_scales;
@@ -228,6 +243,7 @@ void launch_fpbo_vk(
     p.has_densify_score = densify_score.data_ptr() ? 1u : 0u;
     p.num_sh_buffer = num_sh_buffer;
     p.sb_base = cs.sb_base;
+    p.surfel = surfel ? 1u : 0u;
     p.C = C;
     p.N = (uint32_t)N;
     p.width = image_width;
@@ -244,7 +260,7 @@ void launch_fpbo_vk(
         cs.sb_lobes,
         eval3d ? 1u : 0u,
         use_scale_agnostic_mean ? 1u : 0u,
-        color_trust_linear ? 1u : 0u,
+        color_trust_linear ? (sh_relative_step ? 2u : 1u) : 0u,
         level1 ? 1u : 0u,
         (level1 && non_sh.enabled) ? 1u : 0u,
         vw_mask,
@@ -263,16 +279,16 @@ void launch_fpbo_vk(
         camera_ids,                                                         \
         gaussian_ids, aabb, v_splats_world, v_splats_screen,                \
         g1_splats_world, g2_splats_world, sh_packed, sh_quant_bounds,       \
-        sh_value_packed, sh_value_bounds, non_sh, visit, radii,             \
+        sh_value_packed, sh_value_bounds, non_sh, visit, depth, radii,             \
         densify_score,                                                      \
         lr_means, lr_quats, lr_scales, lr_opacs, lr_features_dc,            \
         lr_features_sh, lr_features_sb, max_gauss_ratio,                    \
         scale_regularization_weight,                                        \
         mcmc_opacity_reg_weight, mcmc_scale_reg_weight, erank_reg_weight,   \
-        erank_reg_weight_s3, quat_norm_reg_weight, dc_reg_weight,           \
+        erank_reg_weight_s3, quat_norm_reg_weight, surfel, dc_reg_weight,   \
         sh_reg_weight, max_screen_size, max_screen_size_penalty,            \
         use_scale_agnostic_mean, color_trust_linear,                        \
-        eps_tr, step, quantization_level
+        eps_tr, sh_relative_step, step, quantization_level
 
 #define _FPBO_PARAMS                                                        \
     const int64_t num_splats, const ColorBasis color,                       \
@@ -291,7 +307,7 @@ void launch_fpbo_vk(
         const std::optional<TorchTensorView> sh_quant_bounds,               \
         const std::optional<TorchTensorView> sh_value_packed,               \
         const std::optional<TorchTensorView> sh_value_bounds,               \
-        NonShQuantState non_sh, SplatVisitState visit,                      \
+        NonShQuantState non_sh, SplatVisitState visit, ProjectiveDepthOptim depth,                      \
         DeviceVector<float> radii,                                          \
         DeviceVector<float> densify_score, const float lr_means,            \
         const float lr_quats, const float lr_scales, const float lr_opacs,  \
@@ -302,10 +318,11 @@ void launch_fpbo_vk(
         const float mcmc_opacity_reg_weight,                                \
         const float mcmc_scale_reg_weight, const float erank_reg_weight,    \
         const float erank_reg_weight_s3, const float quat_norm_reg_weight,  \
+        const bool surfel,                                                  \
         const float dc_reg_weight, const float sh_reg_weight,               \
         const float max_screen_size, const float max_screen_size_penalty,   \
         bool use_scale_agnostic_mean, bool color_trust_linear,              \
-        float eps_tr,                                                       \
+        float eps_tr, bool sh_relative_step,                                \
         std::variant<int32_t, TorchTensorView> step, int quantization_level
 
 static void _fpbo_call(bool eval3d, bool antialiased, _FPBO_PARAMS) {
@@ -315,16 +332,17 @@ static void _fpbo_call(bool eval3d, bool antialiased, _FPBO_PARAMS) {
                    gaussian_ids, aabb,
                    v_splats_world, v_splats_screen, g1_splats_world,
                    g2_splats_world, sh_packed, sh_quant_bounds,
-                   sh_value_packed, sh_value_bounds, non_sh, visit, radii,
+                   sh_value_packed, sh_value_bounds, non_sh, visit, depth, radii,
                    densify_score, lr_means, lr_quats, lr_scales, lr_opacs,
                    lr_features_dc, lr_features_sh, lr_features_sb,
                    max_gauss_ratio,
                    scale_regularization_weight, mcmc_opacity_reg_weight,
                    mcmc_scale_reg_weight, erank_reg_weight,
-                   erank_reg_weight_s3, quat_norm_reg_weight, dc_reg_weight,
-                   sh_reg_weight, max_screen_size, max_screen_size_penalty,
-                   use_scale_agnostic_mean, color_trust_linear, eps_tr, step,
-                   quantization_level);
+                   erank_reg_weight_s3, quat_norm_reg_weight, surfel,
+                   dc_reg_weight, sh_reg_weight, max_screen_size,
+                   max_screen_size_penalty,
+                   use_scale_agnostic_mean, color_trust_linear, eps_tr,
+                   sh_relative_step, step, quantization_level);
 }
 
 void fused_projection_bwd_optimizer_3dgs(_FPBO_PARAMS) {

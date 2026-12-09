@@ -1,7 +1,9 @@
 #include "app/gui/DatasetRecord.h"
 
+#include "core/RelativePath.h"
 #include "data/JsonWrite.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -108,7 +110,7 @@ Step settings_step(const std::string& key) {
     if (starts("geometry_")) return Step::Geometry;
     if (starts("dense_")) return Step::Dense;
     if (starts("sfm_") || starts("colmap_") || starts("image_") || key == "engine_colmap" ||
-        key == "point_color_in_image_space")
+        starts("point_color_"))
         return Step::Model;
     return Step::Frames;
 }
@@ -259,13 +261,37 @@ void write_step_record(const std::string& workspace, Step step,
     write_root(workspace, root);
 }
 
-std::string encode_record_inputs(const RecordInputs& in) {
+namespace {
+
+void write_lens_prior(JsonWriter& w, const LensPrior& p) {
+    w.object();
+    if (!p.focal.empty()) w.field("focal", p.focal);
+    if (!p.distortion.empty()) w.field("distortion", p.distortion);
+    if (!p.centre.empty()) w.field("centre", p.centre);
+    if (p.exact >= 0) w.field("exact", p.exact != 0);
+    w.end();
+}
+
+LensPrior read_lens_prior(const JsonValue& v) {
+    LensPrior p;
+    p.focal = text(v, "focal");
+    p.distortion = text(v, "distortion");
+    p.centre = text(v, "centre");
+    if (const JsonValue* e = v.find("exact"); e && e->type == JsonValue::Type::Bool)
+        p.exact = e->b ? 1 : 0;
+    return p;
+}
+
+}  // namespace
+
+std::string encode_record_inputs(const RecordInputs& in,
+                                 const std::string& workspace) {
     JsonWriter w;
     w.object();
     w.key("rows").array();
     for (const PrepInput& s : in.rows) {
         w.object();
-        w.field("path", s.path);
+        w.field("path", spirula::relative_to_dir(s.path, workspace));
         w.field("is_video", s.is_video);
         w.field("subdir", s.subdir);
         w.field("fps", s.fps);
@@ -273,14 +299,39 @@ std::string encode_record_inputs(const RecordInputs& in) {
             w.field("clip_start", s.clip_start);
             w.field("clip_end", s.clip_end);
         }
+        if (s.active_lens >= 0) w.field("active_lens", s.active_lens);
+        // Only a 360 row's own choice; following is what a record from before says.
+        if (!s.pano_follows && s.pano_mode != app::Pano360Mode::Off) {
+            w.field("pano_mode", (int)s.pano_mode);
+            w.field("pano_read", (int)s.pano_read);
+        }
+        // A dual fisheye's own stitch, "as recorded" included.
+        if (!s.pano_follows && s.pano_mode == app::Pano360Mode::Off) w.field("stitch", (int)s.stitch);
+        if (s.pano_size > 0) w.field("pano_size", s.pano_size);
         w.field("lut", s.lut);
+        if (s.color) {
+            w.key("color");
+            spirula::write_image_color(w, *s.color);
+        }
         w.field("sequential", s.sequential);
         w.field("imu", s.use_imu);
         w.field("gps", s.use_gps);
         w.field("camera_model", s.camera_model);
         w.field("focal_factor", s.focal_factor);
+        w.field("lens_exact", s.lens_exact);
         w.field("rig", s.rig);
         w.field("rig_dual_fisheye", s.rig_dual_fisheye);
+        bool any_prior = false;
+        for (const auto& [lens, prior] : s.lens_priors) any_prior = any_prior || !prior.empty();
+        if (any_prior) {
+            w.key("lens_priors").object();
+            for (const auto& [lens, prior] : s.lens_priors) {
+                if (prior.empty()) continue;
+                w.key(lens.c_str());
+                write_lens_prior(w, prior);
+            }
+            w.end();
+        }
         w.key("subcameras").array();
         for (const SubCamera& sc : s.subcameras) {
             w.object();
@@ -289,6 +340,10 @@ std::string encode_record_inputs(const RecordInputs& in) {
             w.field("focal_factor", sc.focal_factor);
             w.field("rig", sc.rig);
             w.field("rig_dual_fisheye", sc.rig_dual_fisheye);
+            if (!sc.lens_prior.empty()) {
+                w.key("lens_prior");
+                write_lens_prior(w, sc.lens_prior);
+            }
             w.end();
         }
         w.end();
@@ -304,7 +359,7 @@ std::string encode_record_inputs(const RecordInputs& in) {
         w.field("object", c.object);
         w.field("frame", (long long)c.frame);
         w.field("position", c.position);
-        w.field("source", c.source);
+        w.field("source", spirula::relative_to_dir(c.source, workspace));
         w.field("camera", c.camera);
         w.end();
     }
@@ -313,26 +368,51 @@ std::string encode_record_inputs(const RecordInputs& in) {
     return w.str();
 }
 
-RecordInputs decode_record_inputs(const JsonValue& v) {
+RecordInputs decode_record_inputs(const JsonValue& v,
+                                  const std::string& workspace) {
     RecordInputs out;
     if (const JsonValue* rows = v.find("rows"); rows && rows->is_array())
         for (const JsonValue& r : rows->arr) {
             PrepInput s;
-            s.path = text(r, "path");
+            s.path = spirula::resolve_from_dir(text(r, "path"), workspace,
+                                              /*fallback_sibling_filename=*/true);
             s.is_video = r.find("is_video") && r.find("is_video")->as_bool();
             s.subdir = text(r, "subdir");
             s.fps = (float)r.get_double("fps", 0.0);
             s.clip_start = r.get_double("clip_start", 0.0);
             s.clip_end = r.get_double("clip_end", 0.0);
+            s.active_lens = (int)r.get_double("active_lens", -1.0);
+            const int pano_mode = (int)r.get_double("pano_mode", 0.0);
+            if (pano_mode > 0 && pano_mode <= (int)app::Pano360Mode::Equirect) {
+                s.pano_mode = (app::Pano360Mode)pano_mode;
+                s.pano_read = (app::Pano360Read)std::clamp(
+                    (int)r.get_double("pano_read", 0.0), 0, (int)app::Pano360Read::Sphere);
+                s.pano_follows = false;
+            }
+            if (r.find("stitch")) {
+                s.stitch = (app::Pano360Mode)std::clamp((int)r.get_double("stitch", 0.0), 0,
+                                                        (int)app::Pano360Mode::Equirect);
+                s.pano_follows = false;
+            }
+            s.pano_size = std::clamp((int)r.get_double("pano_size", 0.0), 0, 16384);
             s.lut = text(r, "lut");
+            if (const auto* color = r.find("color"); color && color->is_object()) {
+                s.color = spirula::ImageColor{text(*color, "gamut"), std::nullopt};
+                if (const auto* linear = color->find("linear"); linear && linear->type == JsonValue::Type::Bool)
+                    s.color->linear = linear->b;
+            }
             s.sequential = r.find("sequential") && r.find("sequential")->as_bool();
             s.use_imu = !r.find("imu") || r.find("imu")->as_bool();
             s.use_gps = !r.find("gps") || r.find("gps")->as_bool();
             s.camera_model = text(r, "camera_model");
             s.focal_factor = (float)r.get_double("focal_factor", 0.0);
+            s.lens_exact = r.find("lens_exact") && r.find("lens_exact")->as_bool();
             s.rig = (int)r.get_double("rig", 0.0);
             s.rig_dual_fisheye =
                 r.find("rig_dual_fisheye") && r.find("rig_dual_fisheye")->as_bool();
+            if (const JsonValue* priors = r.find("lens_priors"); priors && priors->is_object())
+                for (const auto& [lens, prior] : priors->obj)
+                    if (prior.is_object()) s.lens_priors[lens] = read_lens_prior(prior);
             if (const JsonValue* subs = r.find("subcameras"); subs && subs->is_array())
                 for (const JsonValue& c : subs->arr) {
                     SubCamera sc;
@@ -342,6 +422,8 @@ RecordInputs decode_record_inputs(const JsonValue& v) {
                     sc.rig = (int)c.get_double("rig", 0.0);
                     sc.rig_dual_fisheye = c.find("rig_dual_fisheye") &&
                                           c.find("rig_dual_fisheye")->as_bool();
+                    if (const JsonValue* prior = c.find("lens_prior"); prior && prior->is_object())
+                        sc.lens_prior = read_lens_prior(*prior);
                     s.subcameras.push_back(std::move(sc));
                 }
             out.rows.push_back(std::move(s));
@@ -355,7 +437,8 @@ RecordInputs decode_record_inputs(const JsonValue& v) {
             k.object = (int)c.get_double("object", 0.0);
             k.frame = (long long)c.get_double("frame", 0.0);
             k.position = (float)c.get_double("position", 0.0);
-            k.source = text(c, "source");
+            k.source = spirula::resolve_from_dir(text(c, "source"), workspace,
+                                                 /*fallback_sibling_filename=*/true);
             k.camera = text(c, "camera");
             out.clicks.push_back(std::move(k));
         }

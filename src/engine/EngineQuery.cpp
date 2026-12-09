@@ -88,7 +88,7 @@ void engine_copy_render_to_host(
         // A training step's loss may have put v_rgb in the float32 raw render.
         const bool half = engine().fwd.raw_rgb16.data_ptr() != nullptr;
         pre = half ? engine().fwd.raw_rgb16 : engine().fwd.raw_rgb;
-        if (app.params.bg != AppearanceBg::None || half) {
+        if (appearance_has_bg(app.params) || half) {
             AppearanceChainParams p = app.params;
             p.cs_enabled = 0;
             p.ppisp = AppearancePpisp::Off;
@@ -221,6 +221,14 @@ void engine_copy_gt_rgb_to_host(TorchTensorView out) {
                              backend::MemcpyKind::DeviceToHost);
         return;
     }
+    if (std::get<1>(t) == 2) {
+        std::vector<uint16_t> halves(n);
+        backend::memcpy_sync(halves.data(), (const void*)std::get<0>(t), n * sizeof(uint16_t),
+                             backend::MemcpyKind::DeviceToHost);
+        const float* table = spirula::half_to_float_table();
+        for (size_t i = 0; i < n; ++i) dst[i] = table[halves[i]];
+        return;
+    }
     std::vector<uint8_t> bytes(n);
     backend::memcpy_sync(bytes.data(), (const void*)std::get<0>(t), n,
                          backend::MemcpyKind::DeviceToHost);
@@ -232,6 +240,13 @@ void engine_copy_gt_alpha_to_host(TorchTensorView out) {
     if (t.data_ptr() == nullptr || std::get<0>(out) == 0) return;
     backend::memcpy_sync((void*)std::get<0>(out), t.data_ptr(),
                t.numel() * sizeof(bool), backend::MemcpyKind::DeviceToHost);
+}
+
+void engine_copy_camera_intrins_to_host(float* out) {
+    const auto& t = engine().camera.intrins;
+    if (t.data_ptr() == nullptr || !out) return;
+    backend::memcpy_sync(out, t.data_ptr(), (size_t)engine().camera.num * sizeof(float4),
+                         backend::MemcpyKind::DeviceToHost);
 }
 
 std::tuple<int64_t, int64_t, int64_t, int64_t> engine_get_gt_depth_shape() {
@@ -280,15 +295,67 @@ void engine_copy_render_depth_normal_to_host(TorchTensorView out) {
                          backend::MemcpyKind::DeviceToHost);
 }
 
+void engine_copy_render_normal_to_host(TorchTensorView out) {
+    auto& normal = std::get<2>(engine().fwd.renders);
+    if (normal.data_ptr() == nullptr || std::get<0>(out) == 0) return;
+    backend::memcpy_sync((void*)std::get<0>(out), normal.data_ptr(),
+                         normal.numel() * sizeof(float3),
+                         backend::MemcpyKind::DeviceToHost);
+}
+
+bool engine_primitive_renders_normal(const std::string& primitive) {
+    return RenderOutput::has_normal(engine_primitive_pixel_type(primitive, true));
+}
+
+
+bool engine_blit_render(int view_camera_model, std::string distortion,
+                        TorchTensorView view_intrins, TorchTensorView view_viewmat,
+                        TorchTensorView view_dist_coeffs, bool show_training_cameras,
+                        bool show_overlay, float grid_dist, float grid_target_x,
+                        float grid_target_y, float grid_target_z,
+                        TorchTensorView out_rgb) {
+    auto& rgb = std::get<0>(engine().fwd.renders);
+    auto& depth = std::get<1>(engine().fwd.renders);
+    auto& Ts = engine().fwd.render_Ts;
+    if (engine().fwd.rgb_fmt != PixelFormat::F32 || engine().camera.num != 1 ||
+        !rgb.data_ptr() || !depth.data_ptr() || !Ts.data_ptr())
+        return false;
+    const int64_t H = engine().camera.height, W = engine().camera.width;
+    auto view = [](const void* p, std::vector<int64_t> shape) {
+        return TorchTensorView{(uint64_t)(uintptr_t)p, (uint32_t)sizeof(float), std::move(shape)};
+    };
+    engine_blit_view("rgb", view(rgb.data_ptr(), {H, W, 3}), view(depth.data_ptr(), {H, W, 1}),
+                     view(Ts.data_ptr(), {H, W, 1}), /*alpha_is_transmittance=*/true,
+                     view_camera_model, std::move(distortion), view_intrins, view_viewmat,
+                     view_dist_coeffs, show_training_cameras, show_overlay, grid_dist,
+                     grid_target_x, grid_target_y, grid_target_z, out_rgb);
+    return true;
+}
+
+
+bool engine_render_sample(int x, int y, float& depth, float& alpha) {
+    auto& d = std::get<1>(engine().fwd.renders);
+    auto& Ts = engine().fwd.render_Ts;
+    const int W = engine().camera.width, H = engine().camera.height;
+    if (!d.data_ptr() || !Ts.data_ptr() || x < 0 || y < 0 || x >= W || y >= H)
+        return false;
+    const size_t i = (size_t)y * (size_t)W + (size_t)x;
+    float T = 1.0f;
+    backend::memcpy_sync(&depth, d.data_ptr() + i, sizeof(float),
+                         backend::MemcpyKind::DeviceToHost);
+    backend::memcpy_sync(&T, Ts.data_ptr() + i, sizeof(float),
+                         backend::MemcpyKind::DeviceToHost);
+    alpha = 1.0f - T;
+    return true;
+}
+
 
 std::vector<std::tuple<std::string, size_t, size_t>> engine_get_pool_breakdown() {
     return DevicePool::global().getBreakdown();
 }
 
-// Same buffers as engine_get_pool_breakdown(), but each row also carries its
-// VRAM category as a string ("splat", "splat x img", "image", "appearance",
-// "viewer", "other") sourced from the pool-slot metadata table -- so Python
-// buckets by an authoritative tag instead of guessing from the key prefix.
+// Same buffers as engine_get_pool_breakdown(), each with its VRAM category's
+// tag from the pool-slot table (to_string in core/PoolSlots.h).
 std::vector<std::tuple<std::string, std::string, size_t, size_t>>
 engine_get_pool_breakdown_categorized() {
     auto raw = DevicePool::global().getBreakdownCategorized();
@@ -298,6 +365,12 @@ engine_get_pool_breakdown_categorized() {
         out.emplace_back(std::get<0>(r), to_string((VramCategory)std::get<1>(r)),
                          std::get<2>(r), std::get<3>(r));
     return out;
+}
+
+void engine_get_isect_peaks(int64_t& pairs, int64_t& isects, int64_t& last_isects) {
+    pairs = engine().isect_peak_pairs;
+    isects = engine().isect_peak_count;
+    last_isects = engine().isect_last_count;
 }
 
 size_t engine_get_scratch_bytes() {

@@ -3,7 +3,8 @@
 #include "app/gui/edit/PointsDoc.h"
 
 #include "i18n/catalog/Edit.h"
-#include "dense/Generation.h"
+#include "i18n/catalog/Dense.h"
+#include "dense/Clouds.h"
 
 #include <cstddef>
 #include <algorithm>
@@ -285,10 +286,31 @@ std::string PointsDoc::default_save_path(int target) const {
     return source_path() == _dataset_dir ? std::string() : source_path();
 }
 
+std::string PointsDoc::copy_dir(int target) const {
+    const std::vector<SaveTarget> t = save_targets();
+    if (target < 0 || target >= (int)t.size()) return {};
+    std::error_code ec;
+    if (t[(size_t)target].folder) {
+        const fs::path sparse = fs::path(_dataset_dir) / "sparse";
+        return fs::is_directory(sparse, ec) ? sparse.string() : std::string();
+    }
+    const std::string dense = spirula::dense::dense_dataset_of(source_path());
+    return dense.empty() ? std::string() : (fs::path(dense) / "dense").string();
+}
+
+int PointsDoc::dense_to_move(int target) const {
+    const std::vector<SaveTarget> t = save_targets();
+    if (target < 0 || target >= (int)t.size() || !t[(size_t)target].folder) return 0;
+    const spirula::Sim3 moved = file_placement();
+    return (int)spirula::sparse_dense_to_move(_dataset_dir, &moved, _baseline).size();
+}
+
 void PointsDoc::save(int target, const std::string& path,
                      std::atomic<int>* progress) {
     const std::vector<SaveTarget> t = save_targets();
     if (target < 0 || target >= (int)t.size()) return;
+    if (!placement_allowed() && !placement().is_identity())
+        throw std::runtime_error(spirula::i18n::msg::dense::edit_source_frame.get());
     if (t[(size_t)target].folder) {
         spirula::SparseKeep keep;
         keep.points = alive_of(kPoints);
@@ -299,7 +321,9 @@ void PointsDoc::save(int target, const std::string& path,
         const spirula::Sim3 moved = file_placement();
         std::error_code ec;
         if (fs::equivalent(path, _dataset_dir, ec)) {
-            spirula::sparse_write_filtered(_dataset_dir, keep, &moved, &_baseline);
+            spirula::sparse_write_filtered(_dataset_dir, keep, &moved, &_baseline, _move_dense);
+        } else if (fs::equivalent(fs::path(path).parent_path(), fs::path(_dataset_dir) / "sparse", ec)) {
+            spirula::sparse_write_model(_dataset_dir, path, keep, &moved, &_baseline);
         } else {
             spirula::sparse_write_copy(_dataset_dir, path, keep, &moved, &_baseline);
             // A copy trains from the same pictures. Best effort: where links
@@ -324,17 +348,18 @@ void PointsDoc::save(int target, const std::string& path,
             _ds.points.rgb.empty() ? nullptr : _ds.points.rgb.data(),
             _ds.points.num(), keep.data(), &moved, coordinates);
     };
-    // A dense cloud is re-signed after the edit, or training refuses it.
-    std::string dense_dataset;
-    spirula::dense::ArtifactFiles dense;
-    if (spirula::dense::edited_artifact(path, dense_dataset, dense)) {
-        const fs::path part = dense.cloud.parent_path() / "roma-edit.part";
+    std::error_code ec;
+    if (spirula::dense::dense_dataset_of(path).empty()) write(path, spirula::PlyCoordinates::Float32);
+    else if (fs::equivalent(path, source_path(), ec)) {
+        const fs::path part = fs::path(path).parent_path() / ".edit.part";
         write(part.string(), spirula::PlyCoordinates::Float64);
-        spirula::dense::commit_edit(dense_dataset, dense, part, alive_count_of(kPoints));
-    } else {
-        write(path, spirula::PlyCoordinates::Float32);
-    }
+        spirula::dense::commit_edit(path, part);
+    } else write(path, spirula::PlyCoordinates::Float64);
     if (progress) (*progress)++;
+}
+
+bool PointsDoc::placement_allowed() const {
+    return spirula::dense::dense_dataset_of(source_path()).empty();
 }
 
 }  // namespace gui

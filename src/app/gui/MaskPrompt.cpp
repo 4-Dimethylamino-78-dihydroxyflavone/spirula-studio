@@ -18,10 +18,6 @@ namespace gui {
 
 namespace {
 
-// GuiApp.cpp's kOk and kErr, so the picker reads the same on both screens.
-const ImVec4 kPickerOk(0.35f, 0.85f, 0.45f, 1.0f);
-const ImVec4 kPickerErr(1.0f, 0.42f, 0.42f, 1.0f);
-
 // Terms stay in English for SAM 3; labels follow the interface language.
 const std::vector<MaskSubject>& subjects_impl() {
     static const std::vector<MaskSubject> v = {
@@ -63,6 +59,25 @@ const std::vector<MaskSubject>& subjects_impl() {
     return v;
 }
 
+// What moves, or shows something at the wrong depth: no feature point holds
+// still on it, though training can still learn its colour.
+const std::vector<MaskSubject>& feature_subjects_impl() {
+    static const std::vector<MaskSubject> v = {
+        {&dmsg::subj_sky,             "sky"},
+        {&dmsg::subj_cloud,           "cloud"},
+        {&dmsg::subj_water,           "water"},
+        {&dmsg::subj_wave,            "wave"},
+        {&dmsg::subj_fountain,        "fountain"},
+        {&dmsg::subj_reflection,      "reflection"},
+        {&dmsg::subj_mirror,          "mirror"},
+        {&dmsg::subj_window_glass,    "window glass"},
+        {&dmsg::subj_screen,          "screen"},
+        {&dmsg::subj_flag,            "flag"},
+        {&dmsg::subj_tree,            "tree"},
+    };
+    return v;
+}
+
 const std::vector<MaskSubject>& exceptions_impl() {
     static const std::vector<MaskSubject> v = {
         {&dmsg::subj_painting,        "painting"},
@@ -75,16 +90,18 @@ const std::vector<MaskSubject>& exceptions_impl() {
     return v;
 }
 
-// One chip. Highlighted when its term is already in the target field, which
-// makes the palette double as a readout of what the field says.
+// One chip, filled with the accent while its term is in the target field, so
+// the palette doubles as a readout of what the field says.
 bool chip(const MaskSubject& s, std::string& target) {
     const bool on = prompt_has_term(target, s.term);
     if (on) {
-        const ImVec4& c = ImGui::GetStyle().Colors[ImGuiCol_ButtonActive];
-        ImGui::PushStyleColor(ImGuiCol_Button, c);
+        ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHovered);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentActive);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
     }
     const bool hit = ui::SmallButton(*s.label);
-    if (on) ImGui::PopStyleColor();
+    if (on) ImGui::PopStyleColor(4);
     if (hit) prompt_toggle_term(target, s.term);
     return hit;
 }
@@ -114,11 +131,13 @@ bool chip_row(const std::vector<MaskSubject>& group, std::string& target) {
 bool class_chip(const char* name, std::string& target) {
     const bool on = prompt_has_term(target, name);
     if (on) {
-        const ImVec4& c = ImGui::GetStyle().Colors[ImGuiCol_ButtonActive];
-        ImGui::PushStyleColor(ImGuiCol_Button, c);
+        ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccentHovered);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, kAccentActive);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
     }
     const bool hit = ui::SmallButtonRaw(name);
-    if (on) ImGui::PopStyleColor();
+    if (on) ImGui::PopStyleColor(4);
     if (hit) prompt_toggle_term(target, name);
     return hit;
 }
@@ -129,6 +148,7 @@ const std::vector<MaskSubject>& mask_subjects() { return subjects_impl(); }
 const std::vector<MaskSubject>& mask_exception_subjects() {
     return exceptions_impl();
 }
+const std::vector<MaskSubject>& mask_feature_subjects() { return feature_subjects_impl(); }
 
 bool prompt_has_term(const std::string& prompt, const char* term) {
     const std::string want = lower_term(trim_term(term));
@@ -152,8 +172,9 @@ void prompt_toggle_term(std::string& prompt, const char* term) {
 
 bool draw_subject_palette(std::string& prompt, std::string& negative,
                           bool keep_subject) {
-    if (!ui::TreeNode(dmsg::mask_subjects)) return false;
+    const bool open = ui::TreeNode(dmsg::mask_subjects);
     ui::help_on_hover(dmsg::mask_subjects_help);
+    if (!open) return false;
 
     // Each group is headed by the label of the field it writes into. That is
     // the whole explanation of where a chip's word goes, and it stays correct
@@ -209,6 +230,20 @@ bool draw_class_palette(std::string& target, bool semantic) {
     return edited;
 }
 
+bool draw_feature_palette(std::string& feature_prompt) {
+    // Same label as the subject palette, often in the same window.
+    ImGui::PushID("features");
+    const bool open = ui::TreeNode(dmsg::mask_subjects);
+    ui::help_on_hover(dmsg::mask_subjects_help);
+    bool edited = false;
+    if (open) {
+        edited = chip_row(mask_feature_subjects(), feature_prompt);
+        ImGui::TreePop();
+    }
+    ImGui::PopID();
+    return edited;
+}
+
 bool draw_margin_slider(float& dilate_ratio, float& shrink_ratio, bool keep, float width,
                         bool inline_label) {
     float& ratio = keep ? shrink_ratio : dilate_ratio;
@@ -241,7 +276,8 @@ unsigned int mask_object_color(int object) {
 }
 
 void draw_mask_objects(MaskSettings& settings, long long frame, const std::string& camera,
-                       const std::string& source, bool& edited) {
+                       const std::string& source, bool& edited,
+                       const std::function<void()>& before_clear) {
     ui::Text(dmsg::objects_to_click);
     ui::help_on_hover(dmsg::objects_to_click_help);
 
@@ -256,7 +292,7 @@ void draw_mask_objects(MaskSettings& settings, long long frame, const std::strin
         ImGui::ColorButton("##col", ImGui::ColorConvertU32ToFloat4(col),
                            ImGuiColorEditFlags_NoTooltip |
                                ImGuiColorEditFlags_NoDragDrop,
-                           ImVec2(12, 12));
+                           ImVec2(px(12.0f), px(12.0f)));
         ImGui::SameLine();
         const std::string label =
             (here || elsewhere)
@@ -270,6 +306,7 @@ void draw_mask_objects(MaskSettings& settings, long long frame, const std::strin
         if (here || elsewhere) {
             ImGui::SameLine();
             if (ui::SmallButton(dmsg::object_clear)) {
+                if (before_clear) before_clear();
                 auto& v = settings.clicks;
                 v.erase(std::remove_if(v.begin(), v.end(),
                                        [&](const MaskClick& c) {
@@ -289,6 +326,7 @@ void draw_mask_objects(MaskSettings& settings, long long frame, const std::strin
     if (settings.object_count > 1) {
         ImGui::SameLine();
         if (ui::SmallButton(dmsg::object_clear_all)) {
+            if (before_clear) before_clear();
             auto& v = settings.clicks;
             v.erase(std::remove_if(v.begin(), v.end(),
                                    [&](const MaskClick& c) { return c.source == source; }),
@@ -356,7 +394,7 @@ void draw_mask_model_picker(std::string& model_id, std::string* detector_id,
     const auto& catalog = model_catalog();
     for (size_t i = 0; i < catalog.size(); i++)
         if (model_id == catalog[i].id) model_idx = (int)i;
-    ImGui::SetNextItemWidth(px(260.0f));
+    ImGui::SetNextItemWidth(px(kFieldW));
     if (ui::BeginCombo(dmsg::mask_model, catalog[model_idx].label->get())) {
         for (size_t i = 0; i < catalog.size(); i++) {
             if (!detector_id && catalog[i].kind != MaskModelKind::Sam) continue;
@@ -368,7 +406,8 @@ void draw_mask_model_picker(std::string& model_id, std::string* detector_id,
     }
     const ModelEntry* entry = find_model(model_id);
     if (entry) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + px(560.0f));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() +
+                               std::min(px(560.0f), ImGui::GetContentRegionAvail().x));
         ui::TextDisabled(*entry->blurb);
         ImGui::PopTextWrapPos();
     }
@@ -379,7 +418,7 @@ void draw_mask_model_picker(std::string& model_id, std::string* detector_id,
             detector = &text_detectors().front();
             *detector_id = detector->id;
         }
-        ImGui::SetNextItemWidth(px(260.0f));
+        ImGui::SetNextItemWidth(px(kFieldW));
         if (ui::BeginCombo(dmsg::mask_text_detector, detector->label->get())) {
             for (const TextDetector& d : text_detectors())
                 if (item(*d.label, *d.blurb, detector_is_cached(d), &d == detector))
@@ -394,24 +433,26 @@ void draw_mask_model_picker(std::string& model_id, std::string* detector_id,
     const bool downloading = download.state() == FileDownload::State::Running;
     switch (mask_picker_row(entry != nullptr, cached, downloading)) {
         case PickerRow::GetModel:
-            if (ui::Button(dmsg::mask_get_model)) request_download();
+            ui::BeginCallout("##maskdl");
+            if (ui::DownloadButton(dmsg::mask_get_model)) request_download();
             ImGui::SameLine();
             ui::TextDisabled(dmsg::mask_one_time_download);
+            ui::EndCallout();
             break;
         case PickerRow::Downloading:
             // The overlay is a byte count from curl, not a sentence.
             download_bar(download, download.status());
             ImGui::SameLine();
-            if (ui::Button(dmsg::stop)) download.cancel();
+            if (ui::IconTextButton(dmsg::stop, Icon::Stop)) download.cancel();
             break;
         case PickerRow::Ready:
-            ui::TextColored(kPickerOk, dmsg::mask_model_ready);
+            ui::TextColored(kOk, dmsg::mask_model_ready);
             break;
         case PickerRow::None:
             break;
     }
     if (download.state() == FileDownload::State::Failed)
-        ui::TextColoredWrappedRaw(kPickerErr, download.status());
+        ui::TextColoredWrappedRaw(kErr, download.status());
 }
 
 }  // namespace gui

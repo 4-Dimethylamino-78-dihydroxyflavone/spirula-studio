@@ -100,9 +100,8 @@ int64_t optim_slice_cells(int64_t stride) {
     return n > 0 ? n : grain;
 }
 
-// The lobe fields of a per-cell optimizer's params, and the SH regularizer
-// rescaled to average over a row's SH cells only, as FPBO does; the lobes
-// take none. Returns the SH cells' decay.
+// The lobe fields of a per-cell optimizer's params, and in *decay the SH
+// cells' regularizer per RGB coefficient; the lobes take none.
 struct SbFields {
     uint32_t first;
     float lr;
@@ -111,15 +110,8 @@ struct SbFields {
 SbFields sb_fields(const SbOptimCells& sb, int64_t num_splats, int64_t stride,
                    float l2_reg, float* decay) {
     *decay = 2.0f * l2_reg / (float)(num_splats * 3);  // per RGB coefficient, as fused_adam_step
-    if (sb.first_cell < 0)
-        return {0xffffffffu, 0.0f};
-    const int64_t lobe_cells = stride - sb.first_cell;
-    if (sb.first_cell > stride || lobe_cells % 6 != 0)
-        throw std::runtime_error(
-            "optimizer: spherical-beta cells " +
-            std::to_string(sb.first_cell) + ".." + std::to_string(stride) +
-            " are not whole lobes");
-    return {(uint32_t)sb.first_cell, sb.lr};
+    const uint32_t first = sb.first_in(stride);
+    return {first, sb.first_cell < 0 ? 0.0f : sb.lr};
 }
 
 }  // namespace
@@ -239,7 +231,9 @@ void fused_adam_step_quantized(
     p.ct_features_dc = vkk::or_fallback(color_trust.features_dc);
     p.ct_opacities = vkk::or_fallback(color_trust.opacities);
     p.ct_eps_tr = color_trust.eps_tr;
-    const uint32_t ct = color_trust.enabled ? 1u : 0u;
+    // kColorTrust: 1 linear colour, 2 with sh_relative_step.
+    const uint32_t ct =
+        color_trust.enabled ? (color_trust.sh_relative ? 2u : 1u) : 0u;
     const int64_t slice = optim_slice_cells(stride);
     const uint64_t cell_bytes = bits == 8 ? 2u : 1u;
     const uint64_t b_param = p.param, b_grad = p.grad;
@@ -324,7 +318,9 @@ void fused_adam_step_quantized_value(
     p.ct_features_dc = vkk::or_fallback(color_trust.features_dc);
     p.ct_opacities = vkk::or_fallback(color_trust.opacities);
     p.ct_eps_tr = color_trust.eps_tr;
-    const uint32_t ct = color_trust.enabled ? 1u : 0u;
+    // kColorTrust: 1 linear colour, 2 with sh_relative_step.
+    const uint32_t ct =
+        color_trust.enabled ? (color_trust.sh_relative ? 2u : 1u) : 0u;
     const int64_t slice = optim_slice_cells(stride);
     const uint64_t optim_bytes = optim_bits == 8 ? 2u : 1u;
     const uint64_t value_bytes = value_bits == 16 ? 2u : 1u;
@@ -427,7 +423,7 @@ struct OptimGeoParams {
     uint64_t scales, v_scales, g1_scales, g2_scales;
     uint64_t opacities, v_opacities, g1_opacities, g2_opacities;
     uint64_t features_dc, v_features_dc;
-    uint64_t radii, densify_score, steps, visit_counters;
+    uint64_t radii, densify_score, steps, visit_counters, auxiliary_opacities;
     uint64_t gq_means_packed, gq_means_bounds, gq_quats_packed,
         gq_quats_bounds, gq_scales_packed, gq_scales_bounds, gq_opac_packed,
         gq_opac_bounds, gq_dc_packed, gq_dc_bounds;
@@ -435,6 +431,9 @@ struct OptimGeoParams {
         nq_opacities_packed, nq_dc_packed;
     uint64_t nq_means_bounds, nq_quats_bounds, nq_scales_bounds,
         nq_opacities_bounds, nq_dc_bounds;
+    uint64_t depth_states, depth_information, depth_centers, depth_cameras, depth_angular_bound;
+    float depth_lr, depth_angular_lr;
+    uint32_t has_depth, depth_photo, depth_relative, depth_has_bound;
     float lr_means, lr_quats, lr_scales, lr_opacs, lr_features_dc;
     float max_gauss_ratio, scale_regularization_weight,
         mcmc_opacity_reg_weight, mcmc_scale_reg_weight, erank_reg_weight,
@@ -444,9 +443,10 @@ struct OptimGeoParams {
     int32_t scalar_step;
     uint32_t has_steps, has_densify_score, numel, wgs_per_row, has_visit,
         skip_unrendered_reg;
-    uint32_t _pad0;
+    uint32_t has_auxiliary_opacities;
+    uint32_t surfel, _pad0;
 };
-static_assert(sizeof(OptimGeoParams) == 42 * 8 + 26 * 4,
+static_assert(sizeof(OptimGeoParams) == 48 * 8 + 34 * 4,
               "params layout must match the slang struct");
 
 int64_t tv_numel(const TorchTensorView& tv) {
@@ -491,6 +491,7 @@ void launch_adamtr_rgb_sh(bool is_linear, TorchTensorView param,
                           TorchTensorView exp_avg_sq, TorchTensorView colors,
                           TorchTensorView opacities, float lr, float beta1,
                           float beta2, float eps, float eps_tr,
+                          bool sh_relative_step,
                           float sh_reg_weight, int step, SbOptimCells sb,
                           float grad_scale, bool zero_grad) {
     int64_t colors_numel = tv_numel(colors);
@@ -533,9 +534,10 @@ void launch_adamtr_rgb_sh(bool is_linear, TorchTensorView param,
         p.rgbs = b_rgbs + 12u * splat;
         p.opacities = b_opac + 4u * splat;
         p.num_params = checked_u32_numel(n, "fused_adamtr_rgb_sh_optim");
-        // Spec ID 0 = kIsLinear.
+        // Spec ID 0 = kIsLinear: 2 with sh_relative_step.
+        const uint32_t lin = is_linear ? (sh_relative_step ? 2u : 1u) : 0u;
         vkk::dispatch_flat("optim_color.fused_adamtr_rgb_sh",
-                           backend::vk::SpecList{is_linear ? 1u : 0u}, n, 256,
+                           backend::vk::SpecList{lin}, n, 256,
                            &p, sizeof(p), &p.wgs_per_row);
     }
 }
@@ -568,24 +570,26 @@ void fused_adamtr_linear_rgb_sh_optim(
     TorchTensorView param, TorchTensorView grad, TorchTensorView exp_avg,
     TorchTensorView exp_avg_sq, TorchTensorView colors,
     TorchTensorView opacities, float lr, float beta1, float beta2, float eps,
-    float eps_tr, float sh_reg_weight, int step, SbOptimCells sb,
-    float grad_scale, bool zero_grad
+    float eps_tr, bool sh_relative_step, float sh_reg_weight, int step,
+    SbOptimCells sb, float grad_scale, bool zero_grad
 ) {
     launch_adamtr_rgb_sh(true, param, grad, exp_avg, exp_avg_sq, colors,
                          opacities, lr, beta1, beta2, eps, eps_tr,
-                         sh_reg_weight, step, sb, grad_scale, zero_grad);
+                         sh_relative_step, sh_reg_weight, step, sb, grad_scale,
+                         zero_grad);
 }
 
 void fused_adamtr_rgb_sh_optim(
     TorchTensorView param, TorchTensorView grad, TorchTensorView exp_avg,
     TorchTensorView exp_avg_sq, TorchTensorView colors,
     TorchTensorView opacities, float lr, float beta1, float beta2, float eps,
-    float eps_tr, float sh_reg_weight, int step, SbOptimCells sb,
-    float grad_scale, bool zero_grad
+    float eps_tr, bool sh_relative_step, float sh_reg_weight, int step,
+    SbOptimCells sb, float grad_scale, bool zero_grad
 ) {
     launch_adamtr_rgb_sh(false, param, grad, exp_avg, exp_avg_sq, colors,
                          opacities, lr, beta1, beta2, eps, eps_tr,
-                         sh_reg_weight, step, sb, grad_scale, zero_grad);
+                         sh_relative_step, sh_reg_weight, step, sb, grad_scale,
+                         zero_grad);
 }
 
 void fused_optim_3dgs_geometry(
@@ -602,19 +606,23 @@ void fused_optim_3dgs_geometry(
     const float max_gauss_ratio, const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight, const float mcmc_scale_reg_weight,
     const float erank_reg_weight, const float erank_reg_weight_s3, const float quat_norm_reg_weight,
+    bool surfel,
     const float dc_reg_weight, const float sh_reg_weight,
     const float max_screen_size, const float max_screen_size_penalty,
     bool use_scale_agnostic_mean,
     ColorTrustState color_trust,
     NonShQuantState non_sh,
     SplatVisitState visit,
-    GradQuantBuffers gq,
+    GradQuantBuffers gq, ProjectiveDepthOptim depth,
     int32_t step, DeviceVector<int32_t> per_splat_steps,
-    float grad_scale, bool zero_grad
+    float grad_scale, bool zero_grad, DeviceVector<float> auxiliary_opacities
 ) {
     if (num_splats == 0) return;
 
     OptimGeoParams p{};
+    p.auxiliary_opacities = vkk::or_fallback(auxiliary_opacities.data_ptr());
+    p.has_auxiliary_opacities = auxiliary_opacities.data_ptr() ? 1u : 0u;
+    p.surfel = surfel ? 1u : 0u;
     p.means = (uint64_t)means.data_ptr();
     p.v_means = vkk::or_fallback(v_means.data_ptr());
     p.g1_means = vkk::or_fallback(g1_means.data_ptr());
@@ -639,6 +647,16 @@ void fused_optim_3dgs_geometry(
     p.visit_counters = vkk::or_fallback(visit.counters);
     p.has_visit = visit.counters ? 1u : 0u;
     p.skip_unrendered_reg = visit.skip_unrendered_reg ? 1u : 0u;
+    p.depth_states = vkk::or_fallback(depth.states);
+    p.depth_information = vkk::or_fallback(depth.information);
+    p.depth_centers = vkk::or_fallback(depth.centers);
+    p.depth_cameras = vkk::or_fallback(depth.camera_indices);
+    p.depth_lr = depth.lr; p.depth_angular_lr = depth.angular_lr;
+    p.has_depth = depth.states ? 1u : 0u;
+    p.depth_photo = depth.single_photometric;
+    p.depth_relative = depth.angular_relative;
+    p.depth_angular_bound = vkk::or_fallback(depth.angular_bound);
+    p.depth_has_bound = depth.angular_bound ? 1u : 0u;
 
     uint32_t gq_mask = 0;
     p.gq_means_packed = vkk::or_fallback(gq.means_packed);

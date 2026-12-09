@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -35,15 +36,18 @@ struct PreviewInput {
     app::Pano360Options pano_orient;   // ... and how the run turns it
     std::string mask_dir;              // masks that came with the photos
     bool mask_flipped = false;         // ... painting what to remove (PrepJob::flip_found_masks)
-    float kept_fps = 0.0f;             // the rate a video is extracted at; 0 every frame
+    float kept_fps = 0.0f;             // the rate a video is extracted at; 0 every frame, < 0 none
     bool clip_locked = false;          // the run has read the clip
     std::string lut;                   // the LUT its frames go through, for Details
+    bool tracking = false;             // the run follows the camera through it
+    int file_lenses = -1;              // lenses the file calibrates; -1 not read yet
 };
 
 class SourcePreview {
 public:
     SourcePreview() { _video.set_gate(_gate); }
     ~SourcePreview();
+    std::shared_ptr<DecodeGate> gate() const { return _gate; }
 
     // The input to show, every frame it is selected; cheap when unchanged.
     void show(const PreviewInput& in);
@@ -60,12 +64,23 @@ public:
     // A video playing wants every frame drawn, not the idle rate.
     bool animating() const { return _video.playing(); }
 
+    // As SegmentPanel::show_frame() takes it; none with no photo picked.
+    std::optional<PreviewFrame> selected_frame() const;
+    bool take_selection_changed() {
+        return _photos.take_selection_changed() || _video.take_selection_changed();
+    }
+    void set_mask_preview_open(bool open) { _photos.set_mask_preview_open(open); }
+
     struct Result {
         bool clip_changed = false;
         bool want_gpu = false;
+        bool lens_changed = false;
+        bool use_ffmpeg = false;
+        bool gpu_lost = false;     // as VideoBrowser::Result
+        std::string lost_detail;
     };
     // `clip_*` point at the selected video's clip, null for anything else.
-    Result draw(float height, double* clip_start, double* clip_end);
+    Result draw(float height, double* clip_start, double* clip_end, int* active_lens = nullptr);
     void destroy_gl();
 
 private:

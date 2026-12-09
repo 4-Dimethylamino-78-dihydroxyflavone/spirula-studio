@@ -1,8 +1,13 @@
 // SplatPly.cpp -- see SplatPly.h.
 
+#include "core/BufferedFile.h"
 #include "checkpoint/SplatPly.h"
 
+#include "checkpoint/SplatPlyMetadata.h"
 #include "checkpoint/SplatTransform.h"
+#include "checkpoint/SplatYUp.h"
+#include "checkpoint/RegionCameras.h"
+#include "checkpoint/Resume.h"
 #include "core/SphericalBeta.h"
 
 #include <algorithm>
@@ -10,6 +15,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <iomanip>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -35,7 +43,10 @@ struct PlyHeader {
     bool ok = false;
     bool binary_le = false;
     bool ascii = false;
+    bool y_up = false;
     int64_t num_vertex = 0;
+    std::string primitive;
+    std::string region_camera_hash;
     std::vector<PlyProp> props;
     size_t row_bytes = 0;
     std::streampos data_start = 0;
@@ -82,6 +93,18 @@ PlyHeader read_header(std::istream& f) {
             ss >> tok;
             h.binary_le = tok == "binary_little_endian";
             h.ascii = tok == "ascii";
+        } else if (tok == "comment") {
+            std::string tag;
+            ss >> tag;
+            if (tag == "spirula_roi_cameras") {
+                std::string hash, extra;
+                ss >> hash >> extra;
+                if (!h.region_camera_hash.empty() || hash.empty() || !extra.empty()) hash = "invalid";
+                h.region_camera_hash = std::move(hash);
+            }
+            if (line == "comment spirula_coordinate_system supersplat_y_up") h.y_up = true;
+            if (const auto primitive = primitive_from_ply_comment(line))
+                h.primitive = *primitive;
         } else if (tok == "element") {
             std::string name;
             int64_t count = 0;
@@ -174,11 +197,18 @@ int sb_lobes_from_params(int n_params, const std::string& path) {
 }  // namespace
 
 
-std::string splat_ply_header(int64_t vertices, const ColorBasis& basis) {
+std::string splat_ply_header(int64_t vertices, const ColorBasis& basis,
+                             const std::string& primitive, bool y_up, const std::string& region_camera_hash) {
     std::ostringstream h;
     h << "ply\n";
     h << "format binary_little_endian 1.0\n";
-    h << "element vertex " << vertices << "\n";
+    if (!region_camera_hash.empty()) {
+        if (!valid_region_camera_hash(region_camera_hash)) throw std::runtime_error("invalid partition camera metadata reference");
+        h << "comment spirula_roi_cameras " << region_camera_hash << "\n";
+    }
+    if (primitive == "mip" || primitive == "2dgs") h << "comment SplatRenderMode: " << primitive << "\n";
+    if (y_up) h << "comment spirula_coordinate_system supersplat_y_up\n";
+    h << "element vertex " << std::setfill('0') << std::setw(20) << vertices << "\n";
     h << "property float x\nproperty float y\nproperty float z\n";
     h << "property float nx\nproperty float ny\nproperty float nz\n";
     h << "property float f_dc_0\nproperty float f_dc_1\nproperty float f_dc_2\n";
@@ -220,124 +250,215 @@ bool is_splat_ply(const std::string& path) {
 }
 
 
-SplatCloud read_splat_ply(const std::string& path, bool want_sh) {
+bool splat_ply_y_up(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
-    if (!f) throw std::runtime_error("cannot open " + path);
-    PlyHeader h = read_header(f);
-    if (!h.ok) throw std::runtime_error(path + ": not a readable PLY");
-
-    auto col = [&](const std::string& name) {
-        int i = find_prop(h, name);
-        if (i < 0) throw std::runtime_error(path + ": missing property " + name +
-                                            " (is this a 3D Gaussian Splatting PLY?)");
-        return i;
-    };
-    const int cx = col("x"), cy = col("y"), cz = col("z");
-    const int cq[4] = {col("rot_0"), col("rot_1"), col("rot_2"), col("rot_3")};
-    const int cs[3] = {col("scale_0"), col("scale_1"), col("scale_2")};
-    const int co = col("opacity");
-    const int cd[3] = {col("f_dc_0"), col("f_dc_1"), col("f_dc_2")};
-
-    // f_rest_<i>: red 0..K-1, then green, then blue (channel-major);
-    // sb_params_<f * L + l>: field f of lobe l.
-    std::vector<int> crest, csb;
-    if (want_sh) {
-        for (int i = 0;; i++) {
-            int c = find_prop(h, "f_rest_" + std::to_string(i));
-            if (c < 0) break;
-            crest.push_back(c);
-        }
-        for (int i = 0;; i++) {
-            int c = find_prop(h, "sb_params_" + std::to_string(i));
-            if (c < 0) break;
-            csb.push_back(c);
-        }
-    }
-    SplatCloud out;
-    out.sh_degree = sh_degree_from_rest((int)crest.size(), path);
-    out.sb_lobes = sb_lobes_from_params((int)csb.size(), path);
-    const int64_t K_sh = out.dim_sh() - 1;        // SH coefficients past the DC
-    const int64_t K = out.coeffs();
-    const int64_t K_file = (int64_t)crest.size() / 3;
-    const int L = out.sb_lobes;
-    const int64_t n = h.num_vertex;
-    out.num = n;
-    out.means.resize((size_t)n * 3);
-    out.quats.resize((size_t)n * 4);
-    out.scales.resize((size_t)n * 3);
-    out.opacities.resize((size_t)n);
-    out.features_dc.resize((size_t)n * 3);
-    if (K > 0) out.features_sh.assign((size_t)n * K * 3, 0.0f);
-
-    auto take = [&](int64_t i, const float* v) {
-        out.means[i*3+0] = v[cx]; out.means[i*3+1] = v[cy]; out.means[i*3+2] = v[cz];
-        for (int k = 0; k < 4; k++) out.quats[i*4+k] = v[cq[k]];
-        for (int k = 0; k < 3; k++) out.scales[i*3+k] = v[cs[k]];
-        out.opacities[i] = v[co];
-        for (int k = 0; k < 3; k++) out.features_dc[i*3+k] = v[cd[k]];
-        // Channel-major in the file, coefficient-major in the engine.
-        for (int ch = 0; ch < 3 && K_sh > 0; ch++)
-            for (int64_t j = 0; j < K_sh; j++)
-                out.features_sh[(i * K + j) * 3 + ch] = v[crest[(size_t)(ch * K_file + j)]];
-        float* lobes = L > 0 ? &out.features_sh[(size_t)((i * K + K_sh) * 3)] : nullptr;
-        for (int f = 0; f < sb::kLobeFloats && L > 0; f++)
-            for (int l = 0; l < L; l++)
-                lobes[l * sb::kLobeFloats + f] = v[csb[(size_t)(f * L + l)]];
-    };
-
-    if (h.ascii) {
-        f.clear();
-        f.seekg(h.data_start);
-        std::vector<float> vals(h.props.size());
-        for (int64_t i = 0; i < n; i++) {
-            for (size_t k = 0; k < h.props.size(); k++)
-                if (!(f >> vals[k]))
-                    throw std::runtime_error(path + ": truncated vertex data");
-            take(i, vals.data());
-        }
-        return out;
-    }
-
-    f.clear();
-    f.seekg(h.data_start);
-    // Row-blocked read: a large model is hundreds of MB and one read() per
-    // vertex is most of the load time.
-    const int64_t kRows = 1 << 14;
-    std::vector<uint8_t> raw((size_t)h.row_bytes * kRows);
-    std::vector<float> vals(h.props.size());
-    for (int64_t row = 0; row < n; row += kRows) {
-        const int64_t nr = std::min(kRows, n - row);
-        f.read((char*)raw.data(), (std::streamsize)(nr * (int64_t)h.row_bytes));
-        if (!f) throw std::runtime_error(path + ": truncated vertex data");
-        for (int64_t i = 0; i < nr; i++) {
-            const uint8_t* r = raw.data() + (size_t)i * h.row_bytes;
-            for (size_t k = 0; k < h.props.size(); k++)
-                vals[k] = read_scalar(r, h.props[k]);
-            take(row + i, vals.data());
-        }
-    }
-    return out;
+    return f && read_header(f).y_up;
 }
 
 
-void write_splat_ply(const SplatCloud& c, const std::string& path,
-                     const uint8_t* keep, const SplatTransform* moved) {
+namespace {
+
+// The vertex rows of a splat PLY, read front to back in runs: the one parser
+// behind read_splat_ply and read_splat_ply_chunks.
+class SplatRowReader {
+public:
+    SplatRowReader(const std::string& path, bool want_sh)
+        : _path(path), _f(path, std::ios::binary) {
+        if (!_f) throw std::runtime_error("cannot open " + path);
+        _h = read_header(_f);
+        if (!_h.ok) throw std::runtime_error(path + ": not a readable PLY");
+        auto col = [&](const std::string& name) {
+            int i = find_prop(_h, name);
+            if (i < 0) throw std::runtime_error(path + ": missing property " + name +
+                                                " (is this a 3D Gaussian Splatting PLY?)");
+            return i;
+        };
+        _cx = col("x"); _cy = col("y"); _cz = col("z");
+        for (int k = 0; k < 4; k++) _cq[k] = col("rot_" + std::to_string(k));
+        for (int k = 0; k < 3; k++) _cs[k] = col("scale_" + std::to_string(k));
+        _co = col("opacity");
+        for (int k = 0; k < 3; k++) _cd[k] = col("f_dc_" + std::to_string(k));
+
+        // f_rest_<i>: red 0..K-1, then green, then blue (channel-major);
+        // sb_params_<f * L + l>: field f of lobe l.
+        if (want_sh) {
+            for (int i = 0;; i++) {
+                int c = find_prop(_h, "f_rest_" + std::to_string(i));
+                if (c < 0) break;
+                _crest.push_back(c);
+            }
+            for (int i = 0;; i++) {
+                int c = find_prop(_h, "sb_params_" + std::to_string(i));
+                if (c < 0) break;
+                _csb.push_back(c);
+            }
+        }
+        _shape.primitive = _h.primitive;
+        _shape.region_camera_hash = _h.region_camera_hash;
+        _shape.sh_degree = sh_degree_from_rest((int)_crest.size(), path);
+        _shape.sb_lobes = sb_lobes_from_params((int)_csb.size(), path);
+        _shape.num = _h.num_vertex;
+        _K_sh = _shape.dim_sh() - 1;        // SH coefficients past the DC
+        _K = _shape.coeffs();
+        _K_file = (int64_t)_crest.size() / 3;
+        _vals.resize(_h.props.size());
+        _f.clear();
+        _f.seekg(_h.data_start);
+    }
+
+    // The file's count, basis and primitive; no rows.
+    const SplatCloud& shape() const { return _shape; }
+
+    void read_sample(SplatCloud& dst, int64_t limit, const std::function<bool()>& cancelled) {
+        if (cancelled && cancelled()) return;
+        dst = shape();
+        dst.num = std::min(dst.num, limit);
+        size(dst, dst.num);
+        // ASCII has no row offsets. Its preview uses the first rows.
+        if (_h.binary_le && uint64_t(_h.num_vertex) >
+            uint64_t(std::numeric_limits<std::streamoff>::max() - std::streamoff(_h.data_start)) / _h.row_bytes)
+            throw std::runtime_error(_path + ": invalid binary vertex count");
+        const int64_t block = dst.num == _h.num_vertex ? 4096 : std::clamp<int64_t>(dst.num / 1024, 32, 4096);
+        for (int64_t i = 0; i < dst.num; i += block) {
+            if (cancelled && cancelled()) { dst = {}; return; }
+            if (_h.binary_le && dst.num < _h.num_vertex) {
+                const int64_t row = (_h.num_vertex / dst.num) * i + (_h.num_vertex % dst.num) * i / dst.num;
+                _f.seekg(_h.data_start + std::streamoff(row * _h.row_bytes));
+            }
+            read(dst, i, std::min(block, dst.num - i));
+        }
+    }
+
+    // Sizes dst's arrays for n rows of this file's basis.
+    void size(SplatCloud& dst, int64_t n) const {
+        dst.means.resize((size_t)n * 3);
+        dst.quats.resize((size_t)n * 4);
+        dst.scales.resize((size_t)n * 3);
+        dst.opacities.resize((size_t)n);
+        dst.features_dc.resize((size_t)n * 3);
+        dst.features_sh.resize(_K > 0 ? (size_t)(n * _K * 3) : 0);
+    }
+
+    // The next nr rows of the file into dst's rows [at, at + nr).
+    void read(SplatCloud& dst, int64_t at, int64_t nr) {
+        if (_h.ascii) {
+            for (int64_t i = 0; i < nr; i++) {
+                for (size_t k = 0; k < _h.props.size(); k++)
+                    if (!(_f >> _vals[k]))
+                        throw std::runtime_error(_path + ": truncated vertex data");
+                take(dst, at + i, _vals.data());
+            }
+            return;
+        }
+        // Row-blocked: one read() per vertex is most of a large model's load time.
+        const int64_t kRows = std::max<int64_t>(1, std::min<int64_t>(nr, kFileBufferBytes / _h.row_bytes));
+        _raw.resize((size_t)_h.row_bytes * kRows);
+        _next.resize(_raw.size());
+        auto read_next = [&](int64_t m) {
+            _f.read((char*)_next.data(), (std::streamsize)(m * (int64_t)_h.row_bytes));
+            if (!_f) throw std::runtime_error(_path + ": truncated vertex data");
+        };
+        read_next(std::min(kRows, nr));
+        std::future<void> pending;
+        for (int64_t done = 0; done < nr; done += kRows) {
+            const int64_t m = std::min(kRows, nr - done);
+            if (pending.valid()) pending.get();
+            _raw.swap(_next);
+            if (done + m < nr)
+                pending = std::async(std::launch::async, read_next, std::min(kRows, nr-done-m));
+#pragma omp parallel if(m >= 4096) num_threads(8)
+            {
+                std::vector<float> vals(_h.props.size());
+#pragma omp for schedule(static)
+                for (int64_t i = 0; i < m; i++) {
+                    const uint8_t* r = _raw.data() + (size_t)i * _h.row_bytes;
+                    for (size_t k = 0; k < _h.props.size(); k++)
+                        vals[k] = read_scalar(r, _h.props[k]);
+                    take(dst, at + done + i, vals.data());
+                }
+            }
+        }
+    }
+
+private:
+    void take(SplatCloud& out, int64_t i, const float* v) const {
+        const int64_t K = _K, K_sh = _K_sh;
+        const int L = _shape.sb_lobes;
+        out.means[i*3+0] = v[_cx]; out.means[i*3+1] = v[_cy]; out.means[i*3+2] = v[_cz];
+        for (int k = 0; k < 4; k++) out.quats[i*4+k] = v[_cq[k]];
+        for (int k = 0; k < 3; k++) out.scales[i*3+k] = v[_cs[k]];
+        out.opacities[i] = v[_co];
+        for (int k = 0; k < 3; k++) out.features_dc[i*3+k] = v[_cd[k]];
+        // Channel-major in the file, coefficient-major in the engine.
+        for (int ch = 0; ch < 3 && K_sh > 0; ch++)
+            for (int64_t j = 0; j < K_sh; j++)
+                out.features_sh[(i * K + j) * 3 + ch] = v[_crest[(size_t)(ch * _K_file + j)]];
+        float* lobes = L > 0 ? &out.features_sh[(size_t)((i * K + K_sh) * 3)] : nullptr;
+        for (int f = 0; f < sb::kLobeFloats && L > 0; f++)
+            for (int l = 0; l < L; l++)
+                lobes[l * sb::kLobeFloats + f] = v[_csb[(size_t)(f * L + l)]];
+        if (_h.y_up)
+            _y_up.apply(&out.means[i*3], &out.quats[i*4],
+                        K > 0 ? &out.features_sh[i*K*3] : nullptr, out.basis(), true);
+    }
+
+    SplatYUp _y_up;
+    std::string _path;
+    std::ifstream _f;
+    PlyHeader _h;
+    SplatCloud _shape;
+    int _cx = 0, _cy = 0, _cz = 0, _cq[4] = {}, _cs[3] = {}, _co = 0, _cd[3] = {};
+    std::vector<int> _crest, _csb;
+    int64_t _K_sh = 0, _K = 0, _K_file = 0;
+    std::vector<float> _vals;
+    std::vector<uint8_t> _raw, _next;
+};
+
+}  // namespace
+
+SplatCloud splat_ply_shape(const std::string& path) {
+    return SplatRowReader(path, true).shape();
+}
+
+SplatCloud read_splat_ply(const std::string& path, bool want_sh) {
+    SplatRowReader r(path, want_sh);
+    SplatCloud out = r.shape();
+    r.size(out, out.num);
+    r.read(out, 0, out.num);
+    return out;
+}
+
+SplatCloud read_splat_ply_sample(const std::string& path, int limit, bool want_sh,
+                                 const std::function<bool()>& cancelled) {
+    SplatRowReader reader(path, want_sh);
+    SplatCloud sample;
+    reader.read_sample(sample, std::max(0, limit), cancelled);
+    return sample;
+}
+
+void read_splat_ply_chunks(
+    const std::string& path, int64_t chunk_rows,
+    const std::function<void(const SplatCloud&, int64_t, int64_t)>& fn, bool want_sh) {
+    if (chunk_rows <= 0) throw std::runtime_error("read_splat_ply_chunks: chunk_rows <= 0");
+    SplatRowReader r(path, want_sh);
+    const int64_t total = r.shape().num;
+    SplatCloud c = r.shape();
+    for (int64_t first = 0; first < total; first += chunk_rows) {
+        c.num = std::min(chunk_rows, total - first);
+        r.size(c, c.num);
+        r.read(c, 0, c.num);
+        fn(c, first, total);
+    }
+}
+
+
+void write_splat_ply_rows(const SplatCloud& c, std::ostream& ply, std::vector<float>& buf,
+                              const uint8_t* keep, const SplatTransform* moved) {
     const ColorBasis basis = c.basis();
     const int64_t K = c.coeffs();
-    int64_t kept = c.num;
-    if (keep) {
-        kept = 0;
-        for (int64_t i = 0; i < c.num; i++) kept += keep[i] ? 1 : 0;
-    }
-    std::error_code ec;
-    fs::create_directories(fs::path(path).parent_path(), ec);
-    std::ofstream ply(path, std::ios::binary);
-    if (!ply) throw std::runtime_error("cannot open for writing: " + path);
-    ply << splat_ply_header(kept, basis);
-
     const int row_floats = splat_ply_row_floats(basis);
-    constexpr int kRowsPerFlush = 1024;
-    std::vector<float> buf((size_t)row_floats * kRowsPerFlush);
+    const int kRowsPerFlush = (int)std::max<size_t>(1, kFileBufferBytes / (row_floats * sizeof(float)));
+    buf.resize((size_t)row_floats * kRowsPerFlush);
     int rows = 0;
     auto flush = [&] {
         if (!rows) return;
@@ -372,18 +493,84 @@ void write_splat_ply(const SplatCloud& c, const std::string& path,
         if (++rows == kRowsPerFlush) flush();
     }
     flush();
-    ply.flush();
+    if (!ply) throw std::runtime_error("failed to write splat PLY rows");
+}
+
+void write_splat_ply(const SplatCloud& c, const std::string& path,
+                     const uint8_t* keep, const SplatTransform* moved) {
+    int64_t kept = c.num;
+    if (keep) {
+        kept = 0;
+        for (int64_t i = 0; i < c.num; i++) kept += keep[i] ? 1 : 0;
+    }
+    std::error_code ec;
+    fs::create_directories(fs::path(path).parent_path(), ec);
+    BufferedOutputFile ply(path, std::ios::binary);
+    if (!ply) throw std::runtime_error("cannot open for writing: " + path);
+    ply << splat_ply_header(kept, c.basis(), c.primitive);
+    std::vector<float> buffer;
+    write_splat_ply_rows(c, ply, buffer, keep, moved);
+    ply.close();
     if (!ply) throw std::runtime_error("write failed: " + path);
+}
+
+void transform_splat_ply(const std::string& source, const std::string& destination,
+                          const Sim3& transform) {
+    std::error_code ec;
+    if (fs::equivalent(source, destination, ec))
+        throw std::runtime_error("splat PLY transform requires a separate output");
+    SplatRowReader reader(source, true);
+    SplatCloud chunk = reader.shape();
+    const int64_t total = chunk.num;
+    const int64_t chunk_rows = 65536;
+    const SplatTransform moved(transform, chunk.basis());
+    BufferedOutputFile ply(destination, std::ios::binary);
+    std::vector<float> buffer;
+    if (!ply) throw std::runtime_error("cannot open for writing: " + destination);
+    ply << splat_ply_header(total, chunk.basis(), chunk.primitive);
+    for (int64_t first = 0; first < total; first += chunk_rows) {
+        chunk.num = std::min(chunk_rows, total - first);
+        reader.size(chunk, chunk.num);
+        reader.read(chunk, 0, chunk.num);
+        write_splat_ply_rows(chunk, ply, buffer, nullptr, &moved);
+    }
+    ply.close();
+    if (!ply) throw std::runtime_error("write failed: " + destination);
 }
 
 
 std::pair<std::string, std::string> find_splat_ply(const std::string& path) {
     const fs::path p(path);
     std::error_code ec;
-    if (fs::is_regular_file(p, ec) && p.extension() == ".ply")
-        return {p.string(), p.parent_path().parent_path().string()};
+    if (fs::is_regular_file(p, ec) && p.extension() == ".ply") {
+        const fs::path parent = p.parent_path();
+        return {p.string(), parent.extension() == ".ckpt"
+                                ? parent.parent_path().string() : parent.string()};
+    }
+    auto ply_in = [&](const fs::path& dir) -> fs::path {
+        if (fs::is_regular_file(dir / "splat.ply", ec)) return dir / "splat.ply";
+        fs::path candidate;
+        for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->is_regular_file(ec) && it->path().extension() == ".ply" &&
+                is_splat_ply(it->path().string())) {
+                if (!candidate.empty()) return {};
+                candidate = it->path();
+            }
+        }
+        return ec ? fs::path{} : candidate;
+    };
+    if (p.extension() == ".tar" || fs::is_directory(p, ec)) {
+        try {
+            const auto checkpoint = ckpt::resolve_checkpoint(p);
+            fs::path ply = checkpoint.tar_path;
+            ply.replace_extension(".ply");
+            if (!fs::is_regular_file(ply, ec)) ply = checkpoint.ckpt_dir / "splat.ply";
+            if (fs::is_regular_file(ply, ec)) return {ply.string(), checkpoint.run_dir.string()};
+        } catch (const std::exception&) {}
+    }
     if (fs::is_regular_file(p / "splat.ply", ec))
-        return {(p / "splat.ply").string(), p.parent_path().string()};
+        return {(p / "splat.ply").string(), p.extension() == ".ckpt"
+                                                ? p.parent_path().string() : p.string()};
     if (fs::is_directory(p, ec)) {
         // A run directory: the newest checkpoint under it that has one.
         std::vector<fs::path> ckpts;
@@ -395,8 +582,14 @@ std::pair<std::string, std::string> find_splat_ply(const std::string& path) {
         }
         std::sort(ckpts.begin(), ckpts.end());
         for (auto it = ckpts.rbegin(); it != ckpts.rend(); ++it)
-            if (fs::is_regular_file(*it / "splat.ply", ec))
-                return {(*it / "splat.ply").string(), p.string()};
+            if (const fs::path ply = ply_in(*it); !ply.empty())
+                return {ply.string(), p.string()};
+        const fs::path named = p / (p.filename().string() + ".ply");
+        if (fs::is_regular_file(named, ec) && is_splat_ply(named.string()))
+            return {named.string(), p.string()};
+        if (const fs::path ply = ply_in(p); !ply.empty())
+            return {ply.string(), p.extension() == ".ckpt"
+                                      ? p.parent_path().string() : p.string()};
     }
     throw std::runtime_error("no splat.ply found under " + path);
 }

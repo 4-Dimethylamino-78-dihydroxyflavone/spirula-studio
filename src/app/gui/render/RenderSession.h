@@ -26,6 +26,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -75,7 +76,7 @@ public:
 
     // Where file pickers come from: the owner has the dialog. `kind` is
     // what the answer is for (Pick).
-    enum class Pick { SaveProject = 0, OpenProject, Output, AddModel };
+    enum class Pick { SaveProject = 0, OpenProject, Output, AddModel, Background };
     void set_pick(std::function<void(Pick, const std::string& start,
                                      const std::string& suggested)> f) {
         _pick = std::move(f);
@@ -127,6 +128,18 @@ public:
     std::string suggested_output_name() const;
     // Rendering: the owner keeps the pane's model where it is meanwhile.
     bool exporting() const { return _job.state != Job::Idle; }
+    // The export that ended since the last call: whether it was written, and
+    // its path or the error. Cancelled ones are not reported.
+    struct ExportEnd {
+        bool ok = false;
+        std::string text;
+    };
+    bool take_export_end(ExportEnd& out) {
+        if (!_export_end) return false;
+        out = std::move(*_export_end);
+        _export_end.reset();
+        return true;
+    }
     // Playing back or exporting: the window keeps drawing.
     bool animating() const;
 
@@ -231,9 +244,6 @@ private:
 
     // ---- frames ----
     FrameSpec frame_spec(double t, int W, int H, bool photo);
-    bool fx_frame(Transition kind, bool camera, int source, const FrameSpec& f, LayerFx& x);
-    void side_effect(FrameSpec& f, LayerSpec& l, Transition kind, double u, bool in,
-                     const float param[2], const float colour[3], bool camera, bool edge);
     void preview_size(float box_w, float box_h, int& W, int& H) const;
     void request_preview();
 
@@ -302,6 +312,10 @@ private:
     std::string _sources_sig;
     void take_up_from_view();
     std::vector<SourceInfo> _sources;
+    // The backdrop line: the first model's sky, and whether every model has
+    // one; read from their checkpoints again only when the models change.
+    std::string _sky_for, _sky_line;
+    bool _sky_all = false;
     spirula::Sim3 _w2s;
     std::string _project_path;
     std::string _saved_json;             // what _project_path holds
@@ -437,6 +451,7 @@ private:
     std::vector<std::string> _log;
     std::string _status;
     bool _status_err = false, _status_done = false;
+    std::optional<ExportEnd> _export_end;
 };
 
 }  // namespace render

@@ -1,12 +1,5 @@
-// FPBO against the non-fused optimizer path (fused_optim_3dgs_geometry + the
-// DC/SH kernels): one step from identical state and identical world gradients
-// must move every splat parameter the same way, or a dataset large enough to
-// pick the split-batch path trains under a different update law. Self-checking
-// on either backend, and on Vulkan again with spherical-beta lobes in the
-// colour rows; `v_splats_screen` is zeroed so the fused projection-backward
-// half contributes nothing and only the optimizers differ.
-//
-//   ./fpbo_split_parity
+// Fused and separate optimizers must agree from identical state and data gradients.
+// Zero screen gradients isolate the optimizer from projection backward.
 
 #include <backend/tests/DistortionFixture.h>
 #include <kernels/optim/FusedProjectionBwdOptim.cuh>
@@ -172,13 +165,18 @@ static int run(int lobes) {
                     (long long)worst_i, ok ? "ok" : "MISMATCH");
     };
 
-    struct Cfg { int level; bool ctl; };
-    const Cfg cfgs[] = {{0, false}, {0, true}, {1, false}, {1, true}};
+    // ctl: 0 display-encoded, 1 linear colour, 2 linear with sh_relative_step.
+    struct Cfg { int level; int ctl; };
+    const Cfg cfgs[] = {{0, 0}, {0, 1}, {0, 2}, {1, 0}, {1, 1}, {1, 2}};
 
     for (const Cfg& cfg : cfgs) {
         const bool level1 = cfg.level == 1;
+        const bool rel = cfg.ctl == 2;
+        // The relative SH rail is the DC rail times kLrSh / lr_dc; equal rates
+        // keep the paths' one-step-apart opacities inside the tolerance.
+        const float lr_dc = rel ? kLrSh : kLrDc;
         std::printf("lobes %d, level %d, color_trust_linear %d\n", lobes,
-                    cfg.level, (int)cfg.ctl);
+                    cfg.level, cfg.ctl);
         backend::memset_sync(d_radii, 0, N * sizeof(float));
 
         // ---- fused path ----
@@ -256,21 +254,32 @@ static int run(int lobes) {
             shv_b = ttv(f_shv_b, {NB, 2});
         }
 
+        std::vector<float4> depth_rows(N,{1,.002f,.0001f,8});
+        auto depth_centers = upload(std::vector<float4>{{0,0,-4,1},{0,0,-5,1}});
+        auto depth_cameras = upload(std::vector<int32_t>{0,1});
+        auto f_depth_rows = upload(depth_rows), s_depth_rows = upload(depth_rows);
+        auto depth_information = upload(std::vector<float>(N,100));
+        ProjectiveDepthOptim f_depth{f_depth_rows,depth_information,depth_centers,depth_cameras,
+                                    .01f,.0005f,false,false};
+        auto depth_bound = upload(std::vector<float>(N,50));
+        f_depth.angular_bound = depth_bound;
+        ProjectiveDepthOptim s_depth = f_depth; s_depth.states = s_depth_rows;
+
         float* f_score = upload(std::vector<float>(N, 0.f));
         fused_projection_bwd_optimizer_3dgs(
             N, basis, splats, ttv(d_vm, {C, 16}), ttv(d_intr, {C, 4}), W, H,
             "PINHOLE", dist_fixture::kTierNames[0],
             ttv(d_dist, {C, kCameraDistortionParams}), DeviceVector<int32_t>{},
             DeviceVector<int32_t>{}, aabb, v_world, v_screen, g1_world,
-            g2_world, shq, shq_b, shv, shv_b, f_non_sh, SplatVisitState{}, radii,
+            g2_world, shq, shq_b, shv, shv_b, f_non_sh, SplatVisitState{}, f_depth, radii,
             dv<float>(f_score, N), kLrMeans, kLrQuats,
-            kLrScales, kLrOpacs, kLrDc, kLrSh, kLrSb,
+            kLrScales, kLrOpacs, lr_dc, kLrSh, kLrSb,
             /*max_gauss_ratio=*/10.f,
             /*scale_reg=*/0.1f, /*mcmc_op=*/0.01f, /*mcmc_scale=*/0.01f,
-            /*erank=*/0.1f, /*erank_s3=*/0.02f, /*quat_norm=*/0.01f, kDcReg,
+            /*erank=*/0.1f, /*erank_s3=*/0.02f, /*quat_norm=*/0.01f, /*surfel=*/false, kDcReg,
             kShReg, /*max_screen_size=*/0.02f, /*max_screen_size_penalty=*/1.f,
-            /*use_scale_agnostic_mean=*/false, cfg.ctl, kEpsTr, kStep,
-            cfg.level);
+            /*use_scale_agnostic_mean=*/false, cfg.ctl != 0, kEpsTr, rel,
+            kStep, cfg.level);
         backend::device_synchronize();
         if (const char* err = backend::last_error()) {
             std::fprintf(stderr, "fpbo: %s\n", err);
@@ -294,10 +303,11 @@ static int run(int lobes) {
         }
 
         ColorTrustState color_trust{};
-        color_trust.enabled = cfg.ctl;
+        color_trust.enabled = cfg.ctl != 0;
         color_trust.eps_tr = kEpsTr;
         color_trust.features_dc = s_dc;
         color_trust.opacities = s_opac;
+        const ColorTrustState sh_trust = color_trust.for_sh(rel, kLrSh, lr_dc);
 
         NonShQuantState s_non_sh{};
         uint8_t* s_shq = nullptr;
@@ -342,14 +352,14 @@ static int run(int lobes) {
             dv<float>(s_opac, N), dv<float>(s_v[3], N), dv<float>(s_g1[3], N),
             dv<float>(s_g2[3], N), dv<float3>(s_dc, N), dv<float3>(s_v[4], N),
             radii, dv<float>(s_score, N), kLrMeans, kLrQuats, kLrScales,
-            kLrOpacs, kLrDc, /*max_gauss_ratio=*/10.f, /*scale_reg=*/0.1f,
+            kLrOpacs, lr_dc, /*max_gauss_ratio=*/10.f, /*scale_reg=*/0.1f,
             /*mcmc_op=*/0.01f, /*mcmc_scale=*/0.01f, /*erank=*/0.1f,
-            /*erank_s3=*/0.02f, /*quat_norm=*/0.01f, kDcReg, kShReg,
+            /*erank_s3=*/0.02f, /*quat_norm=*/0.01f, /*surfel=*/false, kDcReg, kShReg,
             /*max_screen_size=*/0.02f, /*max_screen_size_penalty=*/1.f,
             /*use_scale_agnostic_mean=*/false, color_trust, s_non_sh,
             SplatVisitState{},
-            GradQuantBuffers{}, kStep, DeviceVector<int32_t>(),
-            /*grad_scale=*/1.f, /*zero_grad=*/false);
+            GradQuantBuffers{}, s_depth, kStep, DeviceVector<int32_t>(),
+            /*grad_scale=*/1.f, /*zero_grad=*/false, {});
 
         // The engine's dispatch: quantized state folds DC into the geometry
         // kernel, fp32 splits it into the trust-region or plain Adam kernel.
@@ -358,14 +368,14 @@ static int run(int lobes) {
                 fused_adamtr_linear_rgb_optim(
                     ttv(s_dc, {N, 3}), ttv(s_v[4], {N, 3}),
                     ttv(s_g1[4], {N, 3}), ttv(s_g2[4], {N, 3}),
-                    ttv(s_opac, {N, 1}), kLrDc, 0.9f, 0.999f, 1e-15f, kEpsTr,
+                    ttv(s_opac, {N, 1}), lr_dc, 0.9f, 0.999f, 1e-15f, kEpsTr,
                     kDcReg, kShReg, kStep, 1.f, false);
                 fused_adamtr_linear_rgb_sh_optim(
                     ttv(s_sh, {N, NUM_SH, 3}), ttv(s_v[5], {N, NUM_SH, 3}),
                     ttv(s_g1[5], {N, NUM_SH, 3}), ttv(s_g2[5], {N, NUM_SH, 3}),
                     ttv(s_dc, {N, 3}), ttv(s_opac, {N, 1}), kLrSh, 0.9f,
-                    0.999f, 1e-15f, kEpsTr, kShReg, kStep, sb_cells, 1.f,
-                    false);
+                    0.999f, 1e-15f, sh_trust.eps_tr, rel, kShReg, kStep,
+                    sb_cells, 1.f, false);
             } else {
                 // FPBO applies 2*dc_reg/3 per splat; fused_adam_step divides
                 // l2_reg by the parameter count, so pre-multiply by N.
@@ -373,7 +383,7 @@ static int run(int lobes) {
                                 DeviceTensorFloatND(ttv(s_v[4], {N, 3, 1})),
                                 DeviceTensorFloatND(ttv(s_g1[4], {N, 3, 1})),
                                 DeviceTensorFloatND(ttv(s_g2[4], {N, 3, 1})),
-                                kLrDc, kStep, DeviceVector<int32_t>(),
+                                lr_dc, kStep, DeviceVector<int32_t>(),
                                 kDcReg * (float)N, 0.5f / 0.28209479177387814f,
                                 SbOptimCells{}, 1.f, false);
                 fused_adam_step(
@@ -390,7 +400,7 @@ static int run(int lobes) {
                 DeviceTensorFloatND(ttv(s_v[5], {N, NUM_SH * 3, 1})), nullptr,
                 nullptr, s_shq, (float4*)s_shq_b, s_shv, (float2*)s_shv_b,
                 kLrSh, kStep, DeviceVector<int32_t>(), kShReg, 0.f, 8, 16,
-                color_trust, sb_cells, 1.f, false);
+                sh_trust, sb_cells, 1.f, false);
         }
         backend::device_synchronize();
         if (const char* err = backend::last_error()) {
@@ -413,6 +423,11 @@ static int run(int lobes) {
         compare("features_dc", download(f_dc, N * 3), download(s_dc, N * 3),
                 tol);
         compare("score", download(f_score, N), download(s_score, N), tol);
+        compare("projective", download((float*)f_depth_rows,4*N),
+                download((float*)s_depth_rows,4*N),tol);
+        for (auto p : {f_depth_rows,s_depth_rows,depth_centers}) backend::device_free(p);
+        backend::device_free(depth_cameras); backend::device_free(depth_information);
+        backend::device_free(depth_bound);
         if (!level1) {
             compare("features_sh", download(f_sh, SH_CELLS),
                     download(s_sh, SH_CELLS), sh_tol);
@@ -441,9 +456,7 @@ static int run(int lobes) {
 
 int main() {
     int failures = run(0);
-#ifdef SS_BACKEND_VULKAN
     failures += run(2);
-#endif
     std::printf("fpbo_split_parity: %s\n", failures ? "FAILED" : "PASSED");
     return failures ? 1 : 0;
 }

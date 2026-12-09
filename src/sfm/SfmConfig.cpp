@@ -1,11 +1,13 @@
-// The three consumers of SFM_CONFIG_FIELDS: the flag parser, the preset
-// appliers, and the `--help` printer. Each is one macro expansion over the
-// table in SfmConfig.h, so a new knob is one row and never a fourth edit.
+// The consumers of SFM_CONFIG_FIELDS: the flag parser, the preset appliers,
+// the `--help` printer and the run-time rows an editor reads. Each is one
+// macro expansion over the table in SfmConfig.h, so a new knob is one row.
 #include "sfm/SfmConfig.h"
 
+#include "core/RelativePath.h"
 #include "sfm/core/Log.h"
 #include "sfm/vk/VkContext.h"
 #include "i18n/catalog/SfmFields.h"
+#include "i18n/catalog/SfmOptions.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -174,7 +176,7 @@ std::string metavarFor(const std::string&, const char* name, const char* choices
     // No metavar column in the table: the flag name says what it takes, and
     // "DIR" reads better than "VALUE" on the handful that take a path.
     std::string n = name;
-    if (n.find("dir") != std::string::npos || n == "masks" || n == "feature-masks" ||
+    if (n.find("dir") != std::string::npos || n == "masks" ||
         n == "images" || n == "features" || n == "resume")
         return "DIR";
     if (n.find("path") != std::string::npos) return "FILE";
@@ -216,7 +218,12 @@ void printWrapped(FILE* out, const std::string& text, int indent) {
 // The heading a block of options is printed under. Keyed by the same string
 // the table carries, so a group added there without an entry here still
 // prints -- as itself, which is the honest fallback for a heading.
-const char* groupLabel(const char* group) {
+std::string baseGroup(const char* group) {
+    const char* slash = std::strchr(group, '/');
+    return slash ? std::string(group, slash) : std::string(group);
+}
+
+std::string groupLabel(const std::string& group) {
     namespace F = spirula::i18n::msg::sfmfield;
     struct Row { const char* key; const spirula::i18n::Msg* msg; };
     static const Row kRows[] = {
@@ -229,7 +236,7 @@ const char* groupLabel(const char* group) {
         {"runtime", &F::group_runtime},
     };
     for (const Row& r : kRows)
-        if (std::strcmp(r.key, group) == 0) return r.msg->get();
+        if (group == r.key) return r.msg->get();
     return group;
 }
 
@@ -262,6 +269,14 @@ FieldResult setConfigField(SfmConfig& cfg, uint32_t cmd, const std::string& arg,
                            char** argv, int& i, std::set<std::string>& seen, std::string& error) {
     const std::string key = normalizeKey(arg);
     if (key.empty()) return FieldResult::Unknown;
+    // Retired: off was every run's default, on is --pairs sequential minus the mapper's order.
+    const bool pairing = cmd & (CMD_AUTO | CMD_MATCH);
+    if (pairing && key == "no-prefilter-sequential") return FieldResult::Ok;
+    if (pairing && key == "prefilter-sequential") {
+        error = "--prefilter-sequential is retired: use --pairs sequential, which also "
+                "matches the GPU pre-selection's pairs (--loop-closure)";
+        return FieldResult::Error;
+    }
 #define SFM_TRY_SET(member, name, cmds, tier, group, lo, hi, choices, help)                        \
     if ((uint32_t)(cmds) & cmd) {                                                                  \
         FieldResult r = trySetField(cfg.member, key, name, argc, argv, i, (double)(lo),            \
@@ -272,7 +287,7 @@ FieldResult setConfigField(SfmConfig& cfg, uint32_t cmd, const std::string& arg,
             return r;                                                                               \
         }                                                                                           \
     }
-    SFM_CONFIG_FIELDS(SFM_TRY_SET)
+    SFM_CONFIG_FIELDS(SFM_TRY_SET, SFM_TRY_SET)
 #undef SFM_TRY_SET
     return FieldResult::Unknown;
 }
@@ -294,47 +309,36 @@ void presetSet(std::set<std::string> const& seen, std::vector<PresetChange>& mov
     moved.push_back({flag, valueString(member), valueString(next)});
     member = next;
 }
+
+// Quality mirrors COLMAP's OptionManager::ModifyFor*Quality() as fractions of
+// the extractor's 3200 px default; pair-selection breadth follows it (D42).
+// A learned frontend runs about two thirds of SIFT's size with half the points.
+struct QualityLevel {
+    const char* name;
+    int sift_size, learned_size, sift_features, learned_features, neighbors;
+};
+constexpr QualityLevel kQualityLevels[] = {
+    {"low", 1000, 800, 2048, 1024, 16},
+    {"medium", 1600, 1200, 4096, 2048, 24},
+    {"high", 2400, 1600, 8192, 4096, 32},
+    {"extreme", 3200, 2400, 16384, 8192, 48},
+};
 }  // namespace
 
 std::string applyPresets(SfmConfig& cfg, const std::set<std::string>& seen,
                          std::vector<PresetChange>& moved) {
-    // Quality mirrors COLMAP's OptionManager::ModifyFor*Quality() as fractions
-    // of the extractor's 3200 px default. Pair-selection breadth follows it too
-    // (D42): `prefilter-neighbors` is the one selection parameter that trades
-    // match time against how much of the view graph verification even sees.
-    // The learned frontend runs on its own resolution ladder, roughly two
-    // thirds of SIFT's -- COLMAP does the same (1600 against 3200 at the
-    // default), and for the same reason: ALIKED aggregates 128 channels at
-    // FULL resolution, so working size is what its memory is spent on. Its
-    // feature counts are lower too, which is the detector's design rather
-    // than a budget: it emits fewer, better-localized points.
     const bool learned = isAlikedType(cfg.features) || isLomaType(cfg.features);
-    if (cfg.quality == "low") {
-        presetSet(seen, moved, "max-image-size", cfg.max_image_size, learned ? 800 : 1000);
-        presetSet(seen, moved, "max-features", cfg.sift.max_num_features, 2048);
-        presetSet(seen, moved, "aliked-max-features", cfg.aliked.max_num_features, 1024);
-        presetSet(seen, moved, "loma-max-features", cfg.loma.max_num_features, 1024);
-        presetSet(seen, moved, "prefilter-neighbors", cfg.prefilter.num_neighbors, 16);
-    } else if (cfg.quality == "medium") {
-        presetSet(seen, moved, "max-image-size", cfg.max_image_size, learned ? 1200 : 1600);
-        presetSet(seen, moved, "max-features", cfg.sift.max_num_features, 4096);
-        presetSet(seen, moved, "aliked-max-features", cfg.aliked.max_num_features, 2048);
-        presetSet(seen, moved, "loma-max-features", cfg.loma.max_num_features, 2048);
-        presetSet(seen, moved, "prefilter-neighbors", cfg.prefilter.num_neighbors, 24);
-    } else if (cfg.quality == "high") {
-        presetSet(seen, moved, "max-image-size", cfg.max_image_size, learned ? 1600 : 2400);
-        presetSet(seen, moved, "max-features", cfg.sift.max_num_features, 8192);
-        presetSet(seen, moved, "aliked-max-features", cfg.aliked.max_num_features, 4096);
-        presetSet(seen, moved, "loma-max-features", cfg.loma.max_num_features, 4096);
-    } else if (cfg.quality == "extreme") {
-        presetSet(seen, moved, "max-image-size", cfg.max_image_size, learned ? 2400 : 3200);
-        presetSet(seen, moved, "max-features", cfg.sift.max_num_features, 16384);
-        presetSet(seen, moved, "aliked-max-features", cfg.aliked.max_num_features, 8192);
-        presetSet(seen, moved, "loma-max-features", cfg.loma.max_num_features, 8192);
-        presetSet(seen, moved, "prefilter-neighbors", cfg.prefilter.num_neighbors, 48);
-    } else {
-        return "unknown --quality '" + cfg.quality + "' (low, medium, high or extreme)";
-    }
+    const QualityLevel* q = nullptr;
+    for (const QualityLevel& l : kQualityLevels)
+        if (cfg.quality == l.name) q = &l;
+    if (!q) return "unknown --quality '" + cfg.quality + "' (low, medium, high or extreme)";
+    presetSet(seen, moved, "max-image-size", cfg.max_image_size,
+              learned ? q->learned_size : q->sift_size);
+    presetSet(seen, moved, "max-features", cfg.sift.max_num_features, q->sift_features);
+    presetSet(seen, moved, "aliked-max-features", cfg.aliked.max_num_features,
+              q->learned_features);
+    presetSet(seen, moved, "loma-max-features", cfg.loma.max_num_features, q->learned_features);
+    presetSet(seen, moved, "prefilter-neighbors", cfg.prefilter.num_neighbors, q->neighbors);
 
     // A learned descriptor needs a looser ratio than SIFT's 0.8, because its
     // second-best distance sits much closer to its best: measured on a
@@ -370,34 +374,16 @@ std::string applyPresets(SfmConfig& cfg, const std::set<std::string>& seen,
     if (isLearnedMatcher(cfg.matcher)) {
         presetSet(seen, moved, "ratio", cfg.match.max_ratio, 1.0f);
         presetSet(seen, moved, "min-similarity", cfg.match.min_similarity, 0.0f);
-        // Exhaustive matching with it is hours on a capture where pair
-        // selection is minutes, and the shortlist is what it was built for.
-        presetSet(seen, moved, "pairs", cfg.pairs, std::string("prefilter"));
-    }
-
-    if (cfg.data_type == "individual") {
-        // Nothing: the defaults are written for a set of individual photos.
-    } else if (cfg.data_type == "video") {
-        // Only binding below `auto`'s 100-image cutoff: cmdAuto retires it for
-        // pair selection above that, because a capture that long revisits
-        // places a temporal window cannot pair (see the comment there).
-        presetSet(seen, moved, "pairs", cfg.pairs, std::string("sequential"));
-        // COLMAP ModifyForVideoData: consecutive frames subtend far less angle,
-        // so the seed pair cannot be held to the photo-collection threshold.
-        presetSet(seen, moved, "init-min-tri-angle", cfg.mapper.init_min_tri_angle_deg,
-                  cfg.mapper.init_min_tri_angle_deg / 2);
-    } else if (cfg.data_type == "internet") {
-        // Two Flickr uploads that happen to be 1024x768 are two cameras that
-        // were each downscaled, so grouping on resolution fuses unrelated
-        // intrinsics. Give every image its own (D20).
-        presetSet(seen, moved, "camera-mode", cfg.camera_mode, std::string("image"));
-        cfg.camera_mode_pinned = true;
-        // Downloaded photos are in no order, so their file order links nothing.
-        presetSet(seen, moved, "prefilter-sequential", cfg.prefilter_sequential, false);
-    } else {
-        return "unknown --data-type '" + cfg.data_type + "' (individual, video or internet)";
     }
     return "";
+}
+
+void applySequenceDefaults(SfmConfig& cfg, const std::set<std::string>& seen,
+                           std::vector<PresetChange>& moved) {
+    if (cfg.sequences.empty()) return;
+    // COLMAP ModifyForVideoData: the seed cannot be held to a photo set's angle.
+    presetSet(seen, moved, "init-min-tri-angle", cfg.mapper.init_min_tri_angle_deg,
+              MapperOptions().init_min_tri_angle_deg / 2);
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +399,14 @@ std::string SfmConfig::finalize(uint32_t cmd) {
     camera.focal = focal;
     if (!distortion.empty() && !parseDistortion(distortion, camera.extra))
         return "bad --distortion '" + distortion + "' (k1,k2,... or PREFIX=k1,k2,...)";
+    if (!principal_point.empty()) {
+        std::vector<double> pp;
+        if (!parseDistortion(principal_point, pp) || pp.size() != 2)
+            return "bad --principal-point '" + principal_point + "' (CX,CY or PREFIX=CX,CY)";
+        camera.has_pp = true;
+        camera.cx = pp[0];
+        camera.cy = pp[1];
+    }
     // The free intrinsics are a prefix of (focal, distortion, principal point):
     // holding the middle holds the tail (D50, D72). Two explicit flags saying
     // otherwise is an error; the finishing pass's default gives way instead.
@@ -438,11 +432,11 @@ std::string SfmConfig::finalize(uint32_t cmd) {
                "' (sift, aliked-n16rot, aliked-n32, loma-b128 or loma-b)";
     if (matcher != "bruteforce" && !isLearnedMatcher(matcher))
         return "unknown --matcher '" + matcher +
-               "' (bruteforce, lightglue or loma-b128)";
+               "' (bruteforce, lightglue, flexglue or loma-b128)";
     // Matching SIFT with a learned matcher would run and return nonsense.
     // Only `auto` can check it here; `match` reads features off disk, so its
     // guard is on the descriptors themselves, in LearnedMatcher.cpp.
-    if ((cmd & (CMD_AUTO | CMD_EXTRACT)) && isLearnedMatcher(matcher) &&
+    if ((cmd & (CMD_AUTO | CMD_EXTRACT)) && matcherReadsDescriptors(matcher) &&
         !isAlikedType(features) && !isLomaType(features))
         return "--matcher " + matcher + " needs learned descriptors; add "
                "--features aliked-n16rot";
@@ -450,7 +444,7 @@ std::string SfmConfig::finalize(uint32_t cmd) {
     // and a LoMa matcher reads DeDoDe's, and each would run on the other's and
     // return nonsense rather than fail.
     if ((cmd & (CMD_AUTO | CMD_EXTRACT)) && isLomaType(matcher) != isLomaType(features) &&
-        isLearnedMatcher(matcher))
+        matcherReadsDescriptors(matcher))
         return "--matcher " + matcher + " and --features " + features +
                " are different frontends; a learned matcher only reads the "
                "descriptors it was trained on";
@@ -477,9 +471,23 @@ std::string SfmConfig::finalize(uint32_t cmd) {
             if (t.prefix.empty() && t.path == telemetry) listed = true;
         if (!listed) telemetry_inputs.push_back({"", telemetry, 0, 0});
     }
+    if (!track.empty()) {
+        TelemetryInput* whole = nullptr;
+        for (TelemetryInput& t : telemetry_inputs)
+            if (t.prefix.empty()) whole = &t;
+        if (!whole) {
+            telemetry_inputs.push_back({});
+            whole = &telemetry_inputs.back();
+        }
+        whole->track = track;
+    }
 
     lightglue.device = device;
     loma.device = loma_match.device = device;
+    flexglue.gamut = image_gamut;
+    flexglue.is_linear = image_is_linear;
+    flexglue.exposure = exposure;
+    flexglue.apply_exif_orientation = exif_orientation == "apply";
     if (max_image_size <= 0) max_image_size = defaultMaxImageSize(features);
 
     sift.device = match.device = prefilter.device = mapper.device = device;
@@ -488,7 +496,7 @@ std::string SfmConfig::finalize(uint32_t cmd) {
     mapper.threads = threads;
     const bool v = !quiet;
     sift.verbose = mapper.verbose = manager.verbose = merge.verbose = aliked.verbose = v;
-    lightglue.verbose = loma.verbose = loma_match.verbose = v;
+    lightglue.verbose = loma.verbose = loma_match.verbose = flexglue.verbose = v;
 
     // Scoring problems are ~1/32 the size of full matching, so the selection
     // pass batches at least as many pairs per submit as the matcher does.
@@ -511,8 +519,8 @@ std::string SfmConfig::finalize(uint32_t cmd) {
 
 PairMode SfmConfig::pairMode() const {
     if (pairs == "sequential") return PairMode::Sequential;
-    if (pairs == "prefilter") return PairMode::Prefilter;
-    return PairMode::Exhaustive;  // "exhaustive", and "auto" until counted
+    if (pairs == "exhaustive") return PairMode::Exhaustive;
+    return PairMode::Prefilter;
 }
 
 // ---------------------------------------------------------------------------
@@ -557,7 +565,8 @@ std::string SfmConfig::resolveDevice() {
     }
     sift.device_selector = match.device_selector = prefilter.device_selector =
         mapper.device_selector = aliked.device_selector = lightglue.device_selector =
-            loma.device_selector = loma_match.device_selector = device_selector;
+            loma.device_selector = loma_match.device_selector = flexglue.device_selector =
+                device_selector;
     if (!device_selector.empty())
         sfm::slog::diag(sfm::slog::Tag::Device, "[gpu] running on %s",
                         device_selector.c_str());
@@ -565,22 +574,116 @@ std::string SfmConfig::resolveDevice() {
 }
 
 // ---------------------------------------------------------------------------
+// The table at run time
+// ---------------------------------------------------------------------------
+
+namespace {
+FieldType typeOf(bool) { return FieldType::Switch; }
+FieldType typeOf(const std::string&) { return FieldType::Text; }
+template <class T>
+FieldType typeOf(T) {
+    return std::is_floating_point<T>::value ? FieldType::Real : FieldType::Integer;
+}
+
+std::string flagValue(bool v) { return v ? "on" : "off"; }
+std::string flagValue(const std::string& v) { return v; }
+template <class T>
+std::string flagValue(T v) { return valueString(v); }
+}  // namespace
+
+const std::vector<FieldInfo>& configFields() {
+    static const std::vector<FieldInfo> rows = [] {
+        const SfmConfig d;
+        std::vector<FieldInfo> out;
+#define SFM_INFO_ROW(member, name, cmds, tier, group, lo, hi, choices, label, help) \
+    out.push_back({name, (uint32_t)(cmds), tier, group, (double)(lo), (double)(hi), choices, \
+                   typeOf(d.member), label, help});
+#define SFM_INFO(member, name, cmds, tier, group, lo, hi, choices, help) \
+    SFM_INFO_ROW(member, name, cmds, tier, group, lo, hi, choices, nullptr, nullptr)
+#define SFM_GUI_INFO(member, name, cmds, tier, group, lo, hi, choices, help) \
+    SFM_INFO_ROW(member, name, cmds, tier, group, lo, hi, choices, \
+                 &spirula::i18n::msg::sfmoption::help##_label, \
+                 &spirula::i18n::msg::sfmoption::help##_help)
+        SFM_CONFIG_FIELDS(SFM_INFO, SFM_GUI_INFO)
+#undef SFM_GUI_INFO
+#undef SFM_INFO
+#undef SFM_INFO_ROW
+        return out;
+    }();
+    return rows;
+}
+
+const FieldInfo* findConfigField(const std::string& name) {
+    for (const FieldInfo& f : configFields())
+        if ((f.cmds & CMD_AUTO) && name == f.name) return &f;
+    return nullptr;
+}
+
+std::string fieldOwner(const FieldInfo& f) {
+    const char* slash = std::strchr(f.group, '/');
+    return slash ? std::string(slash + 1) : std::string();
+}
+
+uint32_t fieldStage(const FieldInfo& f) {
+    if (f.cmds & CMD_EXTRACT) return CMD_EXTRACT;
+    if (f.cmds & CMD_MATCH) return CMD_MATCH;
+    // A row `auto` alone has is a preset, which fans out from extraction on.
+    return (f.cmds & CMD_MAP) ? CMD_MAP : CMD_EXTRACT;
+}
+
+bool configFieldValue(const SfmConfig& cfg, const std::string& name, std::string& out) {
+#define SFM_VALUE(member, fname, cmds, tier, group, lo, hi, choices, help)                         \
+    if (((uint32_t)(cmds) & CMD_AUTO) && name == fname) {                                          \
+        out = flagValue(cfg.member);                                                               \
+        return true;                                                                               \
+    }
+    SFM_CONFIG_FIELDS(SFM_VALUE, SFM_VALUE)
+#undef SFM_VALUE
+    return false;
+}
+
+std::string checkConfigValue(const FieldInfo& f, const std::string& value) {
+    std::string err;
+    switch (f.type) {
+        case FieldType::Switch:
+            if (value != "on" && value != "off") err = "expected on or off";
+            break;
+        case FieldType::Integer: {
+            long long v = 0;
+            parseValue(v, value, f.lo, f.hi, f.choices, err);
+            break;
+        }
+        case FieldType::Real: {
+            double v = 0;
+            parseValue(v, value, f.lo, f.hi, f.choices, err);
+            break;
+        }
+        case FieldType::Text: {
+            std::string v;
+            parseValue(v, value, f.lo, f.hi, f.choices, err);
+            break;
+        }
+    }
+    return err;
+}
+
+// ---------------------------------------------------------------------------
 // Help
 // ---------------------------------------------------------------------------
 
 void printConfigOptions(FILE* out, uint32_t cmd, const SfmConfig& defaults) {
-    const char* cur_group = "";
+    std::string cur_group;
 #define SFM_PRINT_FIELD(member, name, cmds, tier, group, lo, hi, choices, help)                    \
     if (((uint32_t)(cmds) & cmd) && (tier) != Tier::Alias) {                                       \
-        if (std::string(cur_group) != group) {                                                     \
-            cur_group = group;                                                                     \
-            std::fprintf(out, "\n %s:\n", groupLabel(group));                                      \
+        if (cur_group != baseGroup(group)) {                                                       \
+            cur_group = baseGroup(group);                                                          \
+            std::fprintf(out, "\n %s:\n", groupLabel(cur_group).c_str());                          \
         }                                                                                          \
         printOption(out, flagFor(defaults.member, name), metavarFor(defaults.member, name, choices),\
                     valueString(defaults.member),                                                  \
                     spirula::i18n::msg::sfmfield::help##_help.get(), choices);                     \
     }
-    SFM_CONFIG_FIELDS(SFM_PRINT_FIELD)
+    SFM_CONFIG_FIELDS(SFM_PRINT_FIELD, SFM_PRINT_FIELD)
 #undef SFM_PRINT_FIELD
 }
 
@@ -607,12 +710,21 @@ bool signatureRelevant(const char* name) {
 // Left out while unset, so features extracted before the flag existed still
 // match a run that does not use it.
 bool signatureOmitsUnset(const char* name) {
-    return std::strcmp(name, "image-exposure") == 0;
+    return std::strcmp(name, "image-exposure") == 0 || std::strcmp(name, "principal-point") == 0;
+}
+
+// The camera-track rows say nothing about a run that has no track.
+bool signatureOmitsTrack(const SfmConfig& cfg, const char* name) {
+    if (std::strncmp(name, "track", 5) != 0) return false;
+    for (const TelemetryInput& t : cfg.telemetry_inputs)
+        if (!t.track.empty()) return std::strcmp(name, "track") == 0;
+    return true;
 }
 
 }  // namespace
 
-std::string stageSignature(const SfmConfig& cfg, uint32_t cmd) {
+std::string stageSignature(const SfmConfig& cfg, uint32_t cmd,
+                           const std::string& workspace) {
     std::string out;
     auto appendParams = [&](const std::vector<double>& params) {
         char buf[32];
@@ -621,12 +733,21 @@ std::string stageSignature(const SfmConfig& cfg, uint32_t cmd) {
             out += buf;
         }
     };
+    auto fieldValue = [&](const char* name, std::string val) {
+        if (!workspace.empty() && !val.empty() && val != "none" &&
+            std::strcmp(name, "masks") == 0)
+            return spirula::relative_to_dir(val, workspace);
+        return val;
+    };
 #define SFM_SIG_FIELD(member, name, cmds, tier, group, lo, hi, choices, help)   \
     if (((uint32_t)(cmds) & cmd) && (tier) != Tier::Alias && signatureRelevant(name) && \
+        !signatureOmitsTrack(cfg, name) &&                                              \
         !(signatureOmitsUnset(name) && valueString(cfg.member) == "none"))              \
-        out += std::string(name) + "=" + valueString(cfg.member) + "\n";
-    SFM_CONFIG_FIELDS(SFM_SIG_FIELD)
+        out += std::string(name) + "=" + fieldValue(name, valueString(cfg.member)) + "\n";
+    SFM_CONFIG_FIELDS(SFM_SIG_FIELD, SFM_SIG_FIELD)
 #undef SFM_SIG_FIELD
+    if ((cmd & CMD_EXTRACT) && !cfg.image_colors.empty())
+        out += "image-colors=" + spirula::write_image_colors(cfg.image_colors) + "\n";
     // Per-group lenses reach the camera setup, and so verification, without
     // being table rows: `--camera-model cam0=opencv-fisheye` and the manifest
     // both land here.
@@ -641,6 +762,12 @@ std::string stageSignature(const SfmConfig& cfg, uint32_t cmd) {
             if (o.has_model) out += camInfo(o.model).cli_name;
             if (o.has_focal) out += "," + valueString(o.focal);
             for (double e : o.extra) out += "," + valueString(e);
+            if (o.has_pp) out += ";pp=" + valueString(o.cx) + "," + valueString(o.cy);
+            if (o.exact) out += ";exact";
+            if (o.has_size) out += ";size=" + std::to_string(o.width) + "x" + std::to_string(o.height);
+            if (o.has_exif_camera) out += ";exif=" + o.exif_camera;
+            if (o.has_exif_focal)
+                out += ";exif-focal=" + valueString(o.exif_focal_lo) + "," + valueString(o.exif_focal_hi);
             if (!o.params.empty()) {
                 out += ";params=";
                 appendParams(o.params);
@@ -656,6 +783,12 @@ std::string stageSignature(const SfmConfig& cfg, uint32_t cmd) {
                 out += "telemetry " + t.prefix + (t.imu ? "" : " no-imu") + (t.gps ? "" : " no-gps") +
                        "\n";
         for (const std::string& p : cfg.exif_gps_off) out += "exif-gps-off " + p + "\n";
+        // A track proposes pairs and vetoes them; which file is part of the state.
+        for (const TelemetryInput& t : cfg.telemetry_inputs)
+            if (!t.track.empty())
+                out += "track " + t.prefix + " " +
+                       (workspace.empty() ? t.track : spirula::relative_to_dir(t.track, workspace)) +
+                       "\n";
     }
     // A sequence adds its temporal window to the pair list.
     if (cmd & (CMD_MATCH | CMD_MAP))

@@ -8,11 +8,13 @@
 // ours to rewrite, so the edit lands beside it as a Nerfstudio dataset, which
 // parse_dataset reads first from then on.
 
+#include "core/BufferedFile.h"
 #include "core/Similarity.h"
 #include "data/DatasetParser.h"
 
 #include <cstdint>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -47,16 +49,25 @@ struct SparseBaseline {
     std::string meta;                // Nerfstudio / Metashape: the JSON text
     std::string ply_rel;
     ColmapPoints3D cloud;
+    Sim3 saved;                          // the placement last written over the dataset
+    std::map<std::string, Sim3> dense;   // each dense cloud's placement; one not listed is at `saved`
     bool loaded() const { return format != SparseFormat::None; }
 };
 
-// Rewrite the reconstruction, copying each replaced file to `<name>.orig`
-// once. `moved` is in ParsedDataset's RAW frame (COLMAP's world; a
-// transforms.json with applied_transform undone). `base` null re-reads disk.
+// Rewrite the reconstruction, keeping each replaced file as `<name>.orig`. `moved` is in the
+// RAW frame (COLMAP's world; transforms.json less applied_transform). `base` null re-reads
+// disk; `move_dense` carries along the clouds sparse_dense_to_move lists.
 std::vector<std::string> sparse_write_filtered(const std::string& dataset_dir,
                                                const SparseKeep& keep,
                                                const Sim3* moved = nullptr,
-                                               SparseBaseline* base = nullptr);
+                                               SparseBaseline* base = nullptr,
+                                               bool move_dense = false);
+
+// The dense clouds a save at `moved` would move, as they share the cameras'
+// frame: none outside COLMAP and Nerfstudio. Reads only dense/ and `base`.
+std::vector<std::string> sparse_dense_to_move(const std::string& dataset_dir,
+                                              const Sim3* moved,
+                                              const SparseBaseline& base);
 
 // The same edit written as a new COLMAP dataset at `out_dir`/sparse/0, beside
 // copies of the model's other files; `dataset_dir` is left alone. Throws when
@@ -66,6 +77,14 @@ std::vector<std::string> sparse_write_copy(const std::string& dataset_dir,
                                            const SparseKeep& keep,
                                            const Sim3* moved = nullptr,
                                            SparseBaseline* base = nullptr);
+
+// The same edit written as one more model folder, `model_dir`, usually beside
+// the dataset's own in sparse/. Throws when `model_dir` already holds files.
+std::vector<std::string> sparse_write_model(const std::string& dataset_dir,
+                                            const std::string& model_dir,
+                                            const SparseKeep& keep,
+                                            const Sim3* moved = nullptr,
+                                            SparseBaseline* base = nullptr);
 
 // What a COLMAP model knows about its own quality and the parser does not
 // keep: who saw each point, and how well. Points are in the file's order --
@@ -93,7 +112,7 @@ public:
     void finish();
     uint64_t count() const { return count_; }
 private:
-    std::fstream file_;
+    BufferedOutputFile file_;
     std::string path_;
     PlyCoordinates coordinates_;
     std::streampos count_position_;

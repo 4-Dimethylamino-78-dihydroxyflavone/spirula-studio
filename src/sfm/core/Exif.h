@@ -27,8 +27,14 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cctype>
+#include <cerrno>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -245,8 +251,10 @@ inline void parseIfd(const TiffReader& r, size_t off, ExifData& out, int depth) 
             case 0x829A: if (tiffValue(r, e, v) && v > 0) out.exposure_time = v; break;
             case 0x829D: if (tiffValue(r, e, v) && v > 0) out.f_number = v; break;
             case 0x8827: if (tiffValue(r, e, v) && v > 0) out.iso = v; break;
-            case 0x8831: case 0x8832: case 0x8833:  // SOS / REI / ISOSpeed
-                if (out.iso == 0 && tiffValue(r, e, v) && v > 0) out.iso = v;
+            // SOS / REI / ISOSpeed, also where ISOSpeedRatings stops at 65535
+            case 0x8831: case 0x8832: case 0x8833:
+                if ((out.iso == 0 || out.iso >= 65535) && tiffValue(r, e, v) && v > 0)
+                    out.iso = v;
                 break;
             case 0x9201: if (tiffValue(r, e, v)) out.shutter_apex = v; break;
             case 0x9202: if (tiffValue(r, e, v)) out.aperture_apex = v; break;
@@ -378,6 +386,118 @@ inline ExifData readTiffFileExif(const std::string& path) {
     }
     fclose(f);
     return out;
+}
+
+// GPS from `photo.jpg.xmp` or `photo.xmp`: exif: properties, `DDD,MM.mmmK` or
+// signed decimal degrees. GPSAltitudeRef 1 is below sea level; false leaves `out`.
+namespace detail {
+
+inline bool xmpProperty(const std::string& xmp, const std::string& name, std::string& out) {
+    auto trim = [](std::string v) {
+        const char* ws = " \t\r\n";
+        const size_t a = v.find_first_not_of(ws);
+        if (a == std::string::npos) return std::string();
+        return v.substr(a, v.find_last_not_of(ws) - a + 1);
+    };
+    for (size_t p = xmp.find(name); p != std::string::npos; p = xmp.find(name, p + 1)) {
+        const size_t after = p + name.size();
+        if (after >= xmp.size()) break;
+        if (xmp[after] == '=') {
+            size_t q = after + 1;
+            while (q < xmp.size() && (xmp[q] == ' ' || xmp[q] == '\t' || xmp[q] == '\n' || xmp[q] == '\r')) q++;
+            if (q >= xmp.size() || (xmp[q] != '"' && xmp[q] != '\'')) continue;
+            const size_t end = xmp.find(xmp[q], q + 1);
+            if (end == std::string::npos) return false;
+            out = trim(xmp.substr(q + 1, end - q - 1));
+            return !out.empty();
+        }
+        if (xmp[after] == '>' && p > 0 && xmp[p - 1] == '<') {
+            const size_t end = xmp.find('<', after + 1);
+            if (end == std::string::npos) return false;
+            out = trim(xmp.substr(after + 1, end - after - 1));
+            return !out.empty();
+        }
+    }
+    return false;
+}
+
+// std::stod's leading number without its exceptions, which the browser
+// telemetry module is built without.
+inline bool parseXmpNumber(const std::string& s, double& v) {
+    char* end = nullptr;
+    errno = 0;
+    const double x = std::strtod(s.c_str(), &end);
+    if (end == s.c_str() || errno == ERANGE) return false;
+    v = x;
+    return true;
+}
+
+inline bool parseXmpCoordinate(const std::string& text, double& deg) {
+    std::string s = text;
+    char hemi = 0;
+    if (!s.empty() && std::isalpha((unsigned char)s.back())) {
+        hemi = (char)std::toupper((unsigned char)s.back());
+        s.pop_back();
+    }
+    const size_t comma = s.find(',');
+    double value = 0;
+    if (comma != std::string::npos) {
+        double minutes = 0;
+        if (!parseXmpNumber(s.substr(0, comma), value) || !parseXmpNumber(s.substr(comma + 1), minutes)) return false;
+        value += minutes / 60.0;
+    } else if (!parseXmpNumber(s, value)) {
+        return false;
+    }
+    if (hemi == 'S' || hemi == 'W') value = -std::fabs(value);
+    else if (hemi == 'N' || hemi == 'E') value = std::fabs(value);
+    deg = value;
+    return std::isfinite(deg);
+}
+
+inline bool parseXmpRational(const std::string& text, double& v) {
+    const size_t slash = text.find('/');
+    if (slash == std::string::npos) return parseXmpNumber(text, v) && std::isfinite(v);
+    double num = 0, den = 0;
+    if (!parseXmpNumber(text.substr(slash + 1), den) || den == 0) return false;
+    if (!parseXmpNumber(text.substr(0, slash), num)) return false;
+    v = num / den;
+    return std::isfinite(v);
+}
+
+}  // namespace detail
+
+inline bool readSidecarGps(const std::string& image, ExifData& out) {
+    const size_t slash = image.find_last_of('/');
+    const size_t dot = image.find_last_of('.');
+    const std::string stem = (dot != std::string::npos && (slash == std::string::npos || dot > slash))
+                                 ? image.substr(0, dot) : image;
+    for (const std::string& path : {image + ".xmp", stem + ".xmp"}) {
+        std::ifstream f(path, std::ios::binary);
+        if (!f) continue;
+        const std::string xmp((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        std::string lat, lon, alt, ref;
+        double lat_deg = 0, lon_deg = 0;
+        if (!detail::xmpProperty(xmp, "exif:GPSLatitude", lat) ||
+            !detail::xmpProperty(xmp, "exif:GPSLongitude", lon) ||
+            !detail::parseXmpCoordinate(lat, lat_deg) || !detail::parseXmpCoordinate(lon, lon_deg) ||
+            std::fabs(lat_deg) > 90 || std::fabs(lon_deg) > 180)
+            return false;
+        out.has_gps = true;
+        out.gps_zero = false;
+        out.lat_deg = lat_deg;
+        out.lon_deg = lon_deg;
+        out.has_alt = false;
+        out.alt_m = 0;
+        double alt_value = 0;
+        if (detail::xmpProperty(xmp, "exif:GPSAltitude", alt) && detail::parseXmpRational(alt, alt_value)) {
+            out.has_alt = true;
+            out.alt_m = alt_value;
+            if (detail::xmpProperty(xmp, "exif:GPSAltitudeRef", ref) && ref == "1")
+                out.alt_m = -alt_value;
+        }
+        return true;
+    }
+    return false;
 }
 
 // Read EXIF from an image file. Anything without one comes back invalid, which
@@ -533,6 +653,82 @@ inline void exifClearFocal(uint8_t* tiff, size_t size) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
+
+// An APP1 Exif payload ("Exif\0\0" + a little-endian TIFF block) that records
+// a capture exposure and nothing else. A value that is unknown (<= 0) or that
+// its tag cannot hold is left out, not clamped. Empty when none is left.
+inline std::vector<uint8_t> exifExposureSegment(double exposure_time, double f_number,
+                                                double iso) {
+    struct Entry { uint16_t tag, type; uint32_t value; };
+    std::vector<Entry> entries;
+    std::vector<uint32_t> rationals;
+    auto rational = [&](uint16_t tag, double v) {
+        if (!(v >= 2.5e-10 && v < 4e9)) return;   // 1/4e9 .. 4e9; NaN fails too
+        uint32_t num, den;
+        const double n = std::round(1.0 / v);
+        if (v < 1 && n <= 4e9 && std::fabs(1.0 / n - v) <= 1e-3 * v) {
+            num = 1;
+            den = (uint32_t)n;
+        } else {
+            den = 1000000;
+            while (den > 1 && v * den > 4e9) den /= 10;
+            num = (uint32_t)std::round(v * den);
+            uint32_t a = num, b = den;
+            while (b) { const uint32_t r = a % b; a = b; b = r; }
+            if (a > 1) { num /= a; den /= a; }
+        }
+        entries.push_back({tag, 5, (uint32_t)rationals.size()});
+        rationals.push_back(num);
+        rationals.push_back(den);
+    };
+    rational(0x829A, exposure_time);
+    rational(0x829D, f_number);
+    // ISOSpeedRatings 65535 reads as "65535 or more".
+    const double s = std::round(iso);
+    if (s >= 1 && s < 65535) entries.push_back({0x8827, 3, (uint32_t)s});
+    if (entries.empty()) return {};
+    entries.push_back({0x9000, 7, 0x30333230});   // ExifVersion "0230"
+
+    std::vector<uint8_t> out = {'E', 'x', 'i', 'f', 0, 0};
+    auto u16 = [&](uint32_t v) { out.push_back((uint8_t)v); out.push_back((uint8_t)(v >> 8)); };
+    auto u32 = [&](uint32_t v) { u16(v & 0xFFFF); u16(v >> 16); };
+    const uint32_t exif_ifd = 8 + 2 + 12 + 4;
+    const uint32_t data = exif_ifd + 2 + 12 * (uint32_t)entries.size() + 4;
+    out.insert(out.end(), {'I', 'I'});
+    u16(42);
+    u32(8);
+    u16(1);
+    u16(0x8769); u16(4); u32(1); u32(exif_ifd);
+    u32(0);
+    u16((uint32_t)entries.size());
+    for (const Entry& e : entries) {
+        u16(e.tag);
+        u16(e.type);
+        u32(e.type == 7 ? 4 : 1);
+        u32(e.type == 5 ? data + 4 * e.value : e.value);
+    }
+    u32(0);
+    for (uint32_t v : rationals) u32(v);
+    return out;
+}
+
+// `segment`, an APP1 payload with its signature, spliced into `jpeg` behind
+// the SOI. False with `jpeg` untouched when it is not a JPEG or the segment
+// is past what a marker's 16-bit length addresses.
+inline bool jpegInsertApp1(std::vector<uint8_t>& jpeg, const std::vector<uint8_t>& segment) {
+    if (jpeg.size() < 2 || jpeg[0] != 0xFF || jpeg[1] != 0xD8 || segment.empty() ||
+        segment.size() + 2 > 65535)
+        return false;
+    const size_t len = segment.size() + 2;
+    const uint8_t head[4] = {0xFF, 0xE1, (uint8_t)(len >> 8), (uint8_t)len};
+    jpeg.insert(jpeg.begin() + 2, segment.begin(), segment.end());
+    jpeg.insert(jpeg.begin() + 2, head, head + 4);
+    return true;
+}
+
 // The focal length in pixels of the *stored* image, or 0 if EXIF cannot say.
 // COLMAP's rules (sensor/bitmap.cc ExifFocalLength), in the same order:
 //
@@ -574,16 +770,29 @@ inline double exifFocalPx(const ExifData& e, int width, int height) {
     return 0;
 }
 
+enum ExifExposurePart : unsigned { kExifTime = 1, kExifAperture = 2, kExifIso = 4 };
+
+// Which of the three exposure factors the file records.
+inline unsigned exifExposureParts(const ExifData& e) {
+    if (!e.valid) return 0;
+    return (e.exposure_time > 0 || std::isfinite(e.shutter_apex) ? unsigned(kExifTime) : 0u) |
+           (e.f_number > 0 || std::isfinite(e.aperture_apex) ? unsigned(kExifAperture) : 0u) |
+           (e.iso > 0 ? unsigned(kExifIso) : 0u);
+}
+
 // Relative capture exposure in EV stops, log2(t / N^2 * ISO), preferring the
-// direct tags over their APEX forms. A missing component counts as 1; false
-// only when the file records none of the three.
-inline bool exifExposureEv(const ExifData& e, double& ev) {
+// direct tags over their APEX forms. Factors missing or outside `parts` count
+// as 1; false when no factor is left.
+inline bool exifExposureEv(const ExifData& e, double& ev,
+                           unsigned parts = kExifTime | kExifAperture | kExifIso) {
     if (!e.valid) return false;
-    double t = e.exposure_time > 0 ? e.exposure_time
+    double t = !(parts & kExifTime) ? 0
+             : e.exposure_time > 0 ? e.exposure_time
              : std::isfinite(e.shutter_apex) ? std::exp2(-e.shutter_apex) : 0;
-    double N = e.f_number > 0 ? e.f_number
+    double N = !(parts & kExifAperture) ? 0
+             : e.f_number > 0 ? e.f_number
              : std::isfinite(e.aperture_apex) ? std::exp2(e.aperture_apex / 2) : 0;
-    double s = e.iso;
+    double s = (parts & kExifIso) ? e.iso : 0;
     if (t <= 0 && N <= 0 && s <= 0) return false;
     double rel = (t > 0 ? t : 1) / ((N > 0 ? N : 1) * (N > 0 ? N : 1)) * (s > 0 ? s : 1);
     if (!(rel > 0) || !std::isfinite(rel)) return false;

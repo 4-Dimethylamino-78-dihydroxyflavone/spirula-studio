@@ -114,24 +114,36 @@ CLI, the GUI's dataset run and the GUI's preview all go through it, so what a
 user sees in the preview is what gets written.
 
 - several positive phrases, semicolon separated, unioned;
+- margins sized from each eight-connected mask component's bounding box,
+  independently within each detection, before union and negative-phrase veto;
 - negative phrases carved back out — a region matching one is KEPT even when it
   also matches a positive phrase;
 - the output says what to **keep**, so by default the prompted objects come out
   black and everything else white. `keep_prompted` flips it, for a capture
   where the prompt names the subject rather than a distractor;
-- a longest-side cap on what the model sees, with the mask returned at the
-  source resolution;
+- a longest-side cap on the working mask and prompt grid, with masks returned
+  at the source resolution. SAM samples source RGB directly for its backbone.
+  BiRefNet and the Grounding DINO path also resize RGB to fit the cap;
 - **clicked objects** (`MaskOptions::seeds`), described below;
 - **a second mask, for feature extraction only** (`MaskOptions::feature_text`,
   "sky; cloud"): matched from the same backbone pass -- the same Grounding
-  DINO pass, on SAM 2 -- with no margin, and written to `feature_masks/`,
-  which the reconstruction intersects with `masks/` and training never reads;
+  DINO pass, on SAM 2 -- with no margin. The dataset screen and `sam track
+  --feature-text` write it into the same mask as 128, the trainer's segment
+  class, which SfM always drops;
 - **two models that are not SAM**: `MaskOptions::detector` pairs a SAM
   checkpoint with Grounding DINO (`src/gdino/`), which finds every phrase's
   boxes in one pass for SAM to cut out -- text on SAM 2, lang-segment-anything
   style, re-detected on every frame; and a BiRefNet checkpoint as
   `MaskOptions::model` (`src/birefnet/`) masks the main subject with no prompt
   at all. Both reach the same union, margin and polarity as SAM 3's matches.
+
+SAM 3 submits an image's positive, negative and feature phrases together through
+`Session::segmentConcepts`, sharing the first fusion image self-attention.
+The remaining fusion layers and DETR decoder run in a Phrase Batch with
+independent attention per phrase. The arena budget covers their peak workspace
+and leaves room for the segmentation head, with at most eight phrases per batch.
+Thresholding, NMS, and decoding surviving masks run per phrase in input order.
+Mapped mask readback is capped at 128 MiB (or one mask if larger).
 
 The text half matches `reference/scripts/mask.py`, defaults included, so a dataset masked
 either way is the same dataset. Clicks have no counterpart there:
@@ -183,6 +195,12 @@ spirula sam segment --model sam3-q4_0.ggml --image street.jpg --text "school bus
 spirula sam segment --model sam3-q4_0.ggml --image cat.jpg --point 315,250 --out out/
 spirula sam track   --model sam3-q4_0.ggml --frames frames/ --out masks/ --text "person; car"
 spirula sam extract clip.mp4 --skip 30 --model sam3-q4_0.ggml --text "person"
+
+# People out of everything, the sky out of SfM only (128), in one pass -- the
+# dataset screen's loop (app/MaskFrames.h), two workers on one GPU.
+SS_WORKERS_PER_GPU=2 spirula sam track --model sam2.1_hiera_base_plus_f16.ggml \
+    --detector gdino-base --frames frames/ --out masks/ --mask-mode image \
+    --text "person; backpack" --feature-text "sky; cloud"
 
 # Text on SAM 2 through Grounding DINO, and the main subject with no prompt.
 spirula sam track --model sam2.1_hiera_small_f16.ggml --detector gdino-tiny \
@@ -254,7 +272,7 @@ device has it; `SS_NN_COOPMAT=0` gives the first.
 | SAM 2.1 Hiera-T, `--memory-frames 1` | | 138 |
 
 Reading the JPEG and encoding the mask PNG are overlapped with the GPU
-(`app/WriterPool.h` and a one-frame read-ahead), so they cost ~1 ms of the
+(`app/WriterPool.h` and a read-ahead thread), so they cost ~1 ms of the
 above rather than the ~105 ms of CPU they actually are — a third of a Hiera-T
 frame, which the loop used to sit through with the device idle.
 
@@ -406,6 +424,13 @@ Neither substitutes for running a released checkpoint, which is how the
 remaining shape and grid-size assumptions were shaken out. `spirula sam segment`
 on a real model, and the GUI's mask preview, are part of the manual checklist
 before a change lands.
+
+## SAM 3 FP16 Activation Tier
+
+On supported Vulkan devices, SAM 3 stores intermediate ViT, fusion, DETR,
+and mask embeddings in FP16. Image features handed to the neck and tracker,
+box refinement, and final scores and mask logits use FP32. Use
+`SS_NN_FP16=0` to compare with FP32 activations on the same binary.
 
 ## Not done yet
 

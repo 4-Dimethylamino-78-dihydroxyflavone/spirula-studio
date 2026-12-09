@@ -1,22 +1,8 @@
 #pragma once
 
-// TrainerCore -- the engine-side training session shared by the standalone
-// CLI (app/cli/main.cpp) and the native GUI (app/gui/). This is the single
-// training driver. It began as a port of a Python trainer that no longer
-// exists; the per-step logic lives in build_step_config() and nowhere else,
-// so there is nothing left to keep in sync.
-//
-// TrainerSession splits the run into phases so front-ends can interleave
-// their own UI between them:
-//   check_config()  -> throws for unported features, logs warnings
-//   load_dataset()  -> parse + post-split bake (no GPU work)
-//   setup_engine()  -> output dir, seeding, engine + DataManager init
-//   train()         -> the step loop; pause / stop / render-fairness via
-//                      the public atomics, per-step callback for progress
-//
+// Training session shared by the CLI and GUI.
 // The engine is a process-global singleton: one live session at a time.
-// setup_engine() calls engine_reset(), so a fresh session can follow a
-// finished one in the same process (the GUI's "train again" path).
+// setup_engine() resets it before starting another run.
 
 #include "app/SystemRecorder.h"
 #include "app/TrainPerfLog.h"
@@ -24,6 +10,7 @@
 #include "engine/Engine.h"
 #include "core/ColorSpace.h"
 #include "data/DatasetParser.h"
+#include "data/Json.h"
 #include "data/Region.h"
 #include "app/webviewer/RenderWorker.h"
 #include "config/TrainConfig.h"
@@ -32,6 +19,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <deque>
 #include <filesystem>
 #include <functional>
@@ -43,6 +31,8 @@
 #include <vector>
 
 namespace spirula {
+
+struct RegionCameras;
 
 // ===========================================================================
 // Color-space handling
@@ -111,7 +101,8 @@ struct SeedSplats {
 };
 
 SeedSplats seed_splats(const ColmapPoints3D& pts, const TrainConfig& cfg,
-                       const ColorResolution& color);
+                       const ColorResolution& color,
+                       const PostSplitCameras* post = nullptr);
 
 // A warm start from a trained 3DGS PLY (--init-ply): the file supplies every
 // parameter, and only the layout is re-fitted to this run (cap_max, sh_degree,
@@ -123,7 +114,8 @@ SeedSplats seed_splats_from_ply(const std::string& path, const TrainConfig& cfg,
 // the warm start covers what the source model has and the point cloud covers
 // what it does not. Adds nothing once `s` already fills cap_max.
 void append_point_seeds(SeedSplats& s, const ColmapPoints3D& pts,
-                        const TrainConfig& cfg, const ColorResolution& color);
+                        const TrainConfig& cfg, const ColorResolution& color,
+                        const PostSplitCameras* post = nullptr);
 
 
 // ===========================================================================
@@ -159,11 +151,8 @@ void save_config_json(const TrainConfig& c, const std::filesystem::path& out_dir
 void save_scene_transform_json(const ParsedDataset& ds, const TrainConfig& c,
                                const std::filesystem::path& out_dir);
 
-// "" when this config is runnable, else the sentence naming the flag that is
-// not implemented -- exactly what TrainerSession::check_config() throws. A
-// front-end that wants to report the problem instead of catching it (the
-// GUI's batch pre-flight) asks this first.
-std::string train_config_unsupported(const TrainConfig& c);
+// Shared validation for CLI training and GUI preflight; empty means valid.
+std::string train_config_error(const TrainConfig& c);
 
 
 // ===========================================================================
@@ -175,6 +164,13 @@ inline std::string format_duration(double seconds) {
     return i18n::format_duration(seconds);
 }
 
+struct ValidationMetrics;
+struct ViewScoring;
+struct ViewScores;
+// Renders one pass of `source` under the engine lock: the views rendered, and
+// how many passes the source takes.
+using ViewForward = std::function<int(int64_t source, int pass, int* passes)>;
+
 struct TrainerProgress {
     int step = 0;              // 0-based step that just finished
     int total_steps = 0;
@@ -183,6 +179,14 @@ struct TrainerProgress {
     double step_latency = 0.0;
     int64_t num_splats = 0;
     std::map<std::string, float> losses;
+    bool  has_validation = false;
+    float val_psnr = 0.0f;
+    float val_ssim = 0.0f;
+    float best_val_psnr = 0.0f;
+    int   best_val_step = 0;
+    bool  val_has_best = false;   // false in a coarse stage: best_val_* are this check's
+    int   val_stale_checks = 0;
+    bool  early_stopped = false;
 };
 
 struct EvalProgress {
@@ -240,9 +244,17 @@ public:
 
     // Output-dir / config.json overrides, for a front-end that owns them.
     std::string out_dir_override;      // "" = derive from cfg
+    // Also gates run.json (docs/run-records.md).
     bool        write_config_json = true;
+    // For run.json: the front end's <dataset>/logs/train_*.log, and its version.
+    std::string run_log;
+    std::string app_version;
+    // Where region masks are kept between runs with the same cameras, seed points and
+    // region (cached_region_masks); "" computes them every run.
+    std::string roi_mask_cache;
 
     // Filled by load_dataset().
+    TrainConfig cfg_as_set;   // cfg before load_dataset() resolves it; names the run
     ParsedDataset ds;
     PostSplitCameras post;
     bool has_mask = false;
@@ -278,6 +290,13 @@ public:
     std::atomic<bool> save_on_stop{true};
     std::atomic<bool> render_pending{false};
     std::atomic<int>  cur_step{0};
+    std::atomic<bool>  early_stopped{false};
+    std::atomic<bool>  has_val_metrics{false};
+    std::atomic<float> last_val_psnr{0.0f};
+    std::atomic<float> last_val_ssim{0.0f};
+    std::atomic<float> best_val_psnr{0.0f};
+    std::atomic<float> best_val_ssim{0.0f};
+    std::atomic<int>   best_val_step{0};
 
     // Throws std::runtime_error for features the managed C++ path does not
     // support; logs warnings for approximated ones.
@@ -292,12 +311,14 @@ public:
     // --roi-region (by default the dataset's first roi/*.json), or both
     // intersected. Null for all of space.
     std::shared_ptr<const Region> roi;
+    std::shared_ptr<const RegionCameras> roi_cameras;
     // The whole seed cloud (parsed frame) and which of it the part owns, kept
     // from before the partition cut it down: what the region masks project.
     std::vector<double> roi_cloud;
     std::vector<uint8_t> roi_cloud_inside;
     // Reads --roi-region into `roi`, writing back the file it picked.
     void load_region();
+    RegionCameras build_region_cameras() const;
     void setup_region();
 
     // Create the output dir, dump config.json, reset + seed the engine,
@@ -317,6 +338,7 @@ public:
     // caller must hold engine_mutex.
     std::map<std::string, float> train_step(int step);
 
+    // Synchronous save for callers outside train(); acquires engine_mutex.
     void save_checkpoint(int step, bool full);
 
     // Scores the held-out views into metrics.json: l1/psnr/ssim, LPIPS when its
@@ -341,6 +363,9 @@ public:
     double eta_seconds() const;
     // The run's ETA and VRAM forecast, fed by train().
     const TrainForecast& forecast() const { return _forecast; }
+    // Where the time goes: per step over the last window, or this whole run
+    // with the steps still to come forecast.
+    TimeBreakdown time_breakdown(bool whole_run) const;
 
     // The /progress response body.
     std::string progress_json();
@@ -352,10 +377,40 @@ public:
     void log(const std::string& msg);
 
 private:
+    void setup_engine_steps();
+    void train_steps(const TrainerCallbacks& cb);
+    // <out_dir>/run.json. A no-op until setup_engine() has made out_dir.
+    void write_run_record(const char* status, const std::string& error = {});
+    std::chrono::system_clock::time_point _run_started{};
+    std::string _device_name;
+    bool _final_saved = false;
+    // The records a run.json already in out_dir held: a resume reuses the folder.
+    std::vector<JsonValue> _earlier_runs;
+
     // ds.points drawn at random when --random-init asks for it.
     void seed_at_random();
+    void set_mask_classes(DataManagerConfig& dm) const;
+    void set_downscale_cache(DataManagerConfig& dm) const;
     void set_alpha_config(DataManagerConfig& dm,
                           const std::vector<uint8_t>& alpha) const;
+    // Swaps d's masks for what it shows of `roi`, ANDed with its own when
+    // `own_masks`, written under `dir`. False, d untouched, without a region.
+    bool apply_region_masks(ParsedDataset& d, bool own_masks, const std::filesystem::path& dir);
+    // Logs training images the DataManager found fully masked: the first few by
+    // name, the total when training ends. Region masks counted theirs up front.
+    void report_empty_masks(const std::vector<int32_t>& found);
+    bool _region_masks = false;
+    int64_t _empty_masks = 0;
+    // What eval and the unsplit validation views decode with: one image at a time.
+    DataManagerConfig scoring_dm_config(bool masks, const std::vector<uint8_t>& alpha,
+                                        const std::vector<uint8_t>& turns) const;
+    // Whether `how` scores on the GPU: the arena it adds for views of
+    // how.view_pixels fits beside this process and, mid-run, training's forecast peak.
+    bool scores_on_device(const ViewScoring& how, bool mask, bool training) const;
+    // Split cameras' validation views get a manager of their own that renders
+    // them unsplit, unless eval_on_faces. After the training DataManager.
+    void setup_val_views();
+    std::vector<int32_t> _val_views;   // engine_val_forward's index per ds.val_indices entry
 
     // Bracket the train loop's pause gate so paused time stays out of
     // elapsed_seconds().
@@ -374,15 +429,24 @@ private:
     std::deque<double> _step_latencies;    // last 100, seconds
     bool _diverged_loss_reported = false;
 
+    std::future<void> write_checkpoint(int step, bool full, bool periodic);
+    void render_and_score(int64_t sources, const ViewForward& forward,
+                          const ViewScoring& how, ViewScores& out);
+    ValidationMetrics evaluate_validation(int completed_step);
+    void prune_checkpoints();
+
     void observe_memory(int step, int64_t splats_ran);
     TrainForecast _forecast;
     int _batches_per_epoch = 1;
     int _resolution_divisor = 0;   // of the last step; 0 before the first
+    std::vector<std::pair<int, int>> _resolution_stages;   // (first step, divisor)
     TrainPerfLog _perf;            // log_performance, SS_TRAIN_PERF
     std::filesystem::path _perf_dir;   // this session's, under <run>/perf; empty without log_performance
     SystemRecorder _system;        // log_performance: setup_engine() to the end of train()
     std::atomic<int64_t> _live_splats{0};
     OomRisk _warned_risk = OomRisk::Low;
+    size_t _sh_bytes = 0;          // observe_memory's, refreshed once a window
+    std::unique_ptr<std::FILE, int (*)(std::FILE*)> _forecast_dump{nullptr, std::fclose};
 };
 
 }  // namespace spirula

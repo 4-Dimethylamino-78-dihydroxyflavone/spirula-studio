@@ -1,7 +1,7 @@
 // Application entry: wires the WASM loader, WebGL renderer, camera controller,
 // and the UI panel together.
 
-import { initWasm, loadModel, sortSplats, freeSplatSh, reduceSh, splatHistogram, meshHistogram, meshEdgeCount, fitSphere, raycastMesh, dsFree, dsFitSphere, dsPickPoint } from './wasm.js';
+import { dsNavigation, initWasm, loadModel, sortSplats, freeSplatSh, freeSplat, freeMesh, reduceSh, splatHistogram, meshHistogram, meshEdgeCount, fitSphere, raycastMesh, dsFree, dsFitSphere, dsPickPoint } from './wasm.js';
 import { loadDatasetFiles, parseDatasetComponent } from './dataset.js';
 import { Renderer } from './renderer.js';
 import { Camera, Nav } from './camera.js';
@@ -70,7 +70,7 @@ async function boot() {
   }
   camera = new Camera();
   nav = new Nav(camera);
-  nav.onChange = () => { dirty = true; };
+  nav.onChange = () => { dirty = true; focusUntil = performance.now() + 450; };
   initSortWorker();
   wireInput();
   wireControls();
@@ -82,11 +82,19 @@ async function boot() {
 
   // Optional auto-load: index.html?model=<url> (handy for hosting a default
   // model or for automated testing).
-  const url = new URLSearchParams(location.search).get('model');
+  const params = new URLSearchParams(location.search);
+  const url = params.get('model');
   if (url) {
     try { await load(await fetchModelFiles(url)); }
     catch (e) { setStatus('Auto-load failed: ' + e.message, 'err'); }
   }
+  // ?background=<url>, else the model's own sky beside a ?model= URL
+  const bgUrl = params.get('background');
+  const bgFrame = params.get('bgframe');
+  try {
+    if (bgUrl) await fetchBackground(bgUrl, bgFrame, 'user', false);
+    else if (url && model) await fetchBackground(url.slice(0, url.lastIndexOf('/') + 1) + MODEL_SKY, null, 'model', true);
+  } catch (e) { showToast('Background image: ' + e.message); }
 }
 
 // Fetch a model URL plus any sibling files it references (so hosting a
@@ -110,6 +118,12 @@ async function fetchModelFiles(url) {
     const g = JSON.parse(await files[0].text());
     for (const b of g.buffers||[]) if (b.uri && !b.uri.startsWith('data:')) await add(b.uri.split('/').pop());
     for (const im of g.images||[]) if (im.uri && !im.uri.startsWith('data:')) await add(im.uri.split('/').pop());
+  } else if (lname.endsWith('meta.json')) {   // a loose SOG: the WebPs it names
+    const names = new Set();
+    const walk = (v) => { if (typeof v === 'string') { if (/\.webp$/i.test(v)) names.add(v.split('/').pop()); }
+                          else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+    walk(JSON.parse(await files[0].text()));
+    for (const n of names) await add(n);
   } else if (lname.endsWith('.obj')) {
     const t = await files[0].slice(0, 1 << 18).text();   // mtllib is in the header
     const mtl = t.match(/^mtllib\s+(.+)$/m);
@@ -125,11 +139,20 @@ window.__viewer = {
   load: (files) => load(files),
   get model() { return model; },
   get opts() { return opts; },
-  setOpt: (k, v) => { opts[k] = v; dirty = true; },
+  setOpt: (k, v) => {
+    if (k === 'primitive') {
+      $('primitive').value = String(v);
+      syncPrimitive();
+      return;
+    }
+    opts[k] = v;
+    dirty = true;
+  },
   get nav() { return nav; },
   get camera() { return camera; },
   snapshot: () => { if (model && model.type==='splat') maybeSort(true); renderer.render(camera, opts); return renderer.snapshot(); },
   get sortStats() { return sortStats; },
+  sphereToEquirect: (w) => renderer.sphereToEquirect(w),
   get dataset() { return dataset; },
   // [cx, cy, cz, radius] of the loaded model about the chosen centering
   get fit() { return model && model.type === 'dataset' ? dsFitSphere(opts.centerMode) : fitSphere(opts.centerMode); },
@@ -140,6 +163,10 @@ window.__viewer = {
 // ---------------------------------------------------------------------------
 // Render loop
 // ---------------------------------------------------------------------------
+let focusUntil = 0;
+const focusMarker = document.createElement('div');
+focusMarker.style.cssText = 'position:fixed;pointer-events:none;width:12px;height:12px;border:2px solid #ffd250;border-radius:50%;box-shadow:0 0 0 2px #000a;transform:translate(-50%,-50%);display:none;z-index:5';
+document.body.appendChild(focusMarker);
 let lastT = performance.now(), frames = 0, fpsT = performance.now();
 function loop(now) {
   const dt = Math.min((now - lastT)/1000, 0.1); lastT = now;
@@ -150,6 +177,15 @@ function loop(now) {
     if (model && model.type === 'splat') maybeSort(false);
     renderer.render(camera, opts);
     dirty = false;
+  }
+  const focus = now < focusUntil && ['turntable','trackball'].includes(nav.mode)
+    ? projectWorld(camera.target) : null;
+  const rect = canvas.getBoundingClientRect();
+  const visible = focus && focus[0] >= 0 && focus[0] <= canvas.width && focus[1] >= 0 && focus[1] <= canvas.height;
+  focusMarker.style.display = visible ? 'block' : 'none';
+  if (visible) {
+    focusMarker.style.left = `${rect.left + focus[0]*rect.width/canvas.width}px`;
+    focusMarker.style.top = `${rect.bottom - focus[1]*rect.height/canvas.height}px`;
   }
   // fps
   frames++;
@@ -192,13 +228,12 @@ function setCenterMode(mode) {
   recenterAt(mat3.mulVec(upTransform(), [fs[0], fs[1], fs[2]]));
 }
 const CAMERA_CENTER_MODES = { 2: 1, 3: 4, 5: 4 };   // camera mode -> its point fallback
-// A file has no cameras, so the camera statistics are offered only over a
-// dataset; a selected one drops to the point statistic it would fall back to.
+// Camera modes fall back to point statistics when no camera poses exist.
 function syncCenterMenu() {
   const sel = $('center-mode');
-  const isDataset = !!(model && model.type === 'dataset');
-  for (const o of sel.options) o.disabled = !isDataset && (+o.value in CAMERA_CENTER_MODES);
-  if (!isDataset && opts.centerMode in CAMERA_CENTER_MODES) {
+  const hasCameras = !!(model?.type === 'dataset' && dataset?.cameras.length);
+  for (const o of sel.options) o.disabled = !hasCameras && (+o.value in CAMERA_CENTER_MODES);
+  if (!hasCameras && opts.centerMode in CAMERA_CENTER_MODES) {
     opts.centerMode = CAMERA_CENTER_MODES[opts.centerMode];
     sel.value = String(opts.centerMode);
   }
@@ -322,6 +357,8 @@ function looksLikeDataset(entries) {
 }
 
 async function load(input) {
+  clearTimeout(toastTimer);
+  $('toast').style.display = 'none';
   const entries = toEntries(input);
   try {
     if (looksLikeDataset(entries)) { await loadDataset(entries); return; }
@@ -336,10 +373,28 @@ async function load(input) {
       throw e;
     }
   } catch (e) {
+    clearLoadedModel();
     console.error(e);
     setStatus('Load error: ' + e.message, 'err');
     showToast('Load error: ' + e.message);
   }
+}
+
+function clearLoadedModel() {
+  renderer.clearModel();
+  freeSplat(); freeMesh(); dsFree();
+  model = null; dataset = null;
+  sortWorkerInitModel({ count: 0, posop: new Float32Array(0) });
+  histCache.clear();
+  opts.hoverCam = -1;
+  focusUntil = 0;
+  for (const id of ['st-file', 'st-type', 'st-count', 'st-sh', 'st-sb']) $(id).textContent = '—';
+  for (const id of ['sec-splat', 'sec-mesh', 'sec-dataset']) $(id).classList.add('hidden');
+  for (const id of ['st-splat-stats', 'st-mesh-stats', 'st-dataset-stats', 'ds-component-row', 'sec-hist']) $(id).style.display = 'none';
+  $('drop-hint').style.display = 'flex';
+  $('cam-tooltip').style.display = 'none';
+  syncCenterMenu();
+  dirty = true;
 }
 
 async function loadSingleModel(entries) {
@@ -348,7 +403,9 @@ async function loadSingleModel(entries) {
   // external resources (.bin/.mtl/images) when a .gltf/.obj needs siblings —
   // never thousands of unrelated dataset images.
   const needsSiblings = entries.some(e => /\.(gltf|obj)$/i.test(e.path));
-  let wanted = entries.filter(e => /\.(ply|obj|gltf|glb|stl)$/i.test(e.path) ||
+  const looseSog = entries.some(e => /(^|\/)meta\.json$/i.test(e.path));   // its images are WebPs
+  let wanted = entries.filter(e => /\.(ply|obj|gltf|glb|stl|spz|sog)$/i.test(e.path) ||
+    (looseSog && /(^|\/)meta\.json$|\.webp$/i.test(e.path)) ||
     (needsSiblings && /\.(bin|mtl|png|jpg|jpeg|webp)$/i.test(e.path)));
   if (!wanted.length) wanted = entries;
   const files = await Promise.all(wanted.map(e => e.getFile()));
@@ -367,8 +424,10 @@ async function loadSingleModel(entries) {
       showToast(`Out of GPU memory — SH degree reduced to ${deg}`, false);
     }
     freeSplatSh();   // SH lives on the GPU now; drop the WASM copy (+ quats)
+    if (data.linear) { opts.isLinear = true; $('linear').checked = true; }   // a GLB can say so
     sortWorkerInitModel(data);
-    model = { type:'splat', count: data.count, shDegree: data.shDegree, sbLobes: data.sbLobes };
+    model = { type:'splat', count: data.count, shDegree: data.shDegree, sbLobes: data.sbLobes, primitive: data.primitive };
+    syncPrimitive();
     showSplatUI(data);
   } else {
     renderer.setMesh(res.data, res.image || null);
@@ -387,10 +446,24 @@ async function loadSingleModel(entries) {
   histCache.clear();
   updateHistParams();
   $('drop-hint').style.display = 'none';
-  const name = files.find(f=>/\.(ply|obj|gltf|glb|stl)$/i.test(f.name))?.name || '';
+  const name = files.find(f=>/\.(ply|obj|gltf|glb|stl|spz|sog)$|(^|\/)meta\.json$/i.test(f.name))?.name || '';
   $('st-file').textContent = name.length>22 ? '…'+name.slice(-21) : name;
   setStatus(model.type==='splat' ? 'Splat model loaded' : 'Mesh loaded', 'ok');
+  await modelBackground(entries);
   dirty = true;
+}
+
+// Spirula writes the model's trained sky beside it as background.webp. One
+// found this way is replaced by the next model's, or dropped if it has none;
+// an image the user chose stays.
+async function modelBackground(entries) {
+  const m = entries.find(e => /\.(ply|obj|gltf|glb|stl)$/i.test(e.path));
+  const dir = m ? m.path.slice(0, m.path.lastIndexOf('/') + 1).toLowerCase() : '';
+  const sky = entries.find(e => e.path.toLowerCase() === dir + MODEL_SKY);
+  try {
+    if (sky) await setBackgroundFile(await sky.getFile(), null, 'model');
+    else if (sphereSource === 'model') clearBackground();
+  } catch (e) { showToast('Background image: ' + e.message); }
 }
 
 // Load a COLMAP / Nerfstudio / Metashape dataset (or bare point cloud).
@@ -402,7 +475,6 @@ async function loadDataset(entries, token) {
     ? { ...parseDatasetComponent(token), components: dataset.components, selectedToken: token }
     : await loadDatasetFiles(entries);
 
-  const firstDataset = !model || model.type !== 'dataset';
   renderer.setDataset({ points: res.points, frustum: res.frustum });
   // Keep the wasm-side dataset resident so double-click point picking
   // (dsPickPoint) still works; it is freed when a non-dataset model loads.
@@ -421,9 +493,15 @@ async function loadDataset(entries, token) {
   model = { type:'dataset', numCameras: res.cameras.length, numPoints: res.points.count };
   opts.hoverCam = -1;
   showDatasetUI(res.summary);
+  const navHint = dsNavigation();
+  nav.mode = navHint ? 'trackball' : 'fly';
+  $('nav-mode').value = nav.mode;
+  opts.centerMode = res.cameras.length && navHint === 2 ? 3 : 2;
+  $('center-mode').value = String(opts.centerMode);
+  updateNavLegend();
   syncCenterMenu();
   const fit = dsFitSphere(opts.centerMode);
-  if (firstDataset || token) fitDataset(fit); else nav._sceneScale = 2.0*(fit[3]||1);
+  fitDataset(fit);
   histCache.clear(); updateHistParams();
   $('drop-hint').style.display = 'none';
   const label = (dataset.components.find(c=>c.token===dataset.token) || {}).label || 'dataset';
@@ -456,12 +534,22 @@ function showSplatUI(data) {
   $('ds-component-row').style.display = 'none';
   $('st-count').textContent = data.count.toLocaleString();
   $('st-sh').textContent = data.shDegree;
+  $('st-sb').textContent = data.sbLobes;
   // slider range 0..model degree, defaulting to the model's actual degree
   const sh = $('shdeg'); sh.max = data.shDegree; sh.value = data.shDegree;
   opts.shDegree = data.shDegree; $('v-shdeg').textContent = sh.value;
-  $('st-sb').textContent = data.sbLobes || 0;
-  $('sb-row').style.display = data.sbLobes > 0 ? '' : 'none';
+  $('sh-row').style.display = data.shDegree > 0 ? '' : 'none';  // hide if no sh
+  const sb = $('sblobes'); sb.max = data.sbLobes; sb.value = data.sbLobes;
+  opts.sbLobes = data.sbLobes; $('v-sblobes').textContent = data.sbLobes || 0;
+  $('sb-row').style.display = data.sbLobes > 0 ? '' : 'none';   // hide if no sb
 }
+
+function syncPrimitive() {
+  const mode = $('primitive').value;
+  opts.primitive = mode === 'auto' ? (model?.primitive ?? 0) : Number(mode);
+  dirty = true;
+}
+
 function showMeshUI(data) {
   $('sec-mesh').classList.remove('hidden');
   $('sec-splat').classList.add('hidden');
@@ -552,6 +640,7 @@ function wireInput() {
   let prevPinch = null;
 
   vp.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('#browse-files, #browse-folder')) return;
     vp.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x:e.clientX, y:e.clientY, button:e.button });
     if (pointers.size === 2) prevPinch = pinchState(pointers);
@@ -611,8 +700,35 @@ function wireInput() {
     const entries = await gatherEntries(e.dataTransfer);
     if (entries.length) load(entries);
   });
-  $('file-input').addEventListener('change', (e) => { if (e.target.files.length) load(e.target.files); });
-  $('drop-hint').addEventListener('pointerup', () => $('file-input').click());
+  $('file-input').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files);
+    e.target.value = '';
+    if (files.length) load(files);
+  });
+  $('browse-files').addEventListener('click', () => $('file-input').click());
+  // a folder's files carry their paths, so a model finds its background.webp
+  $('folder-input').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files);
+    e.target.value = '';
+    if (files.length) load(files);
+  });
+  // showDirectoryPicker asks to view the folder, not to "upload" every file
+  $('browse-folder').addEventListener('click', async () => {
+    if (!window.showDirectoryPicker) { $('folder-input').click(); return; }
+    let dir;
+    try { dir = await window.showDirectoryPicker({ mode: 'read' }); }
+    catch (err) { if (err.name !== 'AbortError') showToast(err.message, true); return; }
+    const out = [];
+    const walk = async (h, prefix) => {
+      for await (const en of h.values()) {
+        if (en.kind === 'file') out.push({ path: prefix + en.name, getFile: () => en.getFile() });
+        else await walk(en, prefix + en.name + '/');
+      }
+    };
+    setStatus('Scanning folder…');
+    await walk(dir, dir.name + '/');
+    if (out.length) load(out);
+  });
 }
 
 // Recursively collect dropped files (folders via webkitGetAsEntry) into
@@ -902,6 +1018,100 @@ function pinchState(pointers) {
   // rotation rolls in the same direction
   return { dist: Math.hypot(a.x-b.x, a.y-b.y), cx:(a.x+b.x)/2, cy:(a.y+b.y)/2, ang: Math.atan2(a.x-b.x, a.y-b.y) };
 }
+
+const MODEL_SKY = 'background.webp';
+const SKY_FRAMES = ['model', 'supersplat', 'upright'];
+let sphereSource = null;   // 'user' | 'model' | null
+
+// The payload of a WebP's 'SPRL' chunk (checkpoint/BackgroundExport.h), or ''.
+async function webpSkyTag(file) {
+  const bytes = async (at, n) => new Uint8Array(await file.slice(at, at + n).arrayBuffer());
+  const fourcc = (b) => String.fromCharCode(...b.subarray(0, 4));
+  const head = await bytes(0, 12);
+  if (head.length < 12 || fourcc(head) !== 'RIFF' || fourcc(head.subarray(8)) !== 'WEBP') return '';
+  for (let at = 12; at + 8 <= file.size;) {
+    const h = await bytes(at, 8);
+    const size = new DataView(h.buffer).getUint32(4, true);
+    if (fourcc(h) === 'SPRL') return new TextDecoder().decode(await bytes(at + 8, Math.min(size, 256)));
+    at += 8 + size + (size & 1);
+  }
+  return '';
+}
+
+// A frame the caller names, else the one Spirula's sky tags itself with. An
+// older untagged background.webp is in the model's axes; any other panorama is upright.
+async function sphereFrame(file, frame) {
+  if (SKY_FRAMES.includes(frame)) return frame;
+  const tag = await webpSkyTag(file);
+  if (tag === 'sky_frame supersplat_y_up') return 'supersplat';
+  if (tag === 'sky_frame training_axes') return 'model';
+  return file.name.toLowerCase() === MODEL_SKY ? 'model' : 'upright';
+}
+
+async function setBackgroundFile(file, frame, source) {
+  const sky = await sphereFrame(file, frame);
+  const bitmap = await loadEquiBitmap(file, renderer.maxTex);
+  try { renderer.setSphereImage(bitmap, sky); } finally { bitmap.close(); }
+  sphereSource = source;
+  setBGFileSilently(file);
+  showSphere(true);
+}
+
+// The image or the fill colour; the image stays loaded either way.
+function showSphere(on) {
+  renderer.sphereShown = on;
+  const sw = $('bg-show-image');
+  if (sw) { sw.checked = on && !!renderer.sphere; sw.disabled = !renderer.sphere; }
+  dirty = true;
+}
+
+function clearBackground() {
+  renderer.clearSphere();
+  sphereSource = null;
+  $('bg_image').value = '';
+  showSphere(false);
+}
+
+// `quiet`: a missing file is no error (the optional sky beside a model).
+async function fetchBackground(url, frame, source, quiet) {
+  const r = await fetch(url);
+  if (!r.ok) {
+    if (quiet) return;
+    throw new Error(`${r.status} ${r.statusText} (${url})`);
+  }
+  const name = decodeURIComponent(url.split('/').pop().split('?')[0]);
+  await setBackgroundFile(new File([await r.blob()], name), frame, source);
+}
+
+// An equirectangular image (2:1, within a pixel), at most `maxWidth` wide.
+async function loadEquiBitmap(file, maxWidth){
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { colorSpaceConversion: 'none' });
+  } catch (err) {
+    throw new Error('Invalid or unreadable image file.');
+  }
+  if (Math.abs(bitmap.width - 2 * bitmap.height) > 1) {
+    bitmap.close();
+    throw new Error('Not an equirectangular image.');
+  }
+  if (bitmap.width > maxWidth) {
+    const small = await createImageBitmap(bitmap, { resizeWidth: maxWidth,
+      resizeHeight: maxWidth >> 1, resizeQuality: 'high' });
+    bitmap.close();
+    bitmap = small;
+  }
+  return bitmap;
+}
+
+// put a File object into the background image picker,
+// without triggering an event
+function setBGFileSilently(realFile) {
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(realFile);
+  $('bg_image').files = dataTransfer.files;
+}
+
 // ---------------------------------------------------------------------------
 // UI control wiring
 // ---------------------------------------------------------------------------
@@ -917,12 +1127,13 @@ function wireControls() {
   bind('move-speed','input', e => { nav.speedExp = +e.target.value; $('v-speed').textContent = Math.pow(10,+e.target.value).toFixed(2)+'×'; });
   bind('btn-reset','click', () => { if (model) fitModel(); else nav.reset(); });
 
-  bind('primitive','change', e => { opts.primitive = +e.target.value; dirty=true; });
+  bind('primitive','change', syncPrimitive);
   bind('gamut','change', e => { opts.gamut = toColMajor(GAMUTS[e.target.value]); dirty=true; });
   bind('linear','change', e => { opts.isLinear = e.target.checked; dirty=true; });
   bind('transfer','change', e => { opts.transfer = +e.target.value; dirty=true; });
   bind('shdeg','input', e => { opts.shDegree = +e.target.value; $('v-shdeg').textContent = e.target.value; dirty=true; });
-  bind('show-lobes','change', e => { opts.showLobes = e.target.checked; dirty=true; });
+  bind('sblobes','input', e => { opts.sbLobes = +e.target.value; $('v-sblobes').textContent = e.target.value; dirty=true; });
+  //bind('show-lobes','change', e => { opts.showLobes = e.target.checked; dirty=true; });
   bind('exposure','input', e => { opts.exposure = Math.pow(10,+e.target.value); $('v-exposure').textContent = opts.exposure.toFixed(2); dirty=true; });
   bind('shade','change', e => { opts.shade = e.target.checked; dirty=true; });
 
@@ -956,7 +1167,19 @@ function wireControls() {
   bind('flat-shade','change', e => { opts.flatShade = e.target.checked; dirty=true; });
   bind('mesh-color','change', e => { opts.meshColor = e.target.checked; dirty=true; });
   bind('grid','change', e => { opts.showGrid = e.target.checked; dirty=true; });
-  bind('bg-color','input', e => { opts.background = hexToRgb(e.target.value); dirty=true; });
+  // background: an equirectangular image, or a fill colour; the switch flips
+  // between them, and loading or picking one flips it to that side
+  bind('bg-color','input', e => {
+    opts.background = hexToRgb(e.target.value);
+    showSphere(false);
+  });
+  bind('bg-show-image','change', e => showSphere(e.target.checked));
+  bind('bg_image', 'change', async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try { await setBackgroundFile(file, null, 'user'); }
+    catch (err) { clearBackground(); showToast('Background image: ' + err.message); }
+  });
 
   // dataset controls
   bind('ds-component','change', async e => {

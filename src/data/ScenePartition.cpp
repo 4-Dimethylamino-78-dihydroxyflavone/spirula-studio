@@ -1,20 +1,28 @@
 // ScenePartition.cpp -- see ScenePartition.h and docs/notes/scene-partition.md.
 
+#include "core/AtomicFile.h"
+#include "core/OwnedDirectory.h"
+#include "core/Sha256.h"
+#include "data/FileBytes.h"
 #include "data/ScenePartition.h"
 
 #include "data/CameraMath.h"
 #include "data/Json.h"
 #include "data/JsonWrite.h"
 #include "data/Knn.h"
+#include "data/VoronoiPartition.h"
 #include "external/stb_image.h"
 #include "external/stb_image_write.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <memory>
+#include <limits>
 #include <numeric>
 #include <stdexcept>
 #include <unordered_map>
@@ -121,6 +129,17 @@ void keep_rows(std::vector<T>& v, int64_t n, int stride, const uint8_t* keep) {
     v.resize((size_t)(w * stride));
 }
 
+// The rows `keep` marks of `src` into `dst`, or in place when they are one.
+template <class T>
+void keep_rows(const std::vector<T>& src, std::vector<T>& dst, int64_t n, int stride,
+               const uint8_t* keep) {
+    if (&src == &dst) return keep_rows(dst, n, stride, keep);
+    dst.clear();
+    if (src.empty()) return;
+    for (int64_t i = 0; i < n; i++)
+        if (keep[i]) dst.insert(dst.end(), src.begin() + i * stride, src.begin() + (i + 1) * stride);
+}
+
 // Camera-to-world of frame i as CV world-to-camera: ray = R_cv (p - t).
 struct FrameView {
     double R[9];   // rows: the CV camera axes in world
@@ -164,7 +183,7 @@ FrameView frame_view(const ParsedDataset& ds, int64_t i) {
     return f;
 }
 
-bool frame_sees(const FrameView& f, const double p[3]) {
+bool frame_sees(const FrameView& f, const double p[3], double* pixel = nullptr, double* depth = nullptr) {
     const double d[3] = {p[0] - f.t[0], p[1] - f.t[1], p[2] - f.t[2]};
     double ray[3];
     for (int r = 0; r < 3; r++)
@@ -173,29 +192,60 @@ bool frame_sees(const FrameView& f, const double p[3]) {
     if (!(len > 1e-12)) return false;
     if (f.cos_max > -1.5 && ray[2] / len < f.cos_max) return false;
     double px[2];
-    return camhost::ray_in_frame(f.cam, ray, px);
+    if (depth) *depth = len;
+    return camhost::ray_in_frame(f.cam, ray, pixel ? pixel : px);
 }
 
-// Pair weights from who sees what: every pair of frames sharing a point gets
-// one. Long tracks are strided so one point seen everywhere does not cost a
-// quadratic number of pairs.
-graph::WeightedGraph camera_graph_of(const std::vector<int64_t>& beg,
-                                     const std::vector<int32_t>& frame, size_t n_frames,
-                                     const std::atomic<bool>* cancel = nullptr) {
-    graph::EdgeAccumulator acc;
-    acc.reserve(frame.size() * 4);
+template <class Visit>
+void visit_camera_tracks(const std::vector<int64_t>& beg, const std::vector<int32_t>& frame,
+                         const std::atomic<bool>* cancel, Visit&& visit) {
     constexpr int64_t kMaxTrack = 48;
+    std::array<uint32_t, kMaxTrack> sampled;
     for (size_t i = 0; i + 1 < beg.size(); i++) {
         if (i % 65536 == 0) stop_if(cancel);
         const int64_t lo = beg[i], hi = beg[i + 1];
         const int64_t m = hi - lo;
         if (m < 2) continue;
         const int64_t step = m > kMaxTrack ? (m + kMaxTrack - 1) / kMaxTrack : 1;
-        for (int64_t a = lo; a < hi; a += step)
-            for (int64_t b = a + step; b < hi; b += step)
-                acc.add((uint32_t)frame[(size_t)a], (uint32_t)frame[(size_t)b], 1.0);
+        size_t n = 0;
+        for (int64_t a = lo; a < hi; a += step) sampled[n++] = (uint32_t)frame[(size_t)a];
+        if (!visit(sampled.data(), n)) return;
     }
+}
+
+graph::WeightedGraph camera_graph_of(const std::vector<int64_t>& beg,
+                                     const std::vector<int32_t>& frame, size_t n_frames,
+                                     const std::atomic<bool>* cancel = nullptr) {
+    graph::EdgeAccumulator acc;
+    acc.reserve(std::min<size_t>(frame.size(), 1u << 20));
+    visit_camera_tracks(beg, frame, cancel, [&](const uint32_t* sampled, size_t n) {
+        for (size_t a = 0; a < n; a++)
+            for (size_t b = a + 1; b < n; b++) acc.add(sampled[a], sampled[b], 1.0);
+        return true;
+    });
     return acc.build(n_frames);
+}
+
+bool set_camera_graph(Covisibility& cov, size_t n_frames, PartitionMethod method,
+                       const std::atomic<bool>* cancel) {
+    cov.camera_graph_built = method != PartitionMethod::Voronoi;
+    if (cov.camera_graph_built) {
+        cov.cameras = camera_graph_of(cov.beg, cov.frame, n_frames, cancel);
+        return !cov.cameras.adj.empty();
+    }
+    cov.cameras = {};
+    cov.cameras.offs.assign(n_frames + 1, 0);
+    bool edge = false;
+    visit_camera_tracks(cov.beg, cov.frame, cancel, [&](const uint32_t* sampled, size_t n) {
+        uint32_t first = UINT32_MAX;
+        for (size_t i = 0; i < n; i++) {
+            if (sampled[i] >= n_frames) continue;
+            if (first == UINT32_MAX) first = sampled[i];
+            else if (sampled[i] != first) { edge = true; return false; }
+        }
+        return true;
+    });
+    return edge;
 }
 
 int find_root(std::vector<int32_t>& up, int32_t i) {
@@ -204,6 +254,49 @@ int find_root(std::vector<int32_t>& up, int32_t i) {
         i = up[(size_t)i];
     }
     return i;
+}
+
+void camera_track_statistics(const Covisibility& cov, ScenePartition& p,
+                              const std::atomic<bool>* cancel) {
+    std::vector<int32_t> up(p.frame_label.size());
+    std::iota(up.begin(), up.end(), 0);
+    std::vector<int32_t> first((size_t)p.num_parts), hits((size_t)p.num_parts);
+    uint64_t total = 0, cut = 0;
+    visit_camera_tracks(cov.beg, cov.frame, cancel, [&](const uint32_t* sampled, size_t n) {
+        std::fill(first.begin(), first.end(), -1);
+        std::fill(hits.begin(), hits.end(), 0);
+        std::array<uint32_t, 48> valid;
+        size_t count = 0;
+        for (size_t i = 0; i < n; i++) {
+            const uint32_t camera = sampled[i];
+            if (camera >= p.frame_label.size()) continue;
+            valid[count++] = camera;
+            const int32_t part = p.frame_label[camera];
+            hits[(size_t)part]++;
+            if (first[(size_t)part] < 0) first[(size_t)part] = (int32_t)camera;
+            else {
+                const int32_t a = find_root(up, first[(size_t)part]), b = find_root(up, (int32_t)camera);
+                if (a != b) up[(size_t)std::max(a, b)] = std::min(a, b);
+            }
+        }
+        const uint64_t pairs = count * (count ? count - 1 : 0) / 2;
+        total += pairs;
+        cut += pairs;
+        for (int32_t h : hits) cut -= uint64_t(h) * (h ? h - 1 : 0) / 2;
+        // The pair graph excludes self-edges even when a track repeats a camera.
+        std::sort(valid.begin(), valid.begin() + count);
+        for (size_t i = 0; i < count;) {
+            size_t end = i + 1;
+            while (end < count && valid[end] == valid[i]) end++;
+            total -= (end - i) * (end - i - 1) / 2;
+            i = end;
+        }
+        return true;
+    });
+    p.core_pieces.assign((size_t)p.num_parts, 0);
+    for (size_t i = 0; i < up.size(); i++)
+        if (find_root(up, (int32_t)i) == (int32_t)i) p.core_pieces[(size_t)p.frame_label[i]]++;
+    p.cut_fraction = total ? double(cut) / double(total) : 0.0;
 }
 
 // Owner per point of `pick`: the nearest camera's part, diffused over a
@@ -236,16 +329,24 @@ std::vector<int32_t> own_points(const ParsedDataset& ds, const Covisibility& cov
                 s[(size_t)j * K + frame_label[(size_t)c]] = 1.0f;
         }
     }
-    std::vector<int32_t> frames;
-    std::vector<int64_t> beg((size_t)n + 1, 0);
+    std::vector<int32_t> frame_storage;
+    std::vector<int64_t> beg((size_t)n, 0), end((size_t)n, 0);
+    const bool shared_rows = !cov.point_row.empty();
     if (tracked)
         for (int64_t j = 0; j < n; j++) {
             const int64_t i = pick[(size_t)j];
-            frames.insert(frames.end(), cov.frame.begin() + cov.beg[(size_t)i],
-                          cov.frame.begin() + cov.beg[(size_t)i + 1]);
-            beg[(size_t)j + 1] = (int64_t)frames.size();
-            std::sort(frames.begin() + beg[(size_t)j], frames.end());
+            if (shared_rows) {
+                beg[(size_t)j] = cov.begin(i);
+                end[(size_t)j] = cov.end(i);
+            } else {
+                beg[(size_t)j] = (int64_t)frame_storage.size();
+                frame_storage.insert(frame_storage.end(), cov.frame.begin() + cov.begin(i),
+                                     cov.frame.begin() + cov.end(i));
+                end[(size_t)j] = (int64_t)frame_storage.size();
+                std::sort(frame_storage.begin() + beg[(size_t)j], frame_storage.end());
+            }
         }
+    const auto& frames = shared_rows ? cov.frame : frame_storage;
     // Two points link as strongly as the share of one's observers that are,
     // or are covisible with, the other's: tracks are too short to share frames.
     const graph::WeightedGraph& g = cov.cameras;
@@ -269,9 +370,9 @@ std::vector<int32_t> own_points(const ParsedDataset& ds, const Covisibility& cov
                 float a = 1.0f;
                 if (tracked) {
                     const int32_t* oi = &frames[(size_t)beg[(size_t)j]];
-                    const int32_t* oi_end = &frames[0] + beg[(size_t)j + 1];
+                    const int32_t* oi_end = &frames[0] + end[(size_t)j];
                     int64_t hits = 0;
-                    for (int64_t y = beg[(size_t)o]; y < beg[(size_t)o + 1]; y++) {
+                    for (int64_t y = beg[(size_t)o]; y < end[(size_t)o]; y++) {
                         const uint32_t b = (uint32_t)frames[(size_t)y];
                         bool linked = std::binary_search(oi, oi_end, (int32_t)b);
                         for (const int32_t* x = oi; x < oi_end && !linked; x++)
@@ -279,7 +380,7 @@ std::vector<int32_t> own_points(const ParsedDataset& ds, const Covisibility& cov
                                                         cam_adj.begin() + g.offs[(size_t)*x + 1], b);
                         hits += linked;
                     }
-                    const int64_t m = beg[(size_t)o + 1] - beg[(size_t)o];
+                    const int64_t m = end[(size_t)o] - beg[(size_t)o];
                     a = m > 0 ? (float)hits / (float)m : 0.0f;
                 }
                 nb[(size_t)j * kNb + e] = o;
@@ -377,8 +478,8 @@ Visibility visibility_of(const ParsedDataset& ds, const Covisibility& cov,
     v.pbeg.assign((size_t)n + 1, 0);
     for (int64_t j = 0; j < n; j++) {
         const int64_t i = pick[(size_t)j];
-        v.pcam.insert(v.pcam.end(), cov.frame.begin() + cov.beg[(size_t)i],
-                      cov.frame.begin() + cov.beg[(size_t)i + 1]);
+        v.pcam.insert(v.pcam.end(), cov.frame.begin() + cov.begin(i),
+                      cov.frame.begin() + cov.end(i));
         v.pbeg[(size_t)j + 1] = (int64_t)v.pcam.size();
         std::sort(v.pcam.begin() + v.pbeg[(size_t)j], v.pcam.end());
     }
@@ -596,6 +697,24 @@ int absorb_tiny_parts(std::vector<int32_t>& home, std::vector<int32_t>& own,
     return renumber_parts(home, own);
 }
 
+
+void account_for_disconnected_parts(const graph::WeightedGraph& g, graph::LabelCutOptions& options) {
+    if (!options.parts) return;
+    std::vector<uint32_t> all((size_t)g.n());
+    std::iota(all.begin(), all.end(), 0u);
+    const auto components = graph::connected_components(g, all);
+    size_t tiny = 0;
+    for (const auto& component : components) {
+        double cameras = 0;
+        for (uint32_t node : component) cameras += options.cost ? options.cost[node] : 1.0;
+        tiny += cameras < options.min_final;
+    }
+    if (components.size() - tiny > options.parts)
+        throw std::runtime_error("partition: requested parts fewer than disconnected groups; use voronoi or increase parts");
+    // Absorbed disconnected groups must not consume the requested cuts.
+    options.parts += tiny;
+}
+
 }  // namespace
 
 // ===========================================================================
@@ -613,11 +732,16 @@ const char* covisibility_source_name(CovisibilitySource s) {
 }
 
 const char* partition_method_name(PartitionMethod m) {
-    return m == PartitionMethod::ViewGraph ? "viewgraph" : "graph";
+    switch (m) {
+        case PartitionMethod::Graph: return "graph";
+        case PartitionMethod::ViewGraph: return "viewgraph";
+        case PartitionMethod::Voronoi: return "voronoi";
+    }
+    return "viewgraph";
 }
 
 bool partition_method_from_name(const std::string& s, PartitionMethod& out) {
-    for (PartitionMethod m : {PartitionMethod::Graph, PartitionMethod::ViewGraph})
+    for (PartitionMethod m : {PartitionMethod::Graph, PartitionMethod::ViewGraph, PartitionMethod::Voronoi})
         if (s == partition_method_name(m)) { out = m; return true; }
     return false;
 }
@@ -636,7 +760,8 @@ bool covisibility_source_from_name(const std::string& s, CovisibilitySource& out
 namespace {
 
 bool covisibility_from_tracks(const ParsedDataset& ds, const SparseStats& st, Covisibility& out,
-                              const PartitionLog& log, const std::atomic<bool>* cancel) {
+                              const PartitionOptions& opt, const PartitionLog& log,
+                              const std::atomic<bool>* cancel) {
     if (st.empty() || (int64_t)st.track_beg.size() - 1 != ds.points.num()) return false;
     const FrameIndex index(ds.image_filenames);
     std::vector<int32_t> image_frame(st.image_names.size(), -1);
@@ -657,7 +782,7 @@ bool covisibility_from_tracks(const ParsedDataset& ds, const SparseStats& st, Co
         }
         out.beg.push_back((int64_t)out.frame.size());
     }
-    out.cameras = camera_graph_of(out.beg, out.frame, (size_t)ds.num_cameras, cancel);
+    set_camera_graph(out, (size_t)ds.num_cameras, opt.method, cancel);
     out.source = CovisibilitySource::Tracks;
     (void)log;
     return true;
@@ -668,7 +793,7 @@ bool covisibility_from_projection(const ParsedDataset& ds, const PartitionOption
     const int64_t n_pts = ds.points.num();
     const int64_t n_cam = ds.num_cameras;
     if (n_pts == 0 || n_cam == 0) return false;
-    const int64_t stride = std::max<int64_t>(1, n_pts / std::max(1, opt.max_projected_points));
+    const int64_t stride = std::max<int64_t>(1, (n_pts + std::max(1, opt.max_projected_points) - 1) / std::max(1, opt.max_projected_points));
     std::vector<int64_t> sample;
     for (int64_t i = 0; i < n_pts; i += stride) sample.push_back(i);
     std::vector<FrameView> views((size_t)n_cam);
@@ -680,9 +805,34 @@ bool covisibility_from_projection(const ParsedDataset& ds, const PartitionOption
     for (int64_t c = 0; c < n_cam; c++) {
         if (cancelled(cancel)) continue;
         std::vector<int32_t>& s = seen[(size_t)c];
-        for (size_t k = 0; k < sample.size(); k++)
-            if (frame_sees(views[(size_t)c], &ds.points.xyz[(size_t)sample[k] * 3]))
-                s.push_back((int32_t)k);
+        const auto& view = views[(size_t)c];
+        if (opt.projection_depth_slack <= 0) {
+            for (size_t k = 0; k < sample.size(); k++)
+                if (frame_sees(view, &ds.points.xyz[(size_t)sample[k] * 3])) s.push_back((int32_t)k);
+            continue;
+        }
+        const int side = std::max({1, view.cam.width, view.cam.height});
+        const int width = std::max(1, 64 * view.cam.width / side);
+        const int height = std::max(1, 64 * view.cam.height / side);
+        std::vector<float> nearest((size_t)width * height, std::numeric_limits<float>::infinity());
+        auto second = nearest;
+        struct Observed { int32_t point, cell; float depth; };
+        std::vector<Observed> projected;
+        for (size_t k = 0; k < sample.size(); k++) {
+            double pixel[2], depth;
+            if (!frame_sees(view, &ds.points.xyz[(size_t)sample[k] * 3], pixel, &depth)) continue;
+            const int x = std::clamp((int)(pixel[0] * width / std::max(1, view.cam.width)), 0, width - 1);
+            const int y = std::clamp((int)(pixel[1] * height / std::max(1, view.cam.height)), 0, height - 1);
+            const size_t cell = (size_t)y * width + x;
+            const float d = (float)depth;
+            projected.push_back({(int32_t)k, (int32_t)cell, d});
+            if (d < nearest[cell]) { second[cell] = nearest[cell]; nearest[cell] = d; }
+            else if (d < second[cell]) second[cell] = d;
+        }
+        // One sparse foreground point cannot occlude an entire coarse cell.
+        for (const auto& point : projected)
+            if (point.depth <= second[(size_t)point.cell] * (1.0f + opt.projection_depth_slack))
+                s.push_back(point.point);
     }
     stop_if(cancel);
     std::vector<int64_t> count(sample.size() + 1, 0);
@@ -695,20 +845,14 @@ bool covisibility_from_projection(const ParsedDataset& ds, const PartitionOption
         for (int64_t c = 0; c < n_cam; c++)
             for (int32_t k : seen[(size_t)c]) frame[(size_t)fill[(size_t)k]++] = (int32_t)c;
     }
-    // Spread back over every point: the unsampled ones get their sample's
-    // observers, so the tables stay one row per seed point.
-    out.beg.assign(1, 0);
-    out.frame.clear();
-    out.frame.reserve(frame.size() * (size_t)stride);
-    for (int64_t i = 0; i < n_pts; i++) {
-        const size_t k = (size_t)(i / stride);
-        for (int64_t j = count[k]; j < count[k + 1]; j++) out.frame.push_back(frame[(size_t)j]);
-        out.beg.push_back((int64_t)out.frame.size());
-    }
-    // The graph from the sample alone; the copies would only scale it.
-    out.cameras = camera_graph_of(count, frame, (size_t)n_cam, cancel);
+    seen.clear();
+    seen.shrink_to_fit();
+    out.point_row.resize((size_t)n_pts);
+    for (int64_t i = 0; i < n_pts; i++) out.point_row[(size_t)i] = (int32_t)(i / stride);
+    out.beg = std::move(count);
+    out.frame = std::move(frame);
     out.source = CovisibilitySource::Projection;
-    return out.cameras.adj.size() > 0;
+    return set_camera_graph(out, (size_t)n_cam, opt.method, cancel);
 }
 
 void covisibility_from_proximity(const ParsedDataset& ds, const PartitionOptions& opt,
@@ -755,8 +899,10 @@ void covisibility_from_proximity(const ParsedDataset& ds, const PartitionOptions
             acc.add((uint32_t)i, (uint32_t)j, 1.0 + std::max(0.0, cosang));
         }
     out.cameras = acc.build((size_t)n);
+    out.camera_graph_built = true;
     out.beg.assign((size_t)ds.points.num() + 1, 0);
     out.frame.clear();
+    out.point_row.clear();
     out.source = CovisibilitySource::Proximity;
 }
 
@@ -770,10 +916,12 @@ Covisibility build_covisibility(const ParsedDataset& ds, const SparseStats* trac
                                 const PartitionOptions& opt, const PartitionLog& log,
                                 const std::atomic<bool>* cancel) {
     Covisibility out;
+    if (!std::isfinite(opt.projection_depth_slack) || opt.projection_depth_slack < 0)
+        throw std::runtime_error("partition: projection depth slack must be finite and nonnegative");
     if (ds.num_cameras == 0) return out;
     const CovisibilitySource want = opt.source;
     if ((want == CovisibilitySource::Auto || want == CovisibilitySource::Tracks) && tracks &&
-        covisibility_from_tracks(ds, *tracks, out, log, cancel))
+        covisibility_from_tracks(ds, *tracks, out, opt, log, cancel))
         return out;
     if (want == CovisibilitySource::Tracks)
         say(log, "no usable tracks; falling back to projection");
@@ -813,6 +961,8 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
                                const std::atomic<bool>* cancel) {
     const int64_t n_cam = ds.num_cameras;
     if (n_cam == 0) throw std::runtime_error("partition: the dataset has no cameras");
+    if (!cov.camera_graph_built && opt.method != PartitionMethod::Voronoi)
+        throw std::runtime_error("partition: this method requires a camera graph");
     ScenePartition p;
     p.options = opt;
     p.source = cov.source;
@@ -828,12 +978,14 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
         const int64_t stride = std::max<int64_t>(1, (n_pts + std::max(1, opt.max_seeds) - 1) /
                                                         std::max(1, opt.max_seeds));
         for (int64_t i = 0; i < n_pts; i += stride)
-            if (!tracked || cov.beg[(size_t)i] < cov.beg[(size_t)i + 1]) pick.push_back(i);
+            if (!tracked || cov.begin(i) < cov.end(i)) pick.push_back(i);
     }
     std::vector<int32_t> own;
     const bool graph_cut = opt.method == PartitionMethod::Graph && tracked && n_pts > 0;
 
-    if (graph_cut) {
+    if (opt.method == PartitionMethod::Voronoi) {
+        partition_voronoi(p, cancel);
+    } else if (graph_cut) {
         const Visibility vis = visibility_of(ds, cov, pick, p.frame_centers, n_cam, cancel);
         stop_if(cancel);
         const int64_t min_final = std::max<int64_t>(2, n_cam / 50);
@@ -863,6 +1015,7 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
             co.cost = cost.data();
             co.min_final = (size_t)min_final;
             co.cancel = cancel;
+            account_for_disconnected_parts(joint, co);
             const std::vector<int32_t> label = graph::cut_labels(joint, co);
             stop_if(cancel);
             p.frame_label.assign(label.begin(), label.begin() + n_cam);
@@ -910,6 +1063,7 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
         co.min_part = 2;
         co.min_final = (size_t)std::max<int64_t>(2, n_cam / 50);
         co.cancel = cancel;
+        account_for_disconnected_parts(cov.cameras, co);
         p.frame_label = graph::cut_labels(cov.cameras, co);
         stop_if(cancel);
 
@@ -963,29 +1117,37 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
     if (p.num_parts > 254) throw std::runtime_error("partition: more than 254 parts");
     stop_if(cancel);
 
-    p.core_pieces.assign((size_t)p.num_parts, 0);
-    for (int k = 0; k < p.num_parts; k++) {
-        std::vector<uint32_t> nodes;
-        for (int64_t i = 0; i < n_cam; i++)
-            if (p.frame_label[(size_t)i] == k) nodes.push_back((uint32_t)i);
-        p.core_pieces[(size_t)k] = (int32_t)graph::connected_components(cov.cameras, nodes).size();
-    }
+    if (!cov.camera_graph_built) {
+        camera_track_statistics(cov, p, cancel);
+    } else {
+        p.core_pieces.assign((size_t)p.num_parts, 0);
+        for (int k = 0; k < p.num_parts; k++) {
+            std::vector<uint32_t> nodes;
+            for (int64_t i = 0; i < n_cam; i++)
+                if (p.frame_label[(size_t)i] == k) nodes.push_back((uint32_t)i);
+            p.core_pieces[(size_t)k] = (int32_t)graph::connected_components(cov.cameras, nodes).size();
+        }
 
-    // ---- how much the cut severed ----
-    {
-        double total = 0, cut = 0;
-        const graph::WeightedGraph& g = cov.cameras;
-        for (uint32_t i = 0; i < g.n(); i++)
-            for (uint32_t k = g.offs[i]; k < g.offs[i + 1]; k++) {
-                total += g.w[k];
-                if (p.frame_label[i] != p.frame_label[g.adj[k]]) cut += g.w[k];
-            }
-        p.cut_fraction = total > 0 ? cut / total : 0.0;
+        // ---- how much the cut severed ----
+        {
+            double total = 0, cut = 0;
+            const graph::WeightedGraph& g = cov.cameras;
+            for (uint32_t i = 0; i < g.n(); i++)
+                for (uint32_t k = g.offs[i]; k < g.offs[i + 1]; k++) {
+                    total += g.w[k];
+                    if (p.frame_label[i] != p.frame_label[g.adj[k]]) cut += g.w[k];
+                }
+            p.cut_fraction = total > 0 ? cut / total : 0.0;
+        }
     }
 
     // ---- point ownership, and the field that carries it into space ----
     p.point_label.assign((size_t)n_pts, -1);
-    {
+    if (opt.method == PartitionMethod::Voronoi) {
+#pragma omp parallel for schedule(static)
+        for (int64_t i = 0; i < n_pts; i++)
+            p.point_label[(size_t)i] = p.field->label(&ds.points.xyz[(size_t)i * 3]);
+    } else {
         if (!graph_cut)
             own = own_points(ds, cov, p.frame_label, p.frame_centers, p.num_parts, pick, tracked, cancel);
         std::vector<float> xyz, dirs;
@@ -996,7 +1158,7 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
             const double* q = &ds.points.xyz[(size_t)i * 3];
             float d[3] = {0, 0, 0};
             if (tracked) {
-                for (int64_t k = cov.beg[(size_t)i]; k < cov.beg[(size_t)i + 1]; k++) {
+                for (int64_t k = cov.begin(i); k < cov.end(i); k++) {
                     const float* c = &p.frame_centers[(size_t)cov.frame[(size_t)k] * 3];
                     float v[3] = {(float)(c[0] - q[0]), (float)(c[1] - q[1]), (float)(c[2] - q[2])};
                     const float len = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -1026,6 +1188,11 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
     }
     stop_if(cancel);
 
+    for (int64_t i = 0; i < n_pts; i++)
+        if (p.point_label[(size_t)i] < 0 || p.point_label[(size_t)i] >= p.num_parts)
+            throw std::runtime_error("partition: cannot assign sparse point " + std::to_string(i) +
+                                     "; coordinates must be finite and within float distance range");
+
     // ---- rings: outside cameras that see enough of a part ----
     p.ring.assign((size_t)p.num_parts, {});
     if (cov.has_tracks() && cov.num_points() == n_pts) {
@@ -1034,7 +1201,7 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
         std::vector<int64_t> seen_total((size_t)n_cam, 0);
         for (int64_t i = 0; i < n_pts; i++) {
             const int32_t owner = p.point_label[(size_t)i];
-            for (int64_t k = cov.beg[(size_t)i]; k < cov.beg[(size_t)i + 1]; k++) {
+            for (int64_t k = cov.begin(i); k < cov.end(i); k++) {
                 const int32_t f = cov.frame[(size_t)k];
                 seen_per_part[(size_t)f][(size_t)owner]++;
                 seen_total[(size_t)f]++;
@@ -1083,7 +1250,7 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
             for (int64_t i = 0; i < n_pts; i++) {
                 if (p.point_label[(size_t)i] == k) { take[(size_t)i] = 1; continue; }
                 if (!tracked || ((uint32_t)((uint64_t)i * 2654435761u) >> 16) >= keep) continue;
-                for (int64_t t = cov.beg[(size_t)i]; t < cov.beg[(size_t)i + 1]; t++)
+                for (int64_t t = cov.begin(i); t < cov.end(i); t++)
                     if (in_part[(size_t)k][(size_t)cov.frame[(size_t)t]]) { take[(size_t)i] = 1; break; }
             }
             for (int64_t i = 0; i < n_pts; i++)
@@ -1096,7 +1263,7 @@ ScenePartition partition_scene(const ParsedDataset& ds, const Covisibility& cov,
     if (tracked) {
         std::vector<int64_t> seen((size_t)n_cam, 0), mine((size_t)n_cam * p.num_parts, 0);
         for (int64_t i = 0; i < n_pts; i++)
-            for (int64_t k = cov.beg[(size_t)i]; k < cov.beg[(size_t)i + 1]; k++) {
+            for (int64_t k = cov.begin(i); k < cov.end(i); k++) {
                 seen[(size_t)cov.frame[(size_t)k]]++;
                 mine[(size_t)cov.frame[(size_t)k] * p.num_parts + p.point_label[(size_t)i]]++;
             }
@@ -1211,23 +1378,26 @@ struct RegionHull {
     }
 };
 
+constexpr int kHullCells = 64;
+
 }  // namespace
 
 std::vector<std::string> write_region_masks(const ParsedDataset& ds, const double* xyz, int64_t n_pts,
                                             const uint8_t* point_inside,
                                             const std::string& dir, bool flip_existing,
-                                            double* masked_share, const Region* region,
+                                            RegionMaskStats* stats, const Region* region,
                                             const Sim3& to_region) {
     constexpr int kScale = 4;
     // pixel_ray is a Newton solve under a lens, so rays are exact every
     // kRayStride cells and interpolated between.
     constexpr int kRayStride = 8;
-    const RegionHull hull = region ? RegionHull(*region, 64) : RegionHull();
+    const RegionHull hull = region ? RegionHull(*region, kHullCells) : RegionHull();
     const int64_t n_cam = ds.num_cameras;
     std::vector<std::string> out((size_t)n_cam);
     std::error_code ec;
     fs::create_directories(dir, ec);
     double masked = 0, total = 0;
+    int64_t empty = 0;
     // Typical spacing between neighbouring points: a point covers that much
     // around it, so near surfaces hide what lies behind their sparse samples.
     double spacing = 0;
@@ -1249,7 +1419,27 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
             spacing = nn[nn.size() / 2] / std::cbrt((double)step);
         }
     }
-#pragma omp parallel for schedule(dynamic, 4) reduction(+ : masked, total)
+    // A box around each run of consecutive points. A fused cloud is ordered by voxel, so a run is
+    // a thin column and a camera drops most of them with one test instead of one per point; in
+    // any other order the boxes are large and only cost that test.
+    constexpr int64_t kRun = 64;
+    struct Box { double c[3], h[3]; };
+    std::vector<Box> boxes((size_t)((n_pts + kRun - 1) / kRun));
+#pragma omp parallel for schedule(static)
+    for (int64_t b = 0; b < (int64_t)boxes.size(); b++) {
+        const int64_t first = b * kRun, last = std::min(n_pts, first + kRun);
+        double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+        for (int64_t p = first; p < last; p++)
+            for (int r = 0; r < 3; r++) {
+                lo[r] = std::min(lo[r], xyz[(size_t)p * 3 + r]);
+                hi[r] = std::max(hi[r], xyz[(size_t)p * 3 + r]);
+            }
+        for (int r = 0; r < 3; r++) {
+            boxes[(size_t)b].c[r] = 0.5 * (lo[r] + hi[r]);
+            boxes[(size_t)b].h[r] = 0.5 * (hi[r] - lo[r]);
+        }
+    }
+#pragma omp parallel for schedule(dynamic, 4) reduction(+ : masked, total, empty)
     for (int64_t i = 0; i < n_cam; i++) {
         const FrameView f = frame_view(ds, i);
         const int gw = std::max(1, (f.cam.width + kScale - 1) / kScale);
@@ -1257,7 +1447,32 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
         // Nearest point per cell over its footprint: -1 none, 0 out, 1 in.
         std::vector<float> depth((size_t)gw * gh, 3.0e38f);
         std::vector<int8_t> cell((size_t)gw * gh, -1);
+        const double cone_tan = f.cos_max > 0 ? std::sqrt(1.0 - f.cos_max * f.cos_max) / f.cos_max : 0.0;
         for (int64_t p = 0; p < n_pts; p++) {
+            if (p % kRun == 0 && f.cos_max > 0) {
+                // The cone test below passes only inside the pyramid |x|, |y| <= z tan(half angle)
+                // around the cone. A box wholly outside one of its four planes holds no such point;
+                // the slack covers a pose stored in float, orthonormal to about 1e-7.
+                const Box& box = boxes[(size_t)(p / kRun)];
+                const double c[3] = {box.c[0] - f.t[0], box.c[1] - f.t[1], box.c[2] - f.t[2]};
+                const double slack = 1e-5 * (std::fabs(c[0]) + std::fabs(c[1]) + std::fabs(c[2]) + box.h[0] + box.h[1] + box.h[2]);
+                bool outside = false;
+                for (int side = 0; side < 4 && !outside; side++) {
+                    const double* axis = &f.R[side < 2 ? 0 : 3];
+                    const double sign = side % 2 ? -1.0 : 1.0;
+                    double centre = 0, reach = 0;
+                    for (int r = 0; r < 3; r++) {
+                        const double n = sign * axis[r] - cone_tan * f.R[6 + r];
+                        centre += n * c[r];
+                        reach += std::fabs(n) * box.h[r];
+                    }
+                    outside = centre - reach > slack;
+                }
+                if (outside) {
+                    p += kRun - 1;
+                    continue;
+                }
+            }
             const double* q = &xyz[(size_t)p * 3];
             const double d[3] = {q[0] - f.t[0], q[1] - f.t[1], q[2] - f.t[2]};
             double ray[3];
@@ -1268,10 +1483,10 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
             if (!camhost::ray_in_frame(f.cam, ray, px)) continue;
             const int cx = (int)(px[0] / kScale), cy = (int)(px[1] / kScale);
             const int rad = (int)std::clamp(2.0 * spacing * f.cam.fx / (len * kScale), 1.0, 16.0);
-            for (int dy = -rad; dy <= rad; dy++)
-                for (int dx = -rad; dx <= rad; dx++) {
-                    const int x = cx + dx, y = cy + dy;
-                    if (x < 0 || y < 0 || x >= gw || y >= gh) continue;
+            const int x0 = std::max(0, cx - rad), x1 = std::min(gw - 1, cx + rad);
+            const int y0 = std::max(0, cy - rad), y1 = std::min(gh - 1, cy + rad);
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) {
                     const size_t c = (size_t)y * gw + x;
                     if ((float)len < depth[c]) {
                         depth[c] = (float)len;
@@ -1373,8 +1588,11 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
                 stbi_image_free(img);
             }
         }
-        for (uint8_t k : keep) masked += k == 0;
+        int64_t dropped = 0;
+        for (uint8_t k : keep) dropped += k == 0;
+        masked += (double)dropped;
         total += (double)keep.size();
+        empty += dropped == (int64_t)keep.size();
         // Written in the loader's polarity: it flips every mask when asked to.
         if (flip_existing)
             for (uint8_t& k : keep) k = (uint8_t)(255 - k);
@@ -1383,7 +1601,184 @@ std::vector<std::string> write_region_masks(const ParsedDataset& ds, const doubl
         out[(size_t)i] = (fs::path(dir) / name).string();
         stbi_write_png(out[(size_t)i].c_str(), gw, gh, 1, keep.data(), gw);
     }
-    if (masked_share) *masked_share = total > 0 ? masked / total : 0.0;
+    if (stats) {
+        stats->masked_share = total > 0 ? masked / total : 0.0;
+        stats->empty_frames = empty;
+    }
+    return out;
+}
+
+namespace {
+
+// Part of every key: raise it when write_region_masks would give other masks for the same inputs.
+constexpr int kRegionMaskRevision = 1;
+constexpr size_t kRegionMaskSets = 8;
+constexpr const char* kRegionMaskManifest = "masks.json";
+
+std::string mask_name(int64_t i) {
+    char name[32];
+    std::snprintf(name, sizeof name, "%06lld.png", (long long)i);
+    return name;
+}
+
+bool hex_name(const std::string& name) {
+    return name.size() == 64 && name.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+// Everything write_region_masks reads, as it reads it: each frame's view rather than the dataset's
+// arrays, and the region's occupancy grid rather than its description, so two spellings of the
+// same input share a key and a region kind that carries its data elsewhere cannot go stale.
+std::string region_mask_key(const ParsedDataset& ds, const double* xyz, int64_t n_pts, const uint8_t* point_inside,
+                            bool flip_existing, const RegionHull& hull, const Sim3& to_region) {
+    Sha256 sha;
+    auto bytes = [&](const void* p, size_t n) { sha.update(static_cast<const uint8_t*>(p), n); };
+    auto number = [&](int64_t v) { bytes(&v, sizeof v); };
+    bytes("spirula region masks", 20);
+    number(kRegionMaskRevision); number(ds.num_cameras); number(n_pts); number(flip_existing);
+    for (int64_t i = 0; i < ds.num_cameras; i++) {
+        const FrameView f = frame_view(ds, i);
+        bytes(f.R, sizeof f.R); bytes(f.t, sizeof f.t);
+        number(f.cam.model); number(f.cam.tier); number(f.cam.width); number(f.cam.height);
+        const double k[4] = {f.cam.fx, f.cam.fy, f.cam.cx, f.cam.cy};
+        bytes(k, sizeof k); bytes(f.cam.dist, sizeof f.cam.dist);
+    }
+    // The cloud can be gigabytes, so its blocks are hashed side by side and the key takes their digests.
+    constexpr int64_t kBlock = 1 << 18;
+    std::vector<std::string> blocks((size_t)((n_pts + kBlock - 1) / kBlock));
+#pragma omp parallel for schedule(dynamic)
+    for (int64_t b = 0; b < (int64_t)blocks.size(); b++) {
+        const int64_t first = b * kBlock, count = std::min(kBlock, n_pts - first);
+        Sha256 block;
+        block.update(reinterpret_cast<const uint8_t*>(xyz + first * 3), (size_t)count * 3 * sizeof(double));
+        block.update(point_inside + first, (size_t)count);
+        blocks[(size_t)b] = block.hex();
+    }
+    for (const std::string& digest : blocks) bytes(digest.data(), digest.size());
+    number(hull.ok());
+    if (hull.ok()) {
+        bytes(hull.lo, sizeof hull.lo); bytes(hull.h, sizeof hull.h); number(hull.n);
+        bytes(hull.occ.data(), hull.occ.size());
+        bytes(&to_region.s, sizeof to_region.s); bytes(to_region.R, sizeof to_region.R); bytes(to_region.t, sizeof to_region.t);
+    }
+    // A mask the loader cannot read is skipped by write_region_masks too; its empty digest says so.
+    std::vector<std::string> masks((size_t)ds.num_cameras);
+#pragma omp parallel for schedule(dynamic, 16)
+    for (int64_t i = 0; i < ds.num_cameras; i++)
+        if (i < (int64_t)ds.mask_filenames.size() && !ds.mask_filenames[(size_t)i].empty())
+            masks[(size_t)i] = "1" + sha256_file(ds.mask_filenames[(size_t)i]);
+    for (const std::string& digest : masks) { number((int64_t)digest.size()); bytes(digest.data(), digest.size()); }
+    return sha.hex();
+}
+
+// Copies a kept set to `dir` if it is the one for `key` and every file has its recorded size.
+bool reuse_region_masks(const fs::path& entry, const std::string& key, int64_t n_cam, const std::string& dir,
+                        std::vector<std::string>& out, RegionMaskStats* stats) {
+    try {
+        std::error_code ec;
+        const fs::path manifest = entry / kRegionMaskManifest;
+        if (!fs::is_regular_file(manifest, ec)) return false;
+        const JsonValue m = json_parse_file(manifest.string());
+        const JsonValue* revision = m.find("revision"), *name = m.find("key"), *sizes = m.find("bytes"), *share = m.find("masked_share");
+        const JsonValue* empty = m.find("empty_frames");
+        if (!revision || !name || !sizes || !share || !empty || revision->as_double(-1) != kRegionMaskRevision || name->str != key ||
+            !sizes->is_array() || (int64_t)sizes->arr.size() != n_cam) return false;
+        for (int64_t i = 0; i < n_cam; i++) {
+            const auto size = fs::file_size(entry / mask_name(i), ec);
+            if (ec || (double)size != sizes->arr[(size_t)i].as_double(-1)) return false;
+        }
+        fs::create_directories(dir, ec);
+        for (int64_t i = 0; i < n_cam; i++) {
+            const fs::path to = fs::path(dir) / mask_name(i);
+            fs::copy_file(entry / mask_name(i), to, fs::copy_options::overwrite_existing, ec);
+            if (ec) return false;
+            out[(size_t)i] = to.string();
+        }
+        if (stats) {
+            stats->masked_share = share->as_double(0);
+            stats->empty_frames = (int64_t)empty->as_double(0);
+        }
+        // Its time of last use, which decides what is dropped when the cache is full.
+        fs::last_write_time(manifest, fs::file_time_type::clock::now(), ec);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+// Publishes `files` as the set for `key` by renaming a finished folder into place, then drops
+// the sets used longest ago and any folder an interrupted run left half written.
+void keep_region_masks(const fs::path& cache_root, const std::string& key, const std::vector<std::string>& files,
+                       const RegionMaskStats& stats) {
+    fs::path staging;
+    std::error_code ec;
+    try {
+        fs::create_directories(cache_root);
+        // The cache itself may be reached through a link (a ~/.cache on another disk); what is
+        // removed below must then lie directly inside the folder that link leads to.
+        const fs::path root = fs::canonical(cache_root);
+        const fs::path entry = root / key;
+        staging = reserve_file_directory(entry);
+        JsonWriter w;
+        w.object().field("revision", kRegionMaskRevision).field("key", key).field("frames", (long long)files.size());
+        w.field_raw("masked_share", json_number_exact(stats.masked_share));
+        w.field("empty_frames", (long long)stats.empty_frames).key("bytes").array();
+        for (size_t i = 0; i < files.size(); i++) {
+            const fs::path to = staging / mask_name((int64_t)i);
+            fs::copy_file(files[i], to);
+            w.value((long long)fs::file_size(to));
+        }
+        w.end().end();
+        const std::string manifest = w.str();
+        if (!write_file_atomic(staging / kRegionMaskManifest, manifest.data(), manifest.size()))
+            throw std::runtime_error("cannot write the region mask manifest");
+        // One that failed its check above, or that another run finished first: either way this one is whole.
+        if (fs::exists(entry, ec)) remove_owned_directory(entry, root, key);
+        fs::rename(staging, entry);
+        staging.clear();
+        struct Kept { fs::file_time_type used; std::string name; };
+        std::vector<Kept> sets;
+        const auto stale = fs::file_time_type::clock::now() - std::chrono::hours(24);
+        for (const auto& item : fs::directory_iterator(root)) {
+            const std::string name = item.path().filename().string();
+            if (item.is_symlink() || !item.is_directory()) continue;
+            if (hex_name(name)) {
+                const auto used = fs::last_write_time(item.path() / kRegionMaskManifest, ec);
+                sets.push_back({ec ? fs::file_time_type::min() : used, name});
+            } else if (name.size() > 73 && hex_name(name.substr(0, 64)) && name.compare(64, 9, ".partial-") == 0 &&
+                       fs::last_write_time(item.path(), ec) < stale && !ec) {
+                remove_owned_directory(item.path(), root, name);
+            }
+        }
+        std::sort(sets.begin(), sets.end(), [](const Kept& a, const Kept& b) { return a.used > b.used; });
+        for (size_t i = kRegionMaskSets; i < sets.size(); i++)
+            if (sets[i].name != key) remove_owned_directory(root / sets[i].name, root, sets[i].name);
+    } catch (const std::exception&) {
+        if (!staging.empty()) fs::remove_all(staging, ec);
+    }
+}
+
+}  // namespace
+
+std::vector<std::string> cached_region_masks(const ParsedDataset& ds, const double* xyz, int64_t n_pts,
+                                             const uint8_t* point_inside, const std::string& dir,
+                                             bool flip_existing, const std::string& cache_root,
+                                             RegionMaskStats* stats, const Region* region, const Sim3& to_region,
+                                             bool* reused) {
+    if (reused) *reused = false;
+    if (cache_root.empty())
+        return write_region_masks(ds, xyz, n_pts, point_inside, dir, flip_existing, stats, region, to_region);
+    const RegionHull hull = region ? RegionHull(*region, kHullCells) : RegionHull();
+    const std::string key = region_mask_key(ds, xyz, n_pts, point_inside, flip_existing, hull, to_region);
+    const fs::path root = fs::path(cache_root);
+    std::vector<std::string> out((size_t)ds.num_cameras);
+    if (reuse_region_masks(root / key, key, ds.num_cameras, dir, out, stats)) {
+        if (reused) *reused = true;
+        return out;
+    }
+    RegionMaskStats written;
+    out = write_region_masks(ds, xyz, n_pts, point_inside, dir, flip_existing, &written, region, to_region);
+    if (stats) *stats = written;
+    keep_region_masks(root, key, out, written);
     return out;
 }
 
@@ -1408,13 +1803,7 @@ bool get(const std::string& s, size_t& at, T& v) {
 }
 
 std::string read_file(const std::string& path) {
-    FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) throw std::runtime_error("cannot read " + path);
-    std::string bytes;
-    char buf[1 << 16];
-    size_t got;
-    while ((got = std::fread(buf, 1, sizeof buf, f)) > 0) bytes.append(buf, got);
-    std::fclose(f);
+    const std::string bytes = read_file_bytes(path, "ScenePartition");
     return bytes;
 }
 
@@ -1467,6 +1856,7 @@ void write_partition(const ScenePartition& p, const std::string& json_path,
     w.field("max_seeds", p.options.max_seeds);
     w.field("source", covisibility_source_name(p.options.source));
     w.field("max_projected_points", p.options.max_projected_points);
+    w.field("projection_depth_slack", p.options.projection_depth_slack);
     w.field("proximity_neighbours", p.options.proximity_neighbours);
     w.end();
     w.field("num_parts", p.num_parts);
@@ -1518,6 +1908,8 @@ ScenePartition read_partition(const std::string& json_path, std::string* dataset
             covisibility_source_from_name(s->as_string(), p.options.source);
         p.options.max_projected_points =
             (int)o->get_double("max_projected_points", p.options.max_projected_points);
+        p.options.projection_depth_slack =
+            (float)o->get_double("projection_depth_slack", p.options.projection_depth_slack);
         p.options.proximity_neighbours =
             (int)o->get_double("proximity_neighbours", p.options.proximity_neighbours);
     }
@@ -1591,6 +1983,37 @@ ScenePartition read_partition(const std::string& json_path, std::string* dataset
 // Applying one part to a parsed dataset
 // ===========================================================================
 
+void keep_frames(const ParsedDataset& src, const std::vector<uint8_t>& keep, ParsedDataset& dst) {
+    const int64_t n = src.num_cameras;
+    const uint8_t* k = keep.data();
+    keep_rows(src.camera_models, dst.camera_models, n, 1, k);
+    keep_rows(src.camera_distortions, dst.camera_distortions, n, 1, k);
+    keep_rows(src.image_filenames, dst.image_filenames, n, 1, k);
+    keep_rows(src.mask_filenames, dst.mask_filenames, n, 1, k);
+    keep_rows(src.depth_filenames, dst.depth_filenames, n, 1, k);
+    keep_rows(src.normal_filenames, dst.normal_filenames, n, 1, k);
+    keep_rows(src.widths, dst.widths, n, 1, k);
+    keep_rows(src.heights, dst.heights, n, 1, k);
+    keep_rows(src.c2w, dst.c2w, n, 12, k);
+    keep_rows(src.intrins, dst.intrins, n, 4, k);
+    keep_rows(src.dist_coeffs, dst.dist_coeffs, n, 8, k);
+    keep_rows(src.redistort, dst.redistort, n, 1, k);
+    keep_rows(src.exif_quarter_turns, dst.exif_quarter_turns, n, 1, k);
+    std::vector<int32_t> new_index((size_t)n, -1);
+    int32_t w = 0;
+    for (int64_t i = 0; i < n; i++)
+        if (keep[(size_t)i]) new_index[(size_t)i] = w++;
+    auto remap = [&](const std::vector<int32_t>& v) {
+        std::vector<int32_t> o;
+        for (int32_t i : v)
+            if (i >= 0 && i < n && new_index[(size_t)i] >= 0) o.push_back(new_index[(size_t)i]);
+        return o;
+    };
+    dst.train_indices = remap(src.train_indices);
+    dst.val_indices = remap(src.val_indices);
+    dst.num_cameras = w;
+}
+
 bool apply_partition(ParsedDataset& ds, const ScenePartition& p, int part,
                      PartitionApplied& out) {
     if (part < 0 || part >= p.num_parts) return false;
@@ -1612,33 +2035,8 @@ bool apply_partition(ParsedDataset& ds, const ScenePartition& p, int part,
         else out.ring++;
     }
 
-    keep_rows(ds.camera_models, n, 1, keep.data());
-    keep_rows(ds.camera_distortions, n, 1, keep.data());
-    keep_rows(ds.image_filenames, n, 1, keep.data());
-    keep_rows(ds.mask_filenames, n, 1, keep.data());
-    keep_rows(ds.depth_filenames, n, 1, keep.data());
-    keep_rows(ds.normal_filenames, n, 1, keep.data());
-    keep_rows(ds.widths, n, 1, keep.data());
-    keep_rows(ds.heights, n, 1, keep.data());
-    keep_rows(ds.c2w, n, 12, keep.data());
-    keep_rows(ds.intrins, n, 4, keep.data());
-    keep_rows(ds.dist_coeffs, n, 8, keep.data());
-    keep_rows(ds.redistort, n, 1, keep.data());
-    keep_rows(ds.exif_quarter_turns, n, 1, keep.data());
-    std::vector<int32_t> new_index((size_t)n, -1);
-    int32_t w = 0;
-    for (int64_t i = 0; i < n; i++)
-        if (keep[(size_t)i]) new_index[(size_t)i] = w++;
-    auto remap = [&](std::vector<int32_t>& v) {
-        std::vector<int32_t> o;
-        for (int32_t i : v)
-            if (i >= 0 && i < n && new_index[(size_t)i] >= 0) o.push_back(new_index[(size_t)i]);
-        v.swap(o);
-    };
-    remap(ds.train_indices);
-    remap(ds.val_indices);
-    ds.num_cameras = w;
-    out.frames_after = w;
+    keep_frames(ds, keep, ds);
+    out.frames_after = ds.num_cameras;
 
     const int64_t n_pts = ds.points.num();
     if (n_pts > 0 && (int64_t)p.point_label.size() == n_pts) {

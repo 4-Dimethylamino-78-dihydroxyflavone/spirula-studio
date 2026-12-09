@@ -6,7 +6,7 @@
 // must be a multiple of the pinned 32-wide subgroup). Every per-pixel output is
 // a pure function of the input, so the tile edge only regroups the atomic
 // scalar (loose parity channel). Masked pixels -- and, with `sat` positive,
-// ones both images clip above -- drop out of the window sums, divided back out
+// ones the photo clips -- drop out of the window sums, divided back out
 // through the window's coverage of what is kept.
 
 #include "int8_compat.slang"
@@ -14,7 +14,7 @@
 #include "rgb_format.slang"
 
 // The double halo makes the tile edge expensive: 16 loads 36x36 per 256
-// pixels, 24 (the CUDA block) 44x44 per 576. 24 needs 47712 B of groupshared,
+// pixels, 24 (the CUDA block) 44x44 per 576. 24 needs 47956 B of groupshared,
 // so the 32 KB floor keeps llvmpipe at 16 -- PerPixelLoss.cpp picks.
 [SpecializationConstant]
 const int kSsimTile = 16;
@@ -109,21 +109,20 @@ bool _fs_mask_at(uint* masks, int Bm, int Hm, int Wm, int H, int W,
         ys = max(0, min(Hm - 1, int(floor(v + 0.5f))));
     }
     uint idx = (uint(b) * uint(Hm) + uint(ys)) * uint(Wm) + uint(xs);
-    return u8_load(masks, idx) != 0u;
+    return (u8_load(masks, idx) & 1u) != 0u;
 }
 
-// A pixel both images clip above carries no recoverable error, so it drops out
-// of the window sums the way a masked one does. Out-of-image taps read
-// unclipped, matching _fs_mask_at.
+// A pixel the photo `img2` clips in any channel records no structure, so it
+// drops out of the window sums the way a masked one does. Out-of-image taps
+// read unclipped, matching _fs_mask_at.
 [ForceInline]
 bool _fs_unclipped(uint* img1, uint* img2, uint fmts, float sat, int H, int W,
                    int b, int y, int x) {
     if (sat <= 0.0f) return true;
     if (uint(x) >= uint(W) || uint(y) >= uint(H)) return true;
     int pix = ((b * H) + y) * W + x;
-    float3 a = rgb_load3(img1, pix, fmts & 3u);
     float3 c = rgb_load3(img2, pix, (fmts >> 2) & 3u);
-    return min(min(a.x, a.y), a.z) <= sat || min(min(c.x, c.y), c.z) <= sat;
+    return max(max(c.x, c.y), c.z) < sat;
 }
 
 [ForceInline]
@@ -886,14 +885,14 @@ FlipCov _fl_make_cov(float a, float rg, float by, float ex, float ey, float px, 
     return c;
 }
 
-// FusedSSIM.cu's flip_cov: the coverage entry's halves, or the closed form.
+// flip_mask_cov's seven coverages, or the closed form. Float32: float16 put the
+// all-kept gradient 8% of max off the closed form on an R9700 (docs/notes/flip.md).
 [ForceInline]
-FlipCov _fl_cov(uint* cov, bool has_cov, int b, int y, int x, int H, int W) {
+FlipCov _fl_cov(float* cov, bool has_cov, int b, int y, int x, int H, int W) {
     if (has_cov) {
-        int o = ((b * H + y) * W + x) * 4;
-        float2 v0 = unpack_half2(cov[o]), v1 = unpack_half2(cov[o + 1]);
-        float2 v2 = unpack_half2(cov[o + 2]), v3 = unpack_half2(cov[o + 3]);
-        return _fl_make_cov(v0.x, v0.y, v1.x, v1.y, v2.x, v2.y, v3.x);
+        int o = ((b * H + y) * W + x) * 7;
+        return _fl_make_cov(cov[o], cov[o + 1], cov[o + 2], cov[o + 3],
+                            cov[o + 4], cov[o + 5], cov[o + 6]);
     }
     if (x >= HALO && x < W - HALO && y >= HALO && y < H - HALO)
         return _fl_make_cov(1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f);
@@ -909,7 +908,7 @@ struct FlipCovParams {
     uint* masks;
     uint* img1;
     uint* img2;
-    uint* out;    // [B,H,W,4] half pairs
+    float* out;   // [B,H,W,7]: a, rg, by, ex, ey, px, py
     int B, H, W;
     int Bm, Hm, Wm;
     float sat;
@@ -945,21 +944,21 @@ void flip_mask_cov(uint3 wg: SV_GroupID, uint tid: SV_GroupThreadID,
     int y = int(wg.y) * COV_T + ty;
     if (x >= p.W || y >= p.H) return;
     int j = (ty + HALO) * COV_T + tx;
-    int o = ((b * p.H + y) * p.W + x) * 4;
-    p.out[o] = pack_half2(float2(_fl_tap<kFlA>(X + kFlA * N + j, COV_T),
-                                 _fl_tap<kFlRG>(X + kFlRG * N + j, COV_T)));
-    p.out[o + 1] = pack_half2(float2(_fl_tap<kFlBY>(X + kFlBY * N + j, COV_T),
-                                     _fl_tap<kFlG>(X + kFlD * N + j, COV_T)));
-    p.out[o + 2] = pack_half2(float2(_fl_tap<kFlD>(X + kFlG * N + j, COV_T),
-                                     _fl_tap<kFlG>(X + kFlP * N + j, COV_T)));
-    p.out[o + 3] = pack_half2(float2(_fl_tap<kFlP>(X + kFlG * N + j, COV_T), 0.0f));
+    int o = ((b * p.H + y) * p.W + x) * 7;
+    p.out[o] = _fl_tap<kFlA>(X + kFlA * N + j, COV_T);
+    p.out[o + 1] = _fl_tap<kFlRG>(X + kFlRG * N + j, COV_T);
+    p.out[o + 2] = _fl_tap<kFlBY>(X + kFlBY * N + j, COV_T);
+    p.out[o + 3] = _fl_tap<kFlG>(X + kFlD * N + j, COV_T);
+    p.out[o + 4] = _fl_tap<kFlD>(X + kFlG * N + j, COV_T);
+    p.out[o + 5] = _fl_tap<kFlG>(X + kFlP * N + j, COV_T);
+    p.out[o + 6] = _fl_tap<kFlP>(X + kFlG * N + j, COV_T);
 }
 
 struct FlipParams {
     uint* img1;       // [B,H,W,3], read as kSsimFmts
     uint* img2;
     uint* masks;      // [Bm,Hm,Wm] bool bytes
-    uint* cov;        // [B,H,W,4] from flip_mask_cov, or fallback
+    float* cov;       // [B,H,W,7] from flip_mask_cov, or fallback
     float* dL_dimg1;  // [B,H,W,3], accumulated (+=)
     float* val;       // mean FLIP accumulator
     float* loss_map;  // [B,H,W,1], accumulated (+=)
@@ -1344,10 +1343,18 @@ float _bt_ssim(float mu1, float mu2, float s11, float s22, float s12,
 
 groupshared float _bt_sm[2 * BT_L * BT_L + 5 * BT_L * BT_S];   // 7272 / 11352
 groupshared float _bt_map[BT_T * BT_T];
+// _bt_mask over the BT_L tile, one bit a pixel: it was evaluated ~10x per pixel.
+groupshared uint _bt_keep[(BT_L * BT_L + 31) / 32];
+
+[ForceInline]
+bool _bt_kept(int i) {
+    return ((_bt_keep[i >> 5] >> uint(i & 31)) & 1u) != 0u;
+}
 
 [ForceInline]
 void _bt_backward<let THREADS : int>(uint3 wg, uint tid, BtParams p) {
-    const int BT_NW = (34 * 34 + THREADS - 1) / THREADS;
+    // Window centres in vertical pairs: (BT_S / 2) * BT_S pairs.
+    const int BT_NW = (17 * 34 + THREADS - 1) / THREADS;
     const int b = int(wg.z);
     const int sx0 = int(wg.x) * BT_T, sy0 = int(wg.y) * BT_T;
     const uint fmt1 = uint(kSsimFmts) & 3u;
@@ -1362,15 +1369,21 @@ void _bt_backward<let THREADS : int>(uint3 wg, uint tid, BtParams p) {
     const int SCR = ADJB + 3 * BT_S * BT_S;   // [BT_S][BT_T][3]
     float val = 0.0f;
 
+    for (int w = int(tid); w < (BT_L * BT_L + 31) / 32; w += THREADS) _bt_keep[w] = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    for (int i = int(tid); i < BT_L * BT_L; i += THREADS)
+        if (_bt_mask(p, b, sy0 + i / BT_L - 2 * HALO, sx0 + i % BT_L - 2 * HALO))
+            InterlockedOr(_bt_keep[i >> 5], 1u << uint(i & 31));
+
     for (int ci = 0; ci < 3; ci++) {
-        float m[BT_NW][5] = {};
-        float gb[BT_NW][3];
+        float m[BT_NW][2][5] = {};
+        float gb[BT_NW][2][3];
         [ForceUnroll]
         for (int pass = 0; pass < 2; pass++) {
             GroupMemoryBarrierWithGroupSync();
             for (int i = int(tid); i < BT_L * BT_L; i += THREADS) {
                 int gy = sy0 + i / BT_L - 2 * HALO, gx = sx0 + i % BT_L - 2 * HALO;
-                bool keep = _bt_mask(p, b, gy, gx);
+                bool keep = _bt_kept(i);
                 float X = 0.0f;
                 if (keep && uint(gx) < uint(p.W) && uint(gy) < uint(p.H))
                     X = pass == 0 ? _fs_pix(p.img1, fmt1, b, gy, gx, ci, p.H, p.W)
@@ -1382,138 +1395,185 @@ void _bt_backward<let THREADS : int>(uint3 wg, uint tid, BtParams p) {
             GroupMemoryBarrierWithGroupSync();
             // Pass 1 needs only the blurred render's three sums; y's are kept.
             const int nk = pass == 0 ? 5 : 3;
-            for (int l = int(tid); l < BT_S * BT_L; l += THREADS) {
-                int lx = l % BT_S + HALO, ly = l / BT_S;
-                float s[5] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+            // Two adjacent outputs a thread read 12 taps rather than 22, and
+            // each still adds its own in the same order (here and below).
+            for (int l = int(tid); l < (BT_S / 2) * BT_L; l += THREADS) {
+                int lx = 2 * (l % (BT_S / 2)) + HALO, ly = l / (BT_S / 2);
+                float s[2][5] = { { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } };
                 [ForceUnroll]
-                for (int d = -HALO; d <= HALO; d++) {
-                    float w = kGauss[HALO - abs(d)];
-                    int t = ly * BT_L + lx + d;
+                for (int e = 0; e <= 2 * HALO + 1; e++) {
+                    int t = ly * BT_L + lx - HALO + e;
                     float X = _bt_sm[THREADS == 512 ? t : t * 2];
                     float Y = _bt_sm[THREADS == 512 ? BT_L * BT_L + t : t * 2 + 1];
-                    s[0] += X * w;
-                    s[1] += X * X * w;
-                    s[2] += X * Y * w;
-                    if (pass == 0) {
-                        s[3] += Y * w;
-                        s[4] += Y * Y * w;
+                    [ForceUnroll]
+                    for (int c = 0; c < 2; c++) {
+                        int d = e - c - HALO;
+                        if (d < -HALO || d > HALO) continue;
+                        float w = kGauss[HALO - abs(d)];
+                        s[c][0] += X * w;
+                        s[c][1] += X * X * w;
+                        s[c][2] += X * Y * w;
+                        if (pass == 0) {
+                            s[c][3] += Y * w;
+                            s[c][4] += Y * Y * w;
+                        }
                     }
                 }
                 [ForceUnroll]
-                for (int k = 0; k < 5; k++)
-                    if (k < nk) _bt_sm[XC + (ly * BT_S + lx - HALO) * 5 + k] = s[k];
+                for (int c = 0; c < 2; c++)
+                    [ForceUnroll]
+                    for (int k = 0; k < 5; k++)
+                        if (k < nk) _bt_sm[XC + (ly * BT_S + lx + c - HALO) * 5 + k] = s[c][k];
             }
             GroupMemoryBarrierWithGroupSync();
             [ForceUnroll]
             for (int k = 0; k < BT_NW; k++) {
-                int l = int(tid) + k * THREADS;
-                if (l >= BT_S * BT_S) break;
-                int lx = l % BT_S, ly = l / BT_S + HALO;
-                float s[5] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+                int q = int(tid) + k * THREADS;
+                if (q >= (BT_S / 2) * BT_S) break;
+                int lx = q % BT_S, ly0 = 2 * (q / BT_S) + HALO;
+                float sp[2][5] = { { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } };
                 [ForceUnroll]
-                for (int d = -HALO; d <= HALO; d++) {
-                    float w = kGauss[HALO - abs(d)];
+                for (int e = 0; e <= 2 * HALO + 1; e++) {
                     [ForceUnroll]
-                    for (int j = 0; j < 5; j++)
-                        if (j < nk) s[j] += _bt_sm[XC + ((ly + d) * BT_S + lx) * 5 + j] * w;
-                }
-                if (pass == 0) {
-                    [ForceUnroll]
-                    for (int j = 0; j < 5; j++) m[k][j] = s[j];
-                    continue;
-                }
-                int cy = sy0 + ly - 2 * HALO, cx = sx0 + lx - HALO;
-                bool in = uint(cx) < uint(p.W) && uint(cy) < uint(p.H);
-                float inv_cov = 1.0f;
-                if (has_cov && in)
-                    inv_cov = 1.0f / max(p.mask_w[(b * p.H + cy) * p.W + cx], 1e-6f);
-                float mx = m[k][0] * inv_cov, my = m[k][3] * inv_cov;
-                float syy = m[k][4] * inv_cov - my * my;
-                float sxx = m[k][1] * inv_cov - mx * mx, sxy = m[k][2] * inv_cov - mx * my;
-                float mb = s[0] * inv_cov;
-                float sbb = s[1] * inv_cov - mb * mb, sby = s[2] * inv_cov - mb * my;
-                float cs0, cs1, a0, a1, a2;
-                float S0 = _bt_ssim(mx, my, sxx, syy, sxy, a0, a1, a2, cs0);
-                float S1 = _bt_ssim(mb, my, sbb, syy, sby, gb[k][0], gb[k][1], gb[k][2], cs1);
-                float top = max(S0, S1);
-                float e0 = exp(kBtTemp * (S0 - top)), e1 = exp(kBtTemp * (S1 - top));
-                float w0 = e0 / (e0 + e1), w1 = 1.0f - w0;
-                float S = top + (log(e0 + e1) - 0.69314718f) / kBtTemp;
-                bool cmask = !in || _bt_mask(p, b, cy, cx);
-                if (lx >= HALO && lx < HALO + BT_T && ly >= 2 * HALO &&
-                        ly < 2 * HALO + BT_T && in) {
-                    if (lm_active) {
-                        float lm = S;
-                        if (kSsimMode == 2) {  // contrast*structure
-                            lm = w0 * cs0 + w1 * cs1;
-                        } else if (kSsimMode == 3) {  // structure only
-                            float vy = max(syy, 0.0f);
-                            lm = w0 * (2.0f * sxy + kC2) / (2.0f * sqrt(max(sxx, 0.0f) * vy) + kC2) +
-                                 w1 * (2.0f * sby + kC2) / (2.0f * sqrt(max(sbb, 0.0f) * vy) + kC2);
+                    for (int j = 0; j < 5; j++) {
+                        if (j >= nk) continue;
+                        float v = _bt_sm[XC + ((ly0 - HALO + e) * BT_S + lx) * 5 + j];
+                        [ForceUnroll]
+                        for (int c = 0; c < 2; c++) {
+                            int d = e - c - HALO;
+                            if (d >= -HALO && d <= HALO) sp[c][j] += v * kGauss[HALO - abs(d)];
                         }
-                        if (!cmask) lm = 1.0f;
-                        int r = (ly - 2 * HALO) * BT_T + lx - HALO;
-                        if (ci == 0) _bt_map[r] = lm;
-                        else _bt_map[r] += lm;
                     }
-                    val += cmask ? S : 1.0f;
                 }
-                float gw = (in && cmask) ? grad * inv_cov : 0.0f;
-                _bt_sm[l] = a0 * w0 * gw;
-                _bt_sm[BT_S * BT_S + l] = a1 * w0 * gw;
-                _bt_sm[2 * BT_S * BT_S + l] = a2 * w0 * gw;
-                gb[k][0] *= w1 * gw; gb[k][1] *= w1 * gw; gb[k][2] *= w1 * gw;
+                [ForceUnroll]
+                for (int c = 0; c < 2; c++) {
+                    int ly = ly0 + c, l = (ly - HALO) * BT_S + lx;
+                    float s[5] = sp[c];
+                    if (pass == 0) {
+                        [ForceUnroll]
+                        for (int j = 0; j < 5; j++) m[k][c][j] = s[j];
+                        continue;
+                    }
+                    int cy = sy0 + ly - 2 * HALO, cx = sx0 + lx - HALO;
+                    bool in = uint(cx) < uint(p.W) && uint(cy) < uint(p.H);
+                    float inv_cov = 1.0f;
+                    if (has_cov && in)
+                        inv_cov = 1.0f / max(p.mask_w[(b * p.H + cy) * p.W + cx], 1e-6f);
+                    float mx = m[k][c][0] * inv_cov, my = m[k][c][3] * inv_cov;
+                    float syy = m[k][c][4] * inv_cov - my * my;
+                    float sxx = m[k][c][1] * inv_cov - mx * mx, sxy = m[k][c][2] * inv_cov - mx * my;
+                    float mb = s[0] * inv_cov;
+                    float sbb = s[1] * inv_cov - mb * mb, sby = s[2] * inv_cov - mb * my;
+                    float cs0, cs1, a0, a1, a2;
+                    float S0 = _bt_ssim(mx, my, sxx, syy, sxy, a0, a1, a2, cs0);
+                    float S1 = _bt_ssim(mb, my, sbb, syy, sby, gb[k][c][0], gb[k][c][1], gb[k][c][2], cs1);
+                    float top = max(S0, S1);
+                    float e0 = exp(kBtTemp * (S0 - top)), e1 = exp(kBtTemp * (S1 - top));
+                    float w0 = e0 / (e0 + e1), w1 = 1.0f - w0;
+                    float S = top + (log(e0 + e1) - 0.69314718f) / kBtTemp;
+                    bool cmask = !in || _bt_kept(ly * BT_L + lx + HALO);
+                    if (lx >= HALO && lx < HALO + BT_T && ly >= 2 * HALO &&
+                            ly < 2 * HALO + BT_T && in) {
+                        if (lm_active) {
+                            float lm = S;
+                            if (kSsimMode == 2) {  // contrast*structure
+                                lm = w0 * cs0 + w1 * cs1;
+                            } else if (kSsimMode == 3) {  // structure only
+                                float vy = max(syy, 0.0f);
+                                lm = w0 * (2.0f * sxy + kC2) / (2.0f * sqrt(max(sxx, 0.0f) * vy) + kC2) +
+                                     w1 * (2.0f * sby + kC2) / (2.0f * sqrt(max(sbb, 0.0f) * vy) + kC2);
+                            }
+                            if (!cmask) lm = 1.0f;
+                            int r = (ly - 2 * HALO) * BT_T + lx - HALO;
+                            if (ci == 0) _bt_map[r] = lm;
+                            else _bt_map[r] += lm;
+                        }
+                        val += cmask ? S : 1.0f;
+                    }
+                    float gw = (in && cmask) ? grad * inv_cov : 0.0f;
+                    _bt_sm[l] = a0 * w0 * gw;
+                    _bt_sm[BT_S * BT_S + l] = a1 * w0 * gw;
+                    _bt_sm[2 * BT_S * BT_S + l] = a2 * w0 * gw;
+                    gb[k][c][0] *= w1 * gw; gb[k][c][1] *= w1 * gw; gb[k][c][2] *= w1 * gw;
+                }
             }
         }
         GroupMemoryBarrierWithGroupSync();
         [ForceUnroll]
         for (int k = 0; k < BT_NW; k++) {
-            int l = int(tid) + k * THREADS;
-            if (l >= BT_S * BT_S) break;
+            int q = int(tid) + k * THREADS;
+            if (q >= (BT_S / 2) * BT_S) break;
             [ForceUnroll]
-            for (int j = 0; j < 3; j++) _bt_sm[ADJB + j * BT_S * BT_S + l] = gb[k][j];
+            for (int c = 0; c < 2; c++) {
+                int l = (2 * (q / BT_S) + c) * BT_S + q % BT_S;
+                [ForceUnroll]
+                for (int j = 0; j < 3; j++) _bt_sm[ADJB + j * BT_S * BT_S + l] = gb[k][c][j];
+            }
         }
         // One branch at a time, so the 24-pixel tile fits 48 KB.
         [ForceUnroll]
         for (int br = 0; br < 2; br++) {
             GroupMemoryBarrierWithGroupSync();
             const int G = br == 0 ? 0 : ADJB;
-            for (int l = int(tid); l < BT_S * BT_T; l += THREADS) {
-                int yy = l / BT_T, cx = l % BT_T;
-                float a[3] = { 0.0f, 0.0f, 0.0f };
+            for (int l = int(tid); l < BT_S * (BT_T / 2); l += THREADS) {
+                int yy = l / (BT_T / 2), cx = 2 * (l % (BT_T / 2));
+                float a[2][3] = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
                 [ForceUnroll]
-                for (int d = -HALO; d <= HALO; d++) {
-                    float w = kGauss[HALO - abs(d)];
-                    const int o = G + yy * BT_S + cx + HALO + d;
+                for (int e = 0; e <= 2 * HALO + 1; e++) {
+                    const int o = G + yy * BT_S + cx + e;
+                    float v[3];
                     [ForceUnroll]
-                    for (int j = 0; j < 3; j++) a[j] += _bt_sm[o + j * BT_S * BT_S] * w;
+                    for (int j = 0; j < 3; j++) v[j] = _bt_sm[o + j * BT_S * BT_S];
+                    [ForceUnroll]
+                    for (int c = 0; c < 2; c++) {
+                        int d = e - c - HALO;
+                        if (d < -HALO || d > HALO) continue;
+                        float w = kGauss[HALO - abs(d)];
+                        [ForceUnroll]
+                        for (int j = 0; j < 3; j++) a[c][j] += v[j] * w;
+                    }
                 }
                 [ForceUnroll]
-                for (int j = 0; j < 3; j++) _bt_sm[SCR + l * 3 + j] = a[j];
+                for (int c = 0; c < 2; c++)
+                    [ForceUnroll]
+                    for (int j = 0; j < 3; j++) _bt_sm[SCR + (yy * BT_T + cx + c) * 3 + j] = a[c][j];
             }
             GroupMemoryBarrierWithGroupSync();
             if ((p.flags & kSsimWriteGrad) == 0) continue;
-            for (int l = int(tid); l < BT_T * BT_T; l += THREADS) {
-                int tx = l % BT_T, ty = l / BT_T;
-                int px = sx0 + tx, py = sy0 + ty;
-                if (px >= p.W || py >= p.H) continue;
-                float a[3] = { 0.0f, 0.0f, 0.0f };
+            for (int l = int(tid); l < BT_T * (BT_T / 2); l += THREADS) {
+                int tx = l % BT_T, ty0 = 2 * (l / BT_T);
+                int px = sx0 + tx;
+                if (px >= p.W || sy0 + ty0 >= p.H) continue;
+                float a[2][3] = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f } };
                 [ForceUnroll]
-                for (int d = -HALO; d <= HALO; d++) {
-                    float w = kGauss[HALO - abs(d)];
+                for (int e = 0; e <= 2 * HALO + 1; e++) {
+                    float v[3];
                     [ForceUnroll]
-                    for (int j = 0; j < 3; j++) a[j] += _bt_sm[SCR + ((ty + HALO + d) * BT_T + tx) * 3 + j] * w;
+                    for (int j = 0; j < 3; j++) v[j] = _bt_sm[SCR + ((ty0 + e) * BT_T + tx) * 3 + j];
+                    [ForceUnroll]
+                    for (int c = 0; c < 2; c++) {
+                        int d = e - c - HALO;
+                        if (d < -HALO || d > HALO) continue;
+                        float w = kGauss[HALO - abs(d)];
+                        [ForceUnroll]
+                        for (int j = 0; j < 3; j++) a[c][j] += v[j] * w;
+                    }
                 }
-                int pix = (b * p.H + py) * p.W + px;
-                int o = pix * 3 + ci;
-                bool keep = _bt_mask(p, b, py, px);
-                float Y = _fs_pix(p.img2, fmt2, b, py, px, ci, p.H, p.W);
-                if (br == 0) {
-                    float X = _fs_pix(p.img1, fmt1, b, py, px, ci, p.H, p.W);
-                    p.dL_dimg1[o] += keep ? a[0] + 2.0f * X * a[1] + Y * a[2] : 0.0f;
-                } else {
-                    p.g_blur[o] = keep ? (a[0] + 2.0f * p.blurred[o] * a[1] + Y * a[2]) / p.norm[pix]
-                                       : 0.0f;
+                [ForceUnroll]
+                for (int c = 0; c < 2; c++) {
+                    int py = sy0 + ty0 + c;
+                    if (py >= p.H) continue;
+                    int pix = (b * p.H + py) * p.W + px;
+                    int o = pix * 3 + ci;
+                    bool keep = _bt_kept((ty0 + c + 2 * HALO) * BT_L + tx + 2 * HALO);
+                    float Y = _fs_pix(p.img2, fmt2, b, py, px, ci, p.H, p.W);
+                    if (br == 0) {
+                        float X = _fs_pix(p.img1, fmt1, b, py, px, ci, p.H, p.W);
+                        p.dL_dimg1[o] += keep ? a[c][0] + 2.0f * X * a[c][1] + Y * a[c][2] : 0.0f;
+                    } else {
+                        p.g_blur[o] = keep ? (a[c][0] + 2.0f * p.blurred[o] * a[c][1] + Y * a[c][2]) / p.norm[pix]
+                                           : 0.0f;
+                    }
                 }
             }
         }

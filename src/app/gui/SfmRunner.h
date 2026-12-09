@@ -18,6 +18,7 @@
 
 #include "app/gui/DatasetPlan.h"
 #include "app/gui/DatasetPrep.h"
+#include "app/gui/LensTable.h"
 #include "core/Env.h"
 #include "app/gui/SfmProgress.h"
 #ifdef SS_TOOL_SFM
@@ -31,11 +32,15 @@
 #include "i18n/catalog/Dataset.h"
 
 #include <atomic>
+#include <cstdio>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
 #include <vector>
+
+namespace sfm::resume { class WorkspaceLock; }
 
 namespace gui {
 
@@ -75,26 +80,32 @@ inline bool sfm_model_is_fisheye(const std::string& m) {
 
 // What `spirula sfm` spells each of SfmJob's choices as, in index order.
 inline const char* const kSfmQuality[] = {"low", "medium", "high", "extreme"};
-inline const char* const kSfmDataType[] = {"individual", "video", "internet"};
 inline const char* const kSfmCameraMode[] = {"single", "folder", "image"};
+// Index 0 was "automatic" (by image count) and reads as pair selection now.
 inline const char* const kSfmPairs[] = {"auto", "exhaustive", "sequential",
                                         "prefilter"};
-inline const char* const kSfmMapper[] = {"flat", "bottom-up"};
+inline constexpr int kPairsExhaustive = 1, kPairsSequential = 2, kPairsPrefilter = 3;
+inline int sfm_pairs(int v) {
+    return v == kPairsExhaustive || v == kPairsSequential ? v : kPairsPrefilter;
+}
+inline const char* const kSfmMapper[] = {"flat", "bottom-up", "global"};
 inline const char* const kSfmFeatures[] = {"sift", "aliked-n16rot", "aliked-n32",
                                            "loma-b128", "loma-b"};
 inline const char* const kSfmMetricGps[] = {"none", "horizontal", "full", "auto"};
 inline const char* const kSfmSensorGauge[] = {"none", "up", "auto"};
 inline const char* const kSfmExifAttitude[] = {"none", "up", "auto"};
+inline const char* const kSfmTrackUse[] = {"none", "firm", "auto", "all"};
 
 template <int N>
 const char* sfm_pick(const char* const (&table)[N], int i, int fallback = 0) {
     return table[(i >= 0 && i < N) ? i : fallback];
 }
 
-// The matcher combo is two entries -- brute force, or "the learned matcher for
-// this frontend" -- because a learned matcher only reads the descriptors it
-// was trained on. Which one that is follows --features.
+// SfmJob::matcher: 0 brute force, 1 "the learned matcher for this frontend"
+// (a learned matcher only reads the descriptors it was trained on, so which one
+// follows --features), 2 FlexGlue, which reads pixels and takes any frontend.
 inline const char* sfm_matcher_for(int features, int matcher) {
+    if (matcher == 2) return "flexglue";
     if (features == 0 || matcher != 1) return "bruteforce";
     const std::string f = sfm_pick(kSfmFeatures, features);
     return f.rfind("loma", 0) == 0 ? sfm_pick(kSfmFeatures, features) : "lightglue";
@@ -106,41 +117,35 @@ inline bool sfm_subprocess_default() {
     return v && *v && *v != '0';
 }
 
-struct SfmJob {
-    // ---- shared with ColmapRunner's path ----
-    PrepJob prep;
-    // ... and so is this: the depth and normal maps are written after the
-    // reconstruction, from the dataset it produced, whichever engine made it.
-    GeometryJob geometry;
-    // Laser scans the model is aligned with; they replace the geometry step.
-    LidarJob lidar;
-    DenseJob dense;
+// `spirula sfm` options the panel edits without a member of their own, by flag
+// name: only what differs from the default (SfmOptions.h).
+using SfmOptionMap = std::map<std::string, std::string>;
 
-    // ---- reconstruction ----
-    // What the user asked to redo or keep; the plan (DatasetPlan.h) decides
-    // the rest, step by step, against what the workspace records.
-    PlanRequest request;
+// Everything the reconstruction step reads and no earlier step does. A live
+// run takes the whole block when it reaches that step (SfmRunner::update), so
+// a member added here cannot be left behind on the screen.
+struct SfmReconSettings {
     // Keep feature detection out of the masked areas too, not only training.
     // Off still writes the masks -- worth it where what they cover holds still
     // and carries the finer detail the cameras converge on.
     bool mask_features = true;
     int quality = 2;                  // 0 low, 1 medium, 2 high, 3 extreme
-    int data_type = 0;                // 0 individual photos, 1 video, 2 internet
     std::string camera_model = "opencv";
     int camera_mode = 1;              // 0 single, 1 per folder, 2 per image
-    int pairs = 0;                    // 0 auto, 1 exhaustive, 2 sequential, 3 prefilter
+    int pairs = kPairsPrefilter;      // kPairs*; see sfm_pairs()
     int overlap = 10;                 // sequential neighbours
     // Sequential pairing only: also match the pairs GPU pair selection finds,
     // so a capture that comes back on itself links across the seam instead of
     // breaking into one model per unbroken run of frames.
     bool loop_closure = true;
-    // Pair selection only: also match each image with its neighbours in file
-    // order, the converse of the above.
-    bool prefilter_sequential = false;
-    float init_focal_px = 0.0f;       // 0 = guess from EXIF / image size
-    // Starting distortion, "k1,k2,..." in the lens model's own order; empty
-    // starts at zero.
+    // The Mapping table's first row (LensTable.h); later rows are kept on
+    // the inputs. 0 / empty are its automatic values.
+    float init_focal_px = 0.0f;       // px
+    bool init_focal_exact = false;    // ... and measured: held, not refined
+    // Starting distortion, "k1,k2,..." in the lens model's own order, or "^".
     std::string init_distortion;
+    // Principal point offset from the frame's centre, "dx,dy" px.
+    std::string init_centre;
     // When bundle adjustment fits the distortion: 0 throughout, 1 only in the
     // finishing pass, 2 never -- hold init_distortion as a calibration.
     int distortion_refine = 0;
@@ -149,8 +154,6 @@ struct SfmJob {
     bool final_per_image_intrinsics = false;
     // ... and one with the rigs released, every image on its own pose.
     bool final_free_rig = false;
-    int max_features = 0;             // 0 = the quality preset's
-    int max_image_size = 0;           // 0 = the quality preset's
     // 0 flat, 1 bottom-up. Flat for every capture, whatever its size: there is
     // no automatic switch, here or in `spirula sfm`.
     int mapper = 0;
@@ -158,17 +161,18 @@ struct SfmJob {
     // learned ones run on their own resolution ladder, so the quality preset
     // means something different for each.
     int features = 0;
-    // 0 brute force, 1 LightGlue. Only meaningful with a learned frontend, and
-    // an order of magnitude slower per pair -- the panel greys it out for SIFT
-    // and the CLI refuses the combination outright.
+    // 0 brute force, 1 the frontend's learned matcher (not for SIFT), 2
+    // FlexGlue (any frontend). See sfm_matcher_for.
     int matcher = 0;
-    // Scale and heading from the capture's GPS: 0 off, 1 latitude and
-    // longitude, 2 with altitude, 3 (the default) the CLI's per-capture `auto`.
-    // Indices are saved in presets, so `auto` is appended rather than first.
+    // Any GPS, video or EXIF: 0 off, 1 latitude and longitude, 2 with altitude,
+    // 3 (default) the CLI's `auto`. Saved in presets, so `auto` is appended.
     int metric_gps = 3;
-    // The video's own IMU and GPS track: 0 off, 1 orientation only, 2 (the
-    // default) orientation and whatever metric scale passes its own checks.
+    // The video's own IMU: 0 off, 1 orientation only, 2 (the default)
+    // orientation and the accelerometer's scale where it passes its checks.
     int sensor_gauge = 2;
+    // The camera track's chunks the reconstruction goes by: 0 none, 1 firm
+    // ones, 2 those and any with no slip of scale, 3 (the default) all.
+    int track_use = 3;
     // The camera attitude a drone writes into each photo: 0 off, 1 orientation
     // only, 2 (the default) orientation and north.
     int exif_attitude = 2;
@@ -180,6 +184,28 @@ struct SfmJob {
     // driver that resets under a long solve: a run falls back by itself when
     // the device fails, but only after paying for the failure.
     bool ba_cpu = false;
+    // Image size, feature count, pair-selection breadth, the selected
+    // detector's and matcher's own knobs and the mapper's, where they differ
+    // from the default.
+    SfmOptionMap options;
+    // Extra flags typed by the user, appended verbatim: the escape hatch for
+    // what the panel does not surface (`spirula sfm auto --help` lists it).
+    std::string extra_args;
+};
+
+struct SfmJob : SfmReconSettings {
+    // ---- shared with ColmapRunner's path ----
+    PrepJob prep;
+    // ... and so is this: the depth and normal maps are written after the
+    // reconstruction, from the dataset it produced, whichever engine made it.
+    GeometryJob geometry;
+    // Laser scans the model is aligned with; they replace the geometry step.
+    LidarJob lidar;
+    DenseJob dense;
+
+    // What the user asked to redo or keep; the plan (DatasetPlan.h) decides
+    // the rest, step by step, against what the workspace records.
+    PlanRequest request;
     // Reconstruct in a child process instead of this one: the escape hatch for
     // a driver that resets under a long solve. SS_SFM_SUBPROCESS=1 starts a
     // session with it on.
@@ -197,23 +223,50 @@ struct SfmJob {
     // What the detectors and models see, brightened in linear light: "", "auto"
     // or stops (core/ColorSpace.h). Training reads the files as they are.
     std::string image_exposure;
-    // false: the sparse point cloud stays sRGB (train with point-color-gamut
-    // Rec.709). true: written in the images' space, the trainer's default.
-    bool point_color_in_image_space = false;
-
-    // Extra flags typed by the user, appended verbatim. The escape hatch for
-    // everything the panel does not surface -- `spirula-sfm auto --help` lists
-    // the lot, and this is how an expert reaches it without us mirroring 130
-    // flags into the GUI.
-    std::string extra_args;
+    // Each empty field selects the common source setting when it exists.
+    spirula::ImageColor point_color;
 };
 
-// Whether a sequential window can run, and so whether `overlap` means
-// anything: named, or what "auto" resolves to for a short video, or taken
-// alongside pair selection.
-inline bool sequential_window_applies(const SfmJob& j) {
-    return j.pairs == 2 || (j.pairs == 0 && j.data_type == 1) ||
-           ((j.pairs == 0 || j.pairs == 3) && j.prefilter_sequential);
+// The Mapping table's first row as the job keeps it (LensTable.h).
+inline LensPrior first_lens_prior(const SfmReconSettings& s) {
+    LensPrior p;
+    if (s.init_focal_px > 0) {
+        char buf[32];   // all of a float's digits: this text is what the run reads
+        std::snprintf(buf, sizeof buf, "%.8g", s.init_focal_px);
+        p.focal = buf;
+    }
+    p.distortion = s.init_distortion;
+    p.centre = s.init_centre;
+    p.exact = s.init_focal_exact ? 1 : -1;
+    return p;
+}
+
+inline spirula::ImageColor resolve_point_color(const SfmJob& job,
+                                               const std::vector<PrepInput>& inputs) {
+    const spirula::ImageColor fallback{job.image_gamut, job.image_is_linear};
+    std::optional<spirula::ImageColor> common;
+    for (const PrepInput& in : inputs) {
+        if (in.path.empty()) continue;
+        spirula::ImageColor color = in.color.value_or(fallback);
+        if (color.gamut.empty()) color.gamut = in.detected_color.gamut;
+        if (color.gamut.empty()) color.gamut = "Rec.709";
+        color.linear = color.linear.value_or(in.detected_color.linear.value_or(false));
+        if (!common) {
+            common = std::move(color);
+        } else {
+            if (common->gamut != color.gamut) common->gamut = "Rec.709";
+            if (common->linear != color.linear) common->linear = false;
+        }
+    }
+    spirula::ImageColor output = job.point_color;
+    if (output.gamut.empty()) output.gamut = common ? common->gamut : "Rec.709";
+    if (!output.linear) output.linear = common && common->linear.value_or(false);
+    return output;
+}
+
+// Whether `overlap` and `loop_closure` mean anything.
+inline bool sequential_pairing(const SfmReconSettings& j) {
+    return sfm_pairs(j.pairs) == kPairsSequential;
 }
 
 // What a learned frontend still has to fetch, in order; empty for SIFT with
@@ -284,7 +337,7 @@ public:
     // only copy of what it found. Call it when the screen is done with them:
     // leaving the dataset screen, or closing the app. A no-op while a run is
     // going, and for a job that asked to keep them.
-    void sweep_intermediates();
+    void sweep_intermediates(const sfm::resume::WorkspaceLock* held = nullptr);
     // Never sweeps them: the matches were edited by hand, and a run that
     // matched again would throw the edit away.
     void keep_intermediates();
@@ -315,6 +368,7 @@ private:
 #ifdef SS_TOOL_SFM
     // The panel's per-input lens and focal rows, as the file the run reads.
     sfm::Manifest build_manifest(const SfmJob& job, const PrepResult& prep);
+    void append_lens_rows(const SfmJob& job, const PrepResult& prep, sfm::Manifest& man);
     static std::vector<sfm::SequenceDef> build_sequences(const SfmJob& job);
     static std::vector<sfm::RigDef> build_rigs(const PrepJob& prep,
                                                const PrepResult* res = nullptr);

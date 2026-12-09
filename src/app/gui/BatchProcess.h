@@ -13,12 +13,14 @@
 // transition (the rest of its row is skipped, the next row still runs), and
 // batch_check_row() reports the reasons a row will fail BEFORE anything starts.
 
+#include "app/Pano360Probe.h"
 #include "app/gui/DatasetPreset.h"
 #include "app/gui/MeshPreset.h"
 #include "config/TrainConfig.h"
 #include "i18n/Message.h"
 
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -54,8 +56,6 @@ struct BatchPreset {
     std::string name;
 };
 
-// One training run of a row: which preset, and the three numbers changed often
-// enough that a preset per combination would be the wrong shape of work.
 struct BatchRun {
     BatchPreset preset{"", "3dgs"};
     // "" is "whatever the preset says". TEXT, because 0 is a legal
@@ -63,6 +63,10 @@ struct BatchRun {
     std::string cap_max;
     std::string sh_degree;
     std::string iterations;
+    std::string floater_suppression;
+    // --roi-region's spelling: "" the dataset's first region, "off" none,
+    // "roi/<name>.json" that one.
+    std::string roi_region;
     // Does the row's Mesh stage cover this run? Off for the big appearance
     // run that would run out of memory meshing, on for the cheap one trained
     // beside it for exactly that purpose.
@@ -158,19 +162,14 @@ int batch_num_meshes(const BatchRow& row);
 
 // What the queue has taken and what is left. `frac` is how far through the
 // running task its own runner says it is (<0 when it cannot say), and
-// `elapsed` how long that task has been going.
+// `elapsed` is the task's wall time. `runner_remaining` is preferred when known.
 struct BatchProgress {
     int done = 0, total = 0, running = 0;
     double task_remaining = -1.0;   // the running task, seconds; -1 unknown
     double remaining = -1.0;        // the whole queue, seconds; -1 unknown
 };
 BatchProgress batch_progress(const std::vector<BatchTask>& tasks, int current,
-                             double frac, double elapsed);
-
-// What stands for the summary line inside the command a finished queue runs.
-// Braces because the alternatives are punctuation a shell would eat: `<>` is
-// redirection, `%..%` and `$..` are variables. gui::command_argv() fills it.
-inline constexpr char kBatchMessageToken[] = "{message}";
+                             double frac, double elapsed, double runner_remaining);
 
 // What this build and this machine can do, asked once and handed to every
 // row's check so that no two rows can get different answers.
@@ -223,7 +222,8 @@ bool batch_model_needs(const BatchRow& row, BatchModelNeeds& out);
 bool batch_build_dataset_job(const BatchRow& row, const std::string& ffmpeg_exe,
                              std::vector<PrepInput>& sources,
                              DatasetSettings& settings, std::string& workspace,
-                             std::string& error);
+                             std::string& error,
+                             const app::Pano360BuiltinGate& builtin = {});
 
 // The config a row's `variant`-th training run uses; `dataset` and the two
 // folders beside it are what the Train stage resolved. `preset_base` comes
@@ -233,7 +233,8 @@ bool batch_build_train_config(const BatchRow& row, int variant,
                               const std::string& image_dir,
                               const std::string& mask_dir, bool mask_flipped,
                               TrainConfig& cfg, std::string& preset_base,
-                              std::string& error);
+                              std::string& error,
+                              std::set<std::string>* touched_fields = nullptr);
 
 // The meshing job for one model. `dataset` is what the row resolved; empty
 // lets the child read it out of the run's own config.json.
@@ -245,10 +246,23 @@ bool batch_build_mesh_job(const BatchRow& row, const std::string& model,
 // sources exactly as the New Dataset screen derives it.
 std::string batch_dataset_workspace(const BatchRow& row);
 
-// The list, kept across sessions in <config_dir>/batch.json: losing a queue to
-// a crash three hours in is the one failure a user cannot recover from by
-// trying again. Neither call throws; an unreadable list comes back empty.
+// The list lives in <config_dir>/batch.json. An unreadable list comes back
+// empty; a failed save throws without replacing the previous list.
 std::vector<BatchRow> load_batch_list();
 void save_batch_list(const std::vector<BatchRow>& rows);
+
+class BatchSaveState {
+    enum class State { Clean, Dirty, Failed };
+    State state_ = State::Clean;
+    std::string error_;
+
+public:
+    void edited() { state_ = State::Dirty; }
+    bool dirty() const { return state_ != State::Clean; }
+    bool needs_autosave() const { return state_ == State::Dirty; }
+    bool failed() const { return state_ == State::Failed; }
+    const char* error() const { return error_.empty() ? "batch.json" : error_.c_str(); }
+    bool save(const std::vector<BatchRow>& rows) noexcept;
+};
 
 }  // namespace gui

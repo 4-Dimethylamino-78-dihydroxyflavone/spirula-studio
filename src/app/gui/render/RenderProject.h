@@ -19,8 +19,8 @@ namespace gui::render {
 // The camera models every renderer here knows; the values are
 // CameraModelType's (core/CameraModel.h), which this header cannot include
 // next to the engine's copy of the same enum.
-enum class Projection { Perspective = 0, Fisheye, Equisolid, Equirect };
-constexpr int kNumProjections = 4;
+enum class Projection { Perspective = 0, Fisheye, Equisolid, Equirect, Orthographic };
+constexpr int kNumProjections = 5;
 // The width of a distortion row, core/CameraModel.h's kCameraDistortionParams.
 constexpr int kLensCoeffs = 8;
 
@@ -29,6 +29,8 @@ struct Lens {
     // fx / image width: resolution-free, and the pixels stay square. An
     // equirectangular lens ignores it -- its image is the whole sphere.
     double focal = 0.8660254;
+    // Orthographic FOV reference distance, in project world units.
+    double ortho_distance = 1.0;
     // CameraDistortionType, and its coefficients in that tier's own order.
     int tier = 0;
     float dist[kLensCoeffs] = {};
@@ -45,14 +47,14 @@ void lens_set_fov(Lens& l, double degrees);
 // sensor is 36 mm across.
 inline double lens_mm(const Lens& l) { return 36.0 * l.focal; }
 // Pixels for an image `w` x `h`: fx, fy, cx, cy.
-void lens_intrinsics(const Lens& l, int w, int h, float out[4]);
+void lens_intrinsics(const Lens& l, int w, int h, float out[4], double model_to_world_scale = 1.0);
 // Whether splats seen through `l` at `w` x `h` want 3DGUT rather than 3DGS:
 // the whole sphere, or a distortion folding over itself (the engine's
 // is_valid_distortion failing) somewhere in the frame.
 bool lens_needs_ut(const Lens& l, int w, int h);
 // The primitive to render a model trained as `trained` with: `want`, or
-// with none chosen, 3DGUT where the lens needs it and else what it was
-// trained as, 3DGS for any but Mip.
+// with none chosen, 2DGS for a 2DGS model (ray-cast, so any lens), else 3DGUT
+// where the lens needs it and else what it was trained as, 3DGS for any but Mip.
 std::string resolve_primitive(const std::string& want, const std::string& trained, const Lens& l,
                               int w, int h);
 
@@ -205,12 +207,24 @@ struct Fade {
     double seconds = 1.0;
 };
 
+// What sits behind the models: the sky each was trained with (what
+// `background.webp` beside it shows), or a flat colour. With Sky, a panorama
+// named in `background_image` replaces the skies, upright in the world.
+enum class Backdrop { Sky = 0, Colour };
+constexpr int kNumBackdrops = 2;
+
 struct RenderProject {
     std::vector<Keyframe> keys;         // kept sorted by time
     Output output;
     Motion motion;
     Fade fade_in, fade_out;
     float background[3] = {0, 0, 0};
+    int backdrop = (int)Backdrop::Sky;
+    std::string background_image;       // equirectangular; empty: the models' skies
+    // How the image's axes meet the primary model's (PanoramaAxes, Panorama.h);
+    // -1 takes what the file names. `heading` turns it about up.
+    int background_axes = -1;
+    float background_heading = 0.0f;    // degrees
     // Which way is up, for an aimed key: +Z of the frame the model was
     // opened in, as the viewport shows it.
     double up[3] = {0, 0, 1};

@@ -104,7 +104,7 @@ void load(ViewBookmarkSet& s) {
         if (!(qn > 1e-9) || !std::isfinite(qn)) continue;
         for (double& c : b.rot) c /= qn;
         if (const JsonValue* m = v.find("camera_model"))
-            b.cam_model = std::clamp((int)m->as_int(0), 0, 3);
+            b.cam_model = std::clamp((int)m->as_int(0), 0, 4);
         b.fov_deg = (float)v.get_double("fov_deg", b.fov_deg);
         if (const JsonValue* o = v.find("ortho")) b.ortho = o->as_bool(false);
         b.aspect = (float)v.get_double("aspect", 0.0);
@@ -275,6 +275,7 @@ void bind_file_views(ViewportPanel& panel, const std::string& asked,
 
 void ViewportPanel::set_views(std::shared_ptr<ViewBookmarkSet> set,
                               const Sim3& model_to_store) {
+    if (set && set != _views && !_show_cams) _show_cams = _dirty = true;
     _views = std::move(set);
     _views_m2s = model_to_store;
 }
@@ -343,9 +344,7 @@ void ViewportPanel::go_to_view(int slot) {
     to.rot[3] = (float)rot[0];
     _anim = false;
     _frame_anim = false;
-    set_view_lens(b.cam_model, b.fov_deg);
-    if (b.ortho) set_ortho(true);
-    else _ortho = _ortho_auto = false;
+    set_view_lens(b.ortho ? 4 : b.cam_model, b.fov_deg);
     _glide_from = _cam;
     _glide_to = to;
     _glide_last = _cam;
@@ -366,19 +365,13 @@ void ViewportPanel::handle_view_keys() {
     }
 }
 
-float ViewportPanel::views_width() const {
-    const ImGuiStyle& st = ImGui::GetStyle();
-    return ImGui::CalcTextSize(msg::viewport_views.get()).x +
-           kNumViews * (ImGui::GetFrameHeight() + st.ItemSpacing.x);
-}
-
 void ViewportPanel::draw_view_buttons() {
     ImGui::PushID("##views");
     ImGui::AlignTextToFramePadding();
     if (_views->error.empty()) {
         ui::Text(msg::viewport_views);
     } else {
-        ui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), msg::viewport_views);
+        ui::TextColored(kErr, msg::viewport_views);
         ui::help_on_hover(msg::view_save_failed, {_views->error});
     }
     int rename = -1;

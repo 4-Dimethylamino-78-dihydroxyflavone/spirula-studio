@@ -1,6 +1,6 @@
 # Per-pixel VRAM at high resolution
 
-`docs/notes/vram-splat-x-img.md` is about the memory that follows the splat
+`docs/notes/vram-splat-x-pixel.md` is about the memory that follows the splat
 count. This note is about the other half: buffers sized by the image. At
 60 MP a single float32 RGB image is 689 MiB and a float32 scalar map 230 MiB,
 so a step that keeps a dozen of each spends more on pixels than on a
@@ -12,7 +12,7 @@ trains at all, and the training loop never splits an image to save it (see
 
 An user-provided dataset (6336x9504, 60.2 MP) on the RTX 5070
 (12 GB), 1M splats, `SS_PROFILE=1`, 100 steps. "Worst" is the most expensive
-combination the presets offer: `hdr` + `--floater-suppression strong` +
+combination the presets offer: `hdr` + `--floater-suppression moderate` +
 masks + depth maps (`--depth-supervision-weight 0.05`) + normal maps, the
 depth and normal maps at `spirula geometry`'s 1064 px. The 120 MP rows are
 40 of its frames upscaled to 8960x13440, 30 steps.
@@ -32,7 +32,7 @@ direction, and float16 images halve what the grid and the loss read. At
 Quality (`cc_psnr`, which moves ~0.1 dB between identical runs), `hdr` at
 quarter resolution, 3000 steps: 30.74 / 30.74 (CUDA) and 30.73 / 30.83
 (Vulkan) before; 30.81 / 30.61 / 30.75 / 30.77 / 30.75 / 30.68 (CUDA) and
-30.79 / 30.77 (Vulkan) after. With strong floater suppression, 30.71 before
+30.79 / 30.77 (Vulkan) after. With moderate floater suppression, 30.71 before
 and 30.70 after the fused chain (means of five). `meshing` at an eighth,
 2000 steps: 28.69 before and 28.69 after (means of five, 28.62 to 28.78).
 
@@ -123,6 +123,18 @@ at high resolution is the loss.
 The rendered depth and its gradient are two float32 maps. A training step
 none of whose terms reads depth -- no depth or normal maps, no depth
 distortion, no median-depth terms -- tells the forward to leave it out.
+
+### The skybox lives in the arena
+
+A learned skybox kept its image, its image gradient and (spherical Voronoi)
+a per-pixel log-sum-exp in pool slots of their own: 28 bytes a pixel, 1.6
+GiB at 60 MP. The forward's image is now a slice of the tile-intersect
+phase, the backward renders it again into the image-backward phase, and its
+gradient is rebuilt from the chain's (`T * v_render`). At 60 MP (`hdr`
+without its draw, so the skybox shows) that took pool + scratch from 7486 to
+5874 MiB with a 256-cell `sv_1` skybox on CUDA, the arena unchanged; costs and
+the speed of the rewritten SH backward are in
+[spherical-voronoi-skybox.md](spherical-voronoi-skybox.md#memory).
 
 ### The RGB distortion gradient is derived
 

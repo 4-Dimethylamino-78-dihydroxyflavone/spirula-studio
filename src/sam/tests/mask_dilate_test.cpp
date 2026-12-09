@@ -6,11 +6,16 @@
 // not a smaller one.
 
 #include "sam/Masking.h"
+#include "core/DistanceTransform.h"
+#include "nn/core/Parallel.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -324,7 +329,152 @@ void test_inward_keeps_the_frame_edge() {
 
 }  // namespace
 
+void test_component_margins() {
+    const int W = 160, H = 120;
+    sam::Mask m = rect_mask(W, H, 0, 20, 60, 80);
+    m.data[100 * W + 140] = 255;
+    sam::Result pos, none;
+    pos.detections.push_back(detection(m, {0, 0, 159, 119}));
+    for (float ratio : {0.0f, 0.2f, -0.2f}) {
+        std::vector<uint8_t> hit(W * H, 0);
+        sam::compose_hit(pos, none, ratio, hit);
+        size_t wrong = 0;
+        for (int y = 0; y < H; ++y)
+            for (int x = 0; x < W; ++x) {
+                bool want;
+                if (ratio > 0)
+                    want = rect_distance(x, y, 0, 20, 60, 80) <= 6 ||
+                           rect_distance(x, y, 140, 100, 140, 100) <= 1;
+                else if (ratio < 0)
+                    want = (x <= 55 && y >= 25 && y <= 75) || (x == 140 && y == 100);
+                else
+                    want = m.data[y * W + x] > 127;
+                wrong += (hit[y * W + x] != 0) != want;
+            }
+        check(wrong == 0, "component margins: large border object and isolated speck, ratio " +
+                              std::to_string(ratio));
+    }
+
+    sam::Mask diagonal = rect_mask(64, 64, 0, 0, -1, -1);
+    for (int i = 20; i <= 40; ++i) diagonal.data[i * 64 + i] = 255;
+    pos.detections = {detection(diagonal, {})};
+    std::vector<uint8_t> hit(64 * 64, 0);
+    sam::compose_hit(pos, none, 0.4f, hit);
+    size_t wrong = 0;
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x) {
+            bool want = false;
+            for (int i = 20; i <= 40; ++i)
+                want |= (x - i) * (x - i) + (y - i) * (y - i) <= 16;
+            wrong += (hit[y * 64 + x] != 0) != want;
+        }
+    check(wrong == 0, "diagonally touching pixels share one component radius");
+
+    sam::Mask ring = rect_mask(100, 100, 20, 20, 80, 80);
+    for (int y = 21; y < 80; ++y)
+        for (int x = 21; x < 80; ++x) ring.data[y * 100 + x] = 0;
+    ring.data[50 * 100 + 50] = 255;
+    pos.detections = {detection(ring, {})};
+    hit.assign(100 * 100, 0);
+    sam::compose_hit(pos, none, 0.2f, hit);
+    wrong = 0;
+    for (int y = 0; y < 100; ++y)
+        for (int x = 0; x < 100; ++x) {
+            const bool want = rect_distance(x, y, 20, 20, 80, 20) <= 6 ||
+                              rect_distance(x, y, 20, 80, 80, 80) <= 6 ||
+                              rect_distance(x, y, 20, 20, 20, 80) <= 6 ||
+                              rect_distance(x, y, 80, 20, 80, 80) <= 6 ||
+                              rect_distance(x, y, 50, 50, 50, 50) <= 1;
+            wrong += (hit[y * 100 + x] != 0) != want;
+        }
+    check(wrong == 0, "a component inside another's bounding box keeps its own radius");
+}
+
+void test_distance_thresholds() {
+    std::mt19937 rng(345);
+    size_t wrong = 0;
+    for (int trial = 0; trial < 50; ++trial) {
+        const int w = 1 + rng() % 15, h = 1 + rng() % 15;
+        std::vector<uint8_t> mask(w * h);
+        for (auto& v : mask) v = rng() % 100 < (uint32_t)((trial * 17) % 101);
+        if (trial < 2) std::fill(mask.begin(), mask.end(), trial);
+        for (float offset : {-3.5f, -2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f, 3.5f}) {
+            auto got = mask;
+            edt::apply_mask_boundary_offset_in_place(got.data(), h, w, offset);
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+                float fg = std::numeric_limits<float>::infinity(), bg = fg;
+                for (int j = 0; j < h; ++j) for (int i = 0; i < w; ++i) {
+                    const float d2 = (float)((x - i) * (x - i) + (y - j) * (y - j));
+                    float& d = mask[j * w + i] ? fg : bg;
+                    d = std::min(d, d2);
+                }
+                const bool want = offset == 0 || w * h == 1 ? mask[y * w + x] != 0
+                                  : std::sqrt(fg) - std::sqrt(bg) <= offset;
+                wrong += (got[y * w + x] != 0) != want;
+            }
+        }
+    }
+    check(wrong == 0, "distance thresholds match brute-force signed distances, including fractional offsets");
+}
+
+void test_parallel_component_margins() {
+    std::printf("\nParallel component margins\n");
+    static constexpr int w = 1103, h = 913;
+    using Rect = std::array<int, 4>;
+    auto make_result = [](const std::vector<Rect>& rects) {
+        sam::Mask mask = rect_mask(w, h, 0, 0, -1, -1);
+        for (const auto& [x0, y0, x1, y1] : rects)
+            for (int y = y0; y <= y1; ++y)
+                std::fill_n(mask.data.data() + (size_t)y * w + x0, x1 - x0 + 1, 255);
+        sam::Result result;
+        result.detections.push_back(detection(std::move(mask), {}));
+        return result;
+    };
+    const unsigned saved_threads = nn::configured_parallel_threads();
+    auto compare = [&](const std::vector<Rect>& rects, const sam::Result& veto,
+                       float ratio, const char* label) {
+        const sam::Result positive = make_result(rects);
+        std::vector<uint8_t> serial(w * h, 0), parallel(w * h, 0);
+        nn::set_parallel_threads(1);
+        sam::compose_hit(positive, veto, ratio, serial);
+        nn::set_parallel_threads(4);
+        sam::compose_hit(positive, veto, ratio, parallel);
+        check(parallel == serial, label);
+        check(parallel != plain_union({&positive.detections.front().mask}, serial.size()),
+              "the fixture moves the boundary");
+        return parallel;
+    };
+
+    compare({{190, 170, 811, 698}}, {}, 0.15f, "single large component matches serial");
+    std::vector<Rect> many;
+    for (int y = 30; y < 780; y += 150)
+        for (int x = 25; x < 900; x += 175)
+            many.push_back({x, y, x + 94, y + 82});
+    compare(many, {}, 0.15f, "many components in one mask match serial");
+
+    std::vector<Rect> stripes;
+    for (int x = 0; x < w - 150; x += 4)
+        stripes.push_back({x, 20, x, h - 21});
+    stripes.push_back({w - 80, 50, w - 1, h - 51});
+    compare(stripes, {}, 0.05f, "batched fragmented mask matches serial");
+
+    const std::vector<Rect> nearby = {{120, 170, 315, 365}, {332, 170, 530, 365}};
+    const auto overlap = compare(nearby, {}, 0.2f, "overlapping margins match serial");
+    const auto veto = compare(nearby, make_result({{320, 200, 329, 300}}),
+                              0.2f, "negative-phrase veto matches serial");
+    check(overlap[250 * w + 324] == 1 && veto[250 * w + 324] == 0,
+          "a negative phrase clears a pixel covered by both margins");
+
+    const std::vector<Rect> edges = {{0, 0, 179, 240}, {910, 690, w - 1, h - 1}};
+    compare(edges, {}, 0.15f, "edge-touching components grow exactly as in serial");
+    compare(edges, {}, -0.15f, "edge-touching components shrink exactly as in serial");
+    nn::set_parallel_threads(saved_threads);
+}
+
 int main() {
+    test_distance_thresholds();
+    test_component_margins();
+    test_parallel_component_margins();
     test_radius_formula();
     test_default();
     test_scale_awareness();

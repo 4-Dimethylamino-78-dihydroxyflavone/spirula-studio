@@ -1,13 +1,12 @@
 // Vulkan implementation of the densification launch APIs (kernels/densify/Densify.cuh):
 // densify_update_weight, densify_clip_scale, the long-axis-split
-// relocate/add family, the MCMC relocate/add family, and the MCMC/revised
-// noise kernels. Device work: shaders/densify.slang.
+// relocate/add family, and the exploration noise kernel. Device work:
+// shaders/densify.slang.
 //
 // Structure mirrors the CUDA launchers: weighted sampling without
 // replacement sorts efraimidis-spirakis keys (emitted as order-preserving
 // uint32 bits so the raw-unsigned radix sort reproduces CUB's float-key
-// order), the MCMC paths run a float cumsum + hash-driven binary-search
-// draws, and the relocation mask compacts through an atomic counter (the
+// order), and the relocation mask compacts through an atomic counter (the
 // src->dst pairing is scheduling-dependent, exactly like CUDA — parity
 // tests compare relocated rows as a multiset).
 
@@ -43,24 +42,14 @@ struct DensifyLearnedScoreParams {
 static_assert(sizeof(DensifyLearnedScoreParams) == 5 * 8 + 10 * 4,
               "params layout must match the slang struct");
 
-// Mirrors DensifyOversizeWeightParams.
-struct DensifyOversizeWeightParams {
-    uint64_t oversize_accum, score, out;
-    float blend;
-    uint32_t num_splats, wgs_per_row;
-    uint32_t _pad0;
-};
-static_assert(sizeof(DensifyOversizeWeightParams) == 3 * 8 + 4 * 4,
-              "params layout must match the slang struct");
-
 // Mirrors DensifyClipScaleParams.
 struct DensifyClipScaleParams {
-    uint64_t radii, log_scales, logit_opacs;
+    uint64_t radii, log_scales, logit_opacs, visit_counters;
     float max_scale2d, clip_hardness, max_scale3d;
-    uint32_t has_opacs, num_splats, wgs_per_row;
+    uint32_t has_opacs, has_visit, num_splats, wgs_per_row;
     uint32_t _pad0;
 };
-static_assert(sizeof(DensifyClipScaleParams) == 3 * 8 + 8 * 4,
+static_assert(sizeof(DensifyClipScaleParams) == 4 * 8 + 8 * 4,
               "params layout must match the slang struct");
 
 // Mirrors DensifyNoiseParams.
@@ -69,29 +58,33 @@ struct DensifyNoiseParams {
     float scaler;
     uint32_t num_splats, wgs_per_row;
     float peak_weight_scale;
-    uint32_t has_peak_weight, _pad0;
+    uint32_t has_peak_weight, seed;
 };
 static_assert(sizeof(DensifyNoiseParams) == 6 * 8 + 6 * 4,
               "params layout must match the slang struct");
 
 // Mirrors EfraimidisParams.
 struct EfraimidisParams {
-    uint64_t weights, mask, out_keys, eligible;
+    uint64_t weights, mask, out_keys, eligible, floor_opacs, oversize;
     uint32_t stride, seed, use_mask, numel, wgs_per_row;
+    float floor_logit;
+    uint32_t use_floor;
+    float oversize_blend;
+    uint32_t use_oversize;
     uint32_t _pad0;
 };
-static_assert(sizeof(EfraimidisParams) == 4 * 8 + 6 * 4,
+static_assert(sizeof(EfraimidisParams) == 6 * 8 + 10 * 4,
               "params layout must match the slang struct");
 
 // Mirrors RelocMaskParams.
 struct RelocMaskParams {
     uint64_t means, quats, scales, opacs, features_dc, mask, count,
         dst_indices, visit_counters, max_weight;
-    float min_opacity;
+    float min_opacity, min_weight;
     uint32_t num_splats, wgs_per_row, dead_after_steps, dead_by_opacity,
-        has_max_weight;
+        has_max_weight, pad0;
 };
-static_assert(sizeof(RelocMaskParams) == 10 * 8 + 6 * 4,
+static_assert(sizeof(RelocMaskParams) == 10 * 8 + 8 * 4,
               "params layout must match the slang struct");
 
 // Mirrors RelocLasParams.
@@ -105,13 +98,13 @@ struct RelocLasParams {
         nq_opacities_packed, nq_dc_packed;
     uint64_t nq_means_bounds, nq_quats_bounds, nq_scales_bounds,
         nq_opacities_bounds, nq_dc_bounds;
-    uint64_t accum, bias_steps, visit_counters, max_weight;
+    uint64_t accum, bias_steps, visit_counters, max_weight, projective_state, projective_information;
     float split_opacity_k;
     uint32_t cur_num_splats, num_new_splats, num_sh;
     uint32_t has_dst, has_g1, has_fp32_sh, has_accum, has_bias_steps, non_sh,
-        sh_bounds_per_splat, wgs_per_row, has_visit, has_max_weight;
+        sh_bounds_per_splat, wgs_per_row, has_visit, has_max_weight, has_projective_state;
 };
-static_assert(sizeof(RelocLasParams) == 36 * 8 + 14 * 4,
+static_assert(sizeof(RelocLasParams) == 38 * 8 + 16 * 4,
               "params layout must match the slang struct");
 
 // Mirror AccumFinalizeParams / ScoreGatherParams / ScoreClipParams.
@@ -190,102 +183,12 @@ struct CopyQshPairsParams {
 static_assert(sizeof(CopyQshPairsParams) == 5 * 8 + 8 * 4,
               "params layout must match the slang struct");
 
-// Mirrors CopyQshMapParams.
-struct CopyQshMapParams {
-    uint64_t index_map, packed, bounds, ext;
-    uint32_t num_splats, num_sh, num_sh_buffer, bounds_per_splat, wgs_per_row,
-        grow;
-};
-static_assert(sizeof(CopyQshMapParams) == 4 * 8 + 6 * 4,
-              "params layout must match the slang struct");
-
 // Mirrors WidenQshValueParams.
 struct WidenQshValueParams {
     uint64_t packed, bounds, ext;
     uint32_t slot_cells, num_slots, wgs_per_row, _pad0;
 };
 static_assert(sizeof(WidenQshValueParams) == 3 * 8 + 4 * 4,
-              "params layout must match the slang struct");
-
-// Mirrors McmcProbsParams.
-struct McmcProbsParams {
-    uint64_t opacs, scales, probs, weight;
-    float min_opacity;
-    uint32_t num_splats, wgs_per_row, use_weight;
-    uint32_t _pad0, _pad1;
-};
-static_assert(sizeof(McmcProbsParams) == 4 * 8 + 6 * 4,
-              "params layout must match the slang struct");
-
-// Mirrors McmcRelocIndexMapParams.
-struct McmcRelocIndexMapParams {
-    uint64_t sample_probs, sample_probs_cumsum, index_map, n_idx_buffer;
-    uint32_t numel, seed, wgs_per_row;
-    uint32_t _pad0;
-};
-static_assert(sizeof(McmcRelocIndexMapParams) == 4 * 8 + 4 * 4,
-              "params layout must match the slang struct");
-
-// Mirrors McmcAddIndexMapParams.
-struct McmcAddIndexMapParams {
-    uint64_t sample_probs_cumsum, index_map, n_idx_buffer;
-    uint32_t num_splats, num_add, seed, wgs_per_row;
-};
-static_assert(sizeof(McmcAddIndexMapParams) == 3 * 8 + 4 * 4,
-              "params layout must match the slang struct");
-
-// Mirrors McmcRelocParams.
-struct McmcRelocParams {
-    uint64_t n_idx_buffer, scales, opacs;
-    uint64_t g1_means, g2_means, g1_quats, g2_quats, g1_scales, g2_scales,
-        g1_opacs, g2_opacs, g1_dc, g2_dc;
-    uint64_t g1_sh, g2_sh, sh_packed, sh_quant_bounds;
-    uint64_t nq_means_packed, nq_quats_packed, nq_scales_packed,
-        nq_opacities_packed, nq_dc_packed;
-    uint64_t nq_means_bounds, nq_quats_bounds, nq_scales_bounds,
-        nq_opacities_bounds, nq_dc_bounds;
-    uint64_t bias_steps;
-    uint32_t num_splats, num_sh, has_g1, has_bias_steps, non_sh,
-        sh_bounds_per_splat, wgs_per_row;
-    uint32_t _pad0;
-};
-static_assert(sizeof(McmcRelocParams) == 28 * 8 + 8 * 4,
-              "params layout must match the slang struct");
-
-// Mirrors McmcUpdateRelocParams.
-struct McmcUpdateRelocParams {
-    uint64_t index_map, means, quats, scales, opacs, features_dc, features_sh;
-    uint32_t num_splats, num_sh, has_fp32_sh, wgs_per_row;
-};
-static_assert(sizeof(McmcUpdateRelocParams) == 7 * 8 + 4 * 4,
-              "params layout must match the slang struct");
-
-// Mirrors McmcComputeAddParams.
-struct McmcComputeAddParams {
-    uint64_t n_idx_buffer, scales, opacs;
-    uint32_t num_splats, wgs_per_row;
-};
-static_assert(sizeof(McmcComputeAddParams) == 3 * 8 + 2 * 4,
-              "params layout must match the slang struct");
-
-// Mirrors McmcUpdateAddParams.
-struct McmcUpdateAddParams {
-    uint64_t index_map;
-    uint64_t means, quats, scales, opacs, features_dc, features_sh;
-    uint64_t g1_means, g2_means, g1_quats, g2_quats, g1_scales, g2_scales,
-        g1_opacs, g2_opacs, g1_dc, g2_dc;
-    uint64_t g1_sh, g2_sh, sh_packed, sh_quant_bounds;
-    uint64_t nq_means_packed, nq_quats_packed, nq_scales_packed,
-        nq_opacities_packed, nq_dc_packed;
-    uint64_t nq_means_bounds, nq_quats_bounds, nq_scales_bounds,
-        nq_opacities_bounds, nq_dc_bounds;
-    uint64_t bias_steps;
-    uint32_t num_splats, num_add, num_sh;
-    uint32_t has_g1, has_fp32_sh, has_bias_steps, non_sh, sh_bounds_per_splat,
-        wgs_per_row;
-    uint32_t _pad0;
-};
-static_assert(sizeof(McmcUpdateAddParams) == 32 * 8 + 10 * 4,
               "params layout must match the slang struct");
 
 // kShOptimBits spec value: 0 = fp32 SH state, 8 / 4 = QuantizedAdamState.
@@ -296,7 +199,7 @@ uint32_t sh_optim_spec(int sh_optim_bits) {
     throw std::runtime_error("densify: sh_optim_bits must be 32, 8 or 4");
 }
 
-// Fills the shared SH-state fields of the relocate/MCMC param structs and
+// Fills the shared SH-state fields of the relocate param structs and
 // returns the kShOptimBits spec value. In quant mode g1_features_sh aliases
 // the packed byte buffer (as in the CUDA launchers).
 template <typename P>
@@ -362,12 +265,22 @@ uint32_t fill_g1g2(P& p, const DeviceVector<float3>& g1_means,
     return g1_means.data_ptr() ? 1u : 0u;
 }
 
+// The split floor as the logit the draw compares raw opacities against.
+float split_floor_logit(float opacity) {
+    opacity = std::min(opacity, 1.0f - 1e-6f);
+    return std::log(opacity / (1.0f - opacity));
+}
+
 // weighted_sample_without_replacement_internal (DensifySampling.cu), with the
 // keys as order-preserving uint32 bits for a stable radix sort -- which, unlike
-// CUB's, keeps -0.0 ahead of +0.0. `num_eligible` as there.
+// CUB's, keeps -0.0 ahead of +0.0. `num_eligible` and the floor as there.
 const int32_t* wswr_sample(int64_t numel, const float* weights_ptr,
                            const int32_t* mask_ptr, uint32_t num_sample,
-                           uint32_t seed, uint32_t* num_eligible = nullptr) {
+                           uint32_t seed, uint32_t* num_eligible = nullptr,
+                           const float* floor_opacs = nullptr,
+                           float floor_logit = 0.0f,
+                           const float* oversize = nullptr,
+                           float oversize_blend = 0.0f) {
     // stride fixed to 2 (accum buffer float2; see the CUDA comment about
     // warmup making the derived stride incorrect)
     DeviceVector<int32_t> keys_in, keys_out, idx_in, idx_out, out_idx;
@@ -389,6 +302,12 @@ const int32_t* wswr_sample(int64_t numel, const float* weights_ptr,
     ep.stride = 2;
     ep.seed = seed;
     ep.use_mask = mask_ptr ? 1u : 0u;
+    ep.floor_opacs = vkk::or_fallback(floor_opacs);
+    ep.floor_logit = floor_logit;
+    ep.use_floor = floor_opacs ? 1u : 0u;
+    ep.oversize = vkk::or_fallback(oversize);
+    ep.oversize_blend = oversize_blend;
+    ep.use_oversize = oversize ? 1u : 0u;
     ep.numel = (uint32_t)numel;
     vkk::dispatch_flat("densify.densify_efraimidis_keys", {}, numel, 256, &ep,
                        sizeof(ep), &ep.wgs_per_row);
@@ -496,57 +415,6 @@ void launch_copy_qsh_pairs(int64_t cur_num_splats, int64_t num_pairs,
     }
 }
 
-// SH value-codec copy dispatch (index-map form).
-void launch_copy_qsh_map(int64_t num_splats, const int32_t* index_map,
-                         uint8_t* packed, float2* bounds, int num_sh,
-                         int num_sh_buffer, int bits, bool bounds_per_splat) {
-    if (bits == 32 || num_splats == 0 || packed == nullptr ||
-        bounds == nullptr)
-        return;
-    if (bits != 8 && bits != 16)
-        throw std::runtime_error("densify: sh_value_bits must be 32, 8 or 16");
-    QshWiden w = qsh_widen_begin(num_splats, num_sh_buffer, bounds_per_splat);
-    CopyQshMapParams p{};
-    p.index_map = (uint64_t)index_map;
-    p.packed = (uint64_t)packed;
-    p.bounds = (uint64_t)bounds;
-    p.ext = (uint64_t)w.ext.data_ptr();
-    p.num_splats = (uint32_t)num_splats;
-    p.num_sh = (uint32_t)num_sh;
-    p.num_sh_buffer = (uint32_t)num_sh_buffer;
-    p.bounds_per_splat = bounds_per_splat ? 1u : 0u;
-    for (uint32_t grow : {1u, 0u}) {
-        p.grow = grow;
-        vkk::dispatch_flat("densify.densify_copy_qsh_map",
-                           backend::vk::SpecList{0u, (uint32_t)bits},
-                           num_splats, 256, &p, sizeof(p), &p.wgs_per_row);
-        if (grow) qsh_widen_apply(w, packed, bounds, bits);
-    }
-}
-
-// MCMC sampling-probability + cumsum stage shared by relocate/add.
-void mcmc_probs_cumsum(int64_t cur_num_splats, float min_opacity,
-                       const DeviceVector<float>& opacs,
-                       const DeviceVector<float3>& scales,
-                       const DeviceVector<float>& draw_weight, PoolSlot probs_slot,
-                       PoolSlot cumsum_slot, DeviceVector<float>& probs,
-                       DeviceVector<float>& cumsum) {
-    probs.resize(probs_slot, cur_num_splats);
-    cumsum.resize(cumsum_slot, cur_num_splats);
-    McmcProbsParams p{};
-    p.opacs = (uint64_t)opacs.data_ptr();
-    p.scales = (uint64_t)scales.data_ptr();
-    p.probs = (uint64_t)probs.data_ptr();
-    p.weight = vkk::or_fallback(draw_weight.data_ptr());
-    p.use_weight = draw_weight.data_ptr() ? 1u : 0u;
-    p.min_opacity = min_opacity;
-    p.num_splats = (uint32_t)cur_num_splats;
-    vkk::dispatch_flat("densify.densify_mcmc_probs", {}, cur_num_splats, 256,
-                       &p, sizeof(p), &p.wgs_per_row);
-    backend::inclusive_sum<float>(probs.data_ptr(), cumsum.data_ptr(),
-                                  cur_num_splats);
-}
-
 }  // namespace
 
 /* API definitions matching kernels/densify/Densify.cuh (engine-referenced subset) */
@@ -620,29 +488,12 @@ void densify_learned_score_tensor(
                        &p, sizeof(p), &p.wgs_per_row);
 }
 
-void densify_oversize_weight_tensor(
-    int64_t num_splats,
-    float blend,
-    DeviceVector<float> oversize_accum,
-    DeviceVector<float2> score,
-    DeviceVector<float2> out
-) {
-    if (num_splats <= 0) return;
-    DensifyOversizeWeightParams p{};
-    p.oversize_accum = (uint64_t)oversize_accum.data_ptr();
-    p.score = (uint64_t)score.data_ptr();
-    p.out = (uint64_t)out.data_ptr();
-    p.blend = blend;
-    p.num_splats = (uint32_t)num_splats;
-    vkk::dispatch_flat("densify.densify_oversize_weight", {}, num_splats, 256,
-                       &p, sizeof(p), &p.wgs_per_row);
-}
-
 void densify_clip_scale_tensor(
     int64_t num_splats,
     DeviceVector<float> radii,
     DeviceVector<float3> log_scales,
     float* logit_opacs_ptr,
+    DeviceVector<uint32_t> visit_counters,
     float max_scale2d,
     float clip_hardness,
     float max_scale3d
@@ -652,34 +503,15 @@ void densify_clip_scale_tensor(
     p.radii = (uint64_t)radii.data_ptr();
     p.log_scales = (uint64_t)log_scales.data_ptr();
     p.logit_opacs = vkk::or_fallback(logit_opacs_ptr);
+    p.visit_counters = vkk::or_fallback(visit_counters.data_ptr());
     p.max_scale2d = max_scale2d;
     p.clip_hardness = clip_hardness;
     p.max_scale3d = max_scale3d;
     p.has_opacs = logit_opacs_ptr ? 1u : 0u;
+    p.has_visit = visit_counters.data_ptr() ? 1u : 0u;
     p.num_splats = (uint32_t)num_splats;
     vkk::dispatch_flat("densify.densify_clip_scale", {}, num_splats, 256, &p,
                        sizeof(p), &p.wgs_per_row);
-}
-
-void mcmc_add_noise_tensor(
-    int64_t num_splats,
-    float scaler,
-    DeviceVector<float3> means,
-    DeviceVector<float3> log_scales,
-    DeviceVector<float4> quats,
-    DeviceVector<float> opacs
-) {
-    if (num_splats <= 0) return;
-    DensifyNoiseParams p{};
-    p.means = (uint64_t)means.data_ptr();
-    p.log_scales = (uint64_t)log_scales.data_ptr();
-    p.quats = (uint64_t)quats.data_ptr();
-    p.logit_opacs = (uint64_t)opacs.data_ptr();
-    p.radii = vkk::null_fallback();
-    p.scaler = scaler;
-    p.num_splats = (uint32_t)num_splats;
-    vkk::dispatch_flat("densify.densify_mcmc_add_noise", {}, num_splats, 256,
-                       &p, sizeof(p), &p.wgs_per_row);
 }
 
 void revised_add_noise_tensor(
@@ -691,7 +523,8 @@ void revised_add_noise_tensor(
     DeviceVector<float4> quats,
     DeviceVector<float> opacs,
     DeviceVector<float> peak_weight,
-    float peak_weight_scale
+    float peak_weight_scale,
+    uint32_t seed
 ) {
     if (num_splats <= 0) return;
     DensifyNoiseParams p{};
@@ -704,6 +537,7 @@ void revised_add_noise_tensor(
     p.has_peak_weight = peak_weight.data_ptr() ? 1u : 0u;
     p.peak_weight_scale = peak_weight_scale;
     p.scaler = scaler;
+    p.seed = seed;
     p.num_splats = (uint32_t)num_splats;
     vkk::dispatch_flat("densify.densify_revised_add_noise", {}, num_splats,
                        256, &p, sizeof(p), &p.wgs_per_row);
@@ -727,7 +561,8 @@ static void launch_relocate_las(
     DeviceVector<int32_t>& bias_correction_steps,
     DeviceVector<uint32_t>& visit_counters, DeviceVector<float>& max_weight,
     int sh_optim_bits, int num_sh, DeviceVector<float4>& sh_quant_bounds,
-    bool sh_bounds_per_splat, const NonShQuantState& non_sh) {
+    bool sh_bounds_per_splat, const NonShQuantState& non_sh,
+    DeviceVector<float4> projective_state, DeviceVector<float> projective_information) {
     RelocLasParams p{};
     p.src_indices = (uint64_t)src_indices;
     p.dst_indices = vkk::or_fallback(dst_indices);
@@ -759,6 +594,9 @@ static void launch_relocate_las(
     p.max_weight = vkk::or_fallback(max_weight.data_ptr());
     p.has_max_weight = max_weight.data_ptr() ? 1u : 0u;
 
+    p.projective_state = vkk::or_fallback(projective_state.data_ptr());
+    p.projective_information = vkk::or_fallback(projective_information.data_ptr());
+    p.has_projective_state = projective_state.data_ptr() ? 1u : 0u;
     vkk::Fold f = vkk::fold_1d(num_new_splats, 256);
     p.wgs_per_row = f.per_row;
     vkk::dispatch_ring("densify.densify_relocate_las",
@@ -770,6 +608,7 @@ int64_t relocate_splats_with_long_axis_split_tensor(
     int64_t cur_num_splats,
     float min_opacity,
     float split_opacity_k,
+    float min_split_opacity,
     DeviceVector<float3> means, DeviceVector<float4> quats, DeviceVector<float3> scales, DeviceVector<float> opacs, DeviceVector<float3> features_dc, DeviceVector<float3> features_sh,
     DeviceVector<float3> g1_means, DeviceVector<float4> g1_quats, DeviceVector<float3> g1_scales, DeviceVector<float> g1_opacs, DeviceVector<float3> g1_features_dc, DeviceVector<float3> g1_features_sh,
     DeviceVector<float3> g2_means, DeviceVector<float4> g2_quats, DeviceVector<float3> g2_scales, DeviceVector<float> g2_opacs, DeviceVector<float3> g2_features_dc, DeviceVector<float3> g2_features_sh,
@@ -779,6 +618,7 @@ int64_t relocate_splats_with_long_axis_split_tensor(
     DeviceVector<uint32_t> visit_counters,
     uint32_t dead_after_steps,
     DeviceVector<float> max_weight,
+    float min_weight,
     bool dead_by_opacity,
     int sh_optim_bits,
     int num_sh,
@@ -790,6 +630,7 @@ int64_t relocate_splats_with_long_axis_split_tensor(
     bool sh_value_bounds_per_splat,
     int  num_sh_buffer,
     NonShQuantState non_sh,
+    DeviceVector<float4> projective_state, DeviceVector<float> projective_information,
     uint32_t seed,
     int64_t max_relocate,
     int64_t* num_dead_out
@@ -825,6 +666,7 @@ int64_t relocate_splats_with_long_axis_split_tensor(
     mp.has_max_weight = max_weight.data_ptr() ? 1u : 0u;
     mp.dead_by_opacity = dead_by_opacity ? 1u : 0u;
     mp.min_opacity = min_opacity;
+    mp.min_weight = min_weight;
     mp.num_splats = (uint32_t)cur_num_splats;
     vkk::dispatch_flat("densify.densify_reloc_mask", {}, cur_num_splats, 256,
                        &mp, sizeof(mp), &mp.wgs_per_row);
@@ -838,12 +680,15 @@ int64_t relocate_splats_with_long_axis_split_tensor(
     if (num_relocate == 0) return 0;
 
     uint32_t num_eligible = 0;
+    const bool floor = min_split_opacity > 0.0f;
     const int32_t* src_indices = wswr_sample(
         cur_num_splats,
         (const float*)(sample_weights.data_ptr()
                            ? sample_weights.data_ptr()
                            : densify_accum_buffer.data_ptr()),
-        mask.data_ptr(), (uint32_t)num_relocate, seed, &num_eligible);
+        mask.data_ptr(), (uint32_t)num_relocate, seed, &num_eligible,
+        floor ? opacs.data_ptr() : nullptr,
+        floor ? split_floor_logit(min_split_opacity) : 0.0f);
     // As in Relocation.cu: a dead src is also some pair's dst, and they race.
     num_relocate = std::min<int32_t>(num_relocate, (int32_t)num_eligible);
     if (num_relocate == 0) return 0;
@@ -856,7 +701,7 @@ int64_t relocate_splats_with_long_axis_split_tensor(
                         g2_opacs, g2_features_dc, g2_features_sh,
                         densify_accum_buffer, bias_correction_steps,
                         visit_counters, max_weight, sh_optim_bits, num_sh,
-                        sh_quant_bounds, sh_bounds_per_splat, non_sh);
+                        sh_quant_bounds, sh_bounds_per_splat, non_sh, projective_state, projective_information);
 
     launch_copy_qsh_pairs(cur_num_splats, num_relocate, src_indices,
                           dst_indices.data_ptr(), sh_value_packed.data_ptr(),
@@ -865,15 +710,18 @@ int64_t relocate_splats_with_long_axis_split_tensor(
     return num_relocate;
 }
 
-void add_splats_with_long_axis_split_tensor(
+int64_t add_splats_with_long_axis_split_tensor(
     int64_t cur_num_splats,
     int64_t num_new_splats,
     float split_opacity_k,
+    float min_split_opacity,
     DeviceVector<float3> means, DeviceVector<float4> quats, DeviceVector<float3> scales, DeviceVector<float> opacs, DeviceVector<float3> features_dc, DeviceVector<float3> features_sh,
     DeviceVector<float3> g1_means, DeviceVector<float4> g1_quats, DeviceVector<float3> g1_scales, DeviceVector<float> g1_opacs, DeviceVector<float3> g1_features_dc, DeviceVector<float3> g1_features_sh,
     DeviceVector<float3> g2_means, DeviceVector<float4> g2_quats, DeviceVector<float3> g2_scales, DeviceVector<float> g2_opacs, DeviceVector<float3> g2_features_dc, DeviceVector<float3> g2_features_sh,
     DeviceVector<float2> densify_accum_buffer,
     DeviceVector<float2> sample_weights,
+    DeviceVector<float> oversize_accum,
+    float oversize_blend,
     DeviceVector<int32_t> bias_correction_steps,
     DeviceVector<uint32_t> visit_counters,
     DeviceVector<float> max_weight,
@@ -887,19 +735,28 @@ void add_splats_with_long_axis_split_tensor(
     bool sh_value_bounds_per_splat,
     int  num_sh_buffer,
     NonShQuantState non_sh,
+    DeviceVector<float4> projective_state, DeviceVector<float> projective_information,
     uint32_t seed
 ) {
-    if (num_new_splats == 0 || cur_num_splats <= 0) return;
+    if (num_new_splats == 0 || cur_num_splats <= 0) return 0;
     const size_t n4 = 4 * (size_t)cur_num_splats;
     pool_begin_phase(PoolPhase::Densify,
                      DevicePool::arena_span({n4, n4, n4, n4, 4 * (size_t)num_new_splats}));
 
+    const bool floor = min_split_opacity > 0.0f;
+    uint32_t num_eligible = 0;
     const int32_t* split_indices = wswr_sample(
         cur_num_splats,
         (const float*)(sample_weights.data_ptr()
                            ? sample_weights.data_ptr()
                            : densify_accum_buffer.data_ptr()),
-        nullptr, (uint32_t)num_new_splats, seed);
+        nullptr, (uint32_t)num_new_splats, seed, floor ? &num_eligible : nullptr,
+        floor ? opacs.data_ptr() : nullptr,
+        floor ? split_floor_logit(min_split_opacity) : 0.0f,
+        oversize_accum.data_ptr(), oversize_blend);
+    // As in Relocation.cu: past the floor's splats the draw returns others.
+    if (floor) num_new_splats = std::min<int64_t>(num_new_splats, num_eligible);
+    if (num_new_splats == 0) return 0;
 
     launch_relocate_las(cur_num_splats, num_new_splats, split_opacity_k,
                         split_indices, nullptr, means, quats, scales, opacs,
@@ -909,192 +766,13 @@ void add_splats_with_long_axis_split_tensor(
                         g2_features_dc, g2_features_sh, densify_accum_buffer,
                         bias_correction_steps, visit_counters, max_weight,
                         sh_optim_bits, num_sh, sh_quant_bounds,
-                        sh_bounds_per_splat, non_sh);
+                        sh_bounds_per_splat, non_sh, projective_state, projective_information);
 
     launch_copy_qsh_pairs(cur_num_splats, num_new_splats, split_indices,
                           nullptr, sh_value_packed.data_ptr(),
                           sh_value_bounds.data_ptr(), num_sh, num_sh_buffer,
                           sh_value_bits, sh_value_bounds_per_splat);
-}
-
-void relocate_splats_mcmc_tensor(
-    int64_t cur_num_splats,
-    float min_opacity,
-    DeviceVector<float3> means, DeviceVector<float4> quats, DeviceVector<float3> scales, DeviceVector<float> opacs, DeviceVector<float3> features_dc, DeviceVector<float3> features_sh,
-    DeviceVector<float3> g1_means, DeviceVector<float4> g1_quats, DeviceVector<float3> g1_scales, DeviceVector<float> g1_opacs, DeviceVector<float3> g1_features_dc, DeviceVector<float3> g1_features_sh,
-    DeviceVector<float3> g2_means, DeviceVector<float4> g2_quats, DeviceVector<float3> g2_scales, DeviceVector<float> g2_opacs, DeviceVector<float3> g2_features_dc, DeviceVector<float3> g2_features_sh,
-    DeviceVector<int32_t> bias_correction_steps,
-    int sh_optim_bits,
-    int num_sh,
-    DeviceVector<float4> sh_quant_bounds,
-    bool sh_bounds_per_splat,
-    DeviceVector<uint8_t> sh_value_packed,
-    DeviceVector<float2>  sh_value_bounds,
-    int  sh_value_bits,
-    bool sh_value_bounds_per_splat,
-    int  num_sh_buffer,
-    NonShQuantState non_sh,
-    uint32_t seed,
-    DeviceVector<float> draw_weight
-) {
-    if (cur_num_splats <= 0) return;
-    const size_t n4 = 4 * (size_t)cur_num_splats;
-    pool_begin_phase(PoolPhase::Densify, DevicePool::arena_span({n4, n4, n4, n4}));
-
-    DeviceVector<float> probs, cumsum;
-    mcmc_probs_cumsum(cur_num_splats, min_opacity, opacs, scales, draw_weight,
-                      PoolSlot::DensifyMcmcSampleProbs,
-                      PoolSlot::DensifyMcmcSampleProbsCumsum, probs, cumsum);
-
-    DeviceVector<int32_t> index_map, n_idx_buffer;
-    index_map.resize(PoolSlot::DensifyMcmcIndexMap, cur_num_splats);
-    n_idx_buffer.resize(PoolSlot::DensifyMcmcNIdxBuffer, cur_num_splats);
-    backend::memset_sync(n_idx_buffer.data_ptr(), 0,
-                         cur_num_splats * sizeof(int32_t));
-
-    McmcRelocIndexMapParams imp{};
-    imp.sample_probs = (uint64_t)probs.data_ptr();
-    imp.sample_probs_cumsum = (uint64_t)cumsum.data_ptr();
-    imp.index_map = (uint64_t)index_map.data_ptr();
-    imp.n_idx_buffer = (uint64_t)n_idx_buffer.data_ptr();
-    imp.numel = (uint32_t)cur_num_splats;
-    imp.seed = seed;
-    vkk::dispatch_flat("densify.densify_mcmc_reloc_index_map", {},
-                       cur_num_splats, 256, &imp, sizeof(imp),
-                       &imp.wgs_per_row);
-
-    McmcRelocParams rp{};
-    rp.n_idx_buffer = (uint64_t)n_idx_buffer.data_ptr();
-    rp.scales = (uint64_t)scales.data_ptr();
-    rp.opacs = (uint64_t)opacs.data_ptr();
-    rp.has_g1 = fill_g1g2(rp, g1_means, g2_means, g1_quats, g2_quats,
-                          g1_scales, g2_scales, g1_opacs, g2_opacs,
-                          g1_features_dc, g2_features_dc);
-    uint32_t spec = fill_sh_state(rp, g1_features_sh, g2_features_sh,
-                                  sh_quant_bounds, sh_bounds_per_splat,
-                                  sh_optim_bits);
-    rp.non_sh = fill_non_sh(rp, non_sh);
-    rp.bias_steps = vkk::or_fallback(bias_correction_steps.data_ptr());
-    rp.num_splats = (uint32_t)cur_num_splats;
-    rp.num_sh = (uint32_t)num_sh;
-    rp.has_bias_steps = bias_correction_steps.data_ptr() ? 1u : 0u;
-    {
-        vkk::Fold f = vkk::fold_1d(cur_num_splats, 256);
-        rp.wgs_per_row = f.per_row;
-        vkk::dispatch_ring("densify.densify_mcmc_relocation",
-                           backend::vk::SpecList{spec}, f.per_row, f.rows, 1,
-                           &rp, sizeof(rp));
-    }
-
-    McmcUpdateRelocParams up{};
-    up.index_map = (uint64_t)index_map.data_ptr();
-    up.means = (uint64_t)means.data_ptr();
-    up.quats = (uint64_t)quats.data_ptr();
-    up.scales = (uint64_t)scales.data_ptr();
-    up.opacs = (uint64_t)opacs.data_ptr();
-    up.features_dc = (uint64_t)features_dc.data_ptr();
-    up.features_sh = vkk::or_fallback(features_sh.data_ptr());
-    up.num_splats = (uint32_t)cur_num_splats;
-    up.num_sh = (uint32_t)num_sh;
-    up.has_fp32_sh = features_sh.data_ptr() ? 1u : 0u;
-    vkk::dispatch_flat("densify.densify_mcmc_update_reloc", {},
-                       cur_num_splats, 256, &up, sizeof(up), &up.wgs_per_row);
-
-    launch_copy_qsh_map(cur_num_splats, index_map.data_ptr(),
-                        sh_value_packed.data_ptr(), sh_value_bounds.data_ptr(),
-                        num_sh, num_sh_buffer, sh_value_bits,
-                        sh_value_bounds_per_splat);
-}
-
-void add_splats_mcmc_tensor(
-    int64_t cur_num_splats,
-    int64_t num_add,
-    float min_opacity,
-    DeviceVector<float3> means, DeviceVector<float4> quats, DeviceVector<float3> scales, DeviceVector<float> opacs, DeviceVector<float3> features_dc, DeviceVector<float3> features_sh,
-    DeviceVector<float3> g1_means, DeviceVector<float4> g1_quats, DeviceVector<float3> g1_scales, DeviceVector<float> g1_opacs, DeviceVector<float3> g1_features_dc, DeviceVector<float3> g1_features_sh,
-    DeviceVector<float3> g2_means, DeviceVector<float4> g2_quats, DeviceVector<float3> g2_scales, DeviceVector<float> g2_opacs, DeviceVector<float3> g2_features_dc, DeviceVector<float3> g2_features_sh,
-    DeviceVector<int32_t> bias_correction_steps,
-    int sh_optim_bits,
-    int num_sh,
-    DeviceVector<float4> sh_quant_bounds,
-    bool sh_bounds_per_splat,
-    DeviceVector<uint8_t> sh_value_packed,
-    DeviceVector<float2>  sh_value_bounds,
-    int  sh_value_bits,
-    bool sh_value_bounds_per_splat,
-    int  num_sh_buffer,
-    NonShQuantState non_sh,
-    uint32_t seed,
-    DeviceVector<float> draw_weight
-) {
-    if (num_add == 0 || cur_num_splats <= 0) return;
-    const size_t n4 = 4 * (size_t)cur_num_splats;
-    pool_begin_phase(PoolPhase::Densify,
-                     DevicePool::arena_span({n4, n4, 4 * (size_t)num_add, n4}));
-
-    DeviceVector<float> probs, cumsum;
-    mcmc_probs_cumsum(cur_num_splats, min_opacity, opacs, scales, draw_weight,
-                      PoolSlot::DensifyMcmcAddSampleProbs,
-                      PoolSlot::DensifyMcmcAddSampleProbsCumsum, probs,
-                      cumsum);
-
-    DeviceVector<int32_t> index_map, n_idx_buffer;
-    index_map.resize(PoolSlot::DensifyMcmcAddIndexMap, num_add);
-    n_idx_buffer.resize(PoolSlot::DensifyMcmcAddNIdxBuffer, cur_num_splats);
-    backend::memset_sync(n_idx_buffer.data_ptr(), 0,
-                         cur_num_splats * sizeof(int32_t));
-
-    McmcAddIndexMapParams imp{};
-    imp.sample_probs_cumsum = (uint64_t)cumsum.data_ptr();
-    imp.index_map = (uint64_t)index_map.data_ptr();
-    imp.n_idx_buffer = (uint64_t)n_idx_buffer.data_ptr();
-    imp.num_splats = (uint32_t)cur_num_splats;
-    imp.num_add = (uint32_t)num_add;
-    imp.seed = seed;
-    vkk::dispatch_flat("densify.densify_mcmc_add_index_map", {}, num_add, 256,
-                       &imp, sizeof(imp), &imp.wgs_per_row);
-
-    McmcComputeAddParams cp{};
-    cp.n_idx_buffer = (uint64_t)n_idx_buffer.data_ptr();
-    cp.scales = (uint64_t)scales.data_ptr();
-    cp.opacs = (uint64_t)opacs.data_ptr();
-    cp.num_splats = (uint32_t)cur_num_splats;
-    vkk::dispatch_flat("densify.densify_mcmc_compute_add", {}, cur_num_splats,
-                       256, &cp, sizeof(cp), &cp.wgs_per_row);
-
-    McmcUpdateAddParams ap{};
-    ap.index_map = (uint64_t)index_map.data_ptr();
-    ap.means = (uint64_t)means.data_ptr();
-    ap.quats = (uint64_t)quats.data_ptr();
-    ap.scales = (uint64_t)scales.data_ptr();
-    ap.opacs = (uint64_t)opacs.data_ptr();
-    ap.features_dc = (uint64_t)features_dc.data_ptr();
-    ap.features_sh = vkk::or_fallback(features_sh.data_ptr());
-    ap.has_g1 = fill_g1g2(ap, g1_means, g2_means, g1_quats, g2_quats,
-                          g1_scales, g2_scales, g1_opacs, g2_opacs,
-                          g1_features_dc, g2_features_dc);
-    uint32_t spec = fill_sh_state(ap, g1_features_sh, g2_features_sh,
-                                  sh_quant_bounds, sh_bounds_per_splat,
-                                  sh_optim_bits);
-    ap.non_sh = fill_non_sh(ap, non_sh);
-    ap.bias_steps = vkk::or_fallback(bias_correction_steps.data_ptr());
-    ap.num_splats = (uint32_t)cur_num_splats;
-    ap.num_add = (uint32_t)num_add;
-    ap.num_sh = (uint32_t)num_sh;
-    ap.has_fp32_sh = features_sh.data_ptr() ? 1u : 0u;
-    ap.has_bias_steps = bias_correction_steps.data_ptr() ? 1u : 0u;
-    {
-        vkk::Fold f = vkk::fold_1d(num_add, 256);
-        ap.wgs_per_row = f.per_row;
-        vkk::dispatch_ring("densify.densify_mcmc_update_add",
-                           backend::vk::SpecList{spec}, f.per_row, f.rows, 1,
-                           &ap, sizeof(ap));
-    }
-
-    launch_copy_qsh_pairs(cur_num_splats, num_add, index_map.data_ptr(),
-                          /*dst_indices=*/nullptr, sh_value_packed.data_ptr(),
-                          sh_value_bounds.data_ptr(), num_sh, num_sh_buffer,
-                          sh_value_bits, sh_value_bounds_per_splat);
+    return num_new_splats;
 }
 
 

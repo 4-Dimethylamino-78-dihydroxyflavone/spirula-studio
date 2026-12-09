@@ -1,5 +1,5 @@
 // Fixed projected inputs for timing FPBO, quantized projection backward,
-// or quantized SH Adam. Same source on both backends; lobes are Vulkan-only.
+// or quantized SH Adam. Same source on both backends.
 //
 // ./fpbo_bench [num_splats] [iters] [sh_degree=3] [sb_lobes=0] [fpbo|qgrad|adam]
 
@@ -238,7 +238,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    auto one_call = [&](int step) {
+    auto one_call = [&]() {
         if (adam) {
             SbOptimCells sb;
             if (color.sb_lobes > 0) sb = {3 * color.sh_coeffs(), 2.5e-3f};
@@ -273,21 +273,22 @@ int main(int argc, char** argv) {
             ttv(d_dist + dist_fixture::row_offset(0, C),
                 {C, kCameraDistortionParams}),
             cam_ids, gauss_ids, aabb_2d, v_world, v_screen, g1, g2, shq_tv,
-            shq_b_tv, shv_tv, shv_b_tv, non_sh, SplatVisitState{}, radii,
+            shq_b_tv, shv_tv, shv_b_tv, non_sh, SplatVisitState{}, {}, radii,
             densify_score,
             1.28e-4f, 1.5e-3f, 0.02f, 0.025f, 5e-3f, 2.5e-4f, 2.5e-3f, 10.f,
-            0.01f, 0.01f, 0.01f, 0.f, 0.f, 0.f, 1e-3f, 1e-3f,
+            0.01f, 0.01f, 0.01f, 0.f, 0.f, 0.f, /*surfel=*/false, 1e-3f, 1e-3f,
             /*max_screen_size=*/0.3f, /*max_screen_size_penalty=*/1.f,
             /*use_scale_agnostic_mean=*/true, /*color_trust_linear=*/false,
-            1e-4f, ttv(d_steps, {N, 1}), /*quantization_level=*/1);
+            1e-4f, /*sh_relative_step=*/false, ttv(d_steps, {N, 1}),
+            /*quantization_level=*/1);
     };
 
-    for (int i = 0; i < 3; i++) one_call(i);
+    for (int i = 0; i < 3; i++) one_call();
     backend::device_synchronize();
     if (check_error("warmup")) return 1;
 
     auto t0 = std::chrono::steady_clock::now();
-    for (int i = 0; i < iters; i++) one_call(i);
+    for (int i = 0; i < iters; i++) one_call();
     backend::device_synchronize();
     auto t1 = std::chrono::steady_clock::now();
     if (check_error("bench")) return 1;

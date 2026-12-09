@@ -8,6 +8,7 @@
 #include "core/HardwareThreads.h"
 #include "core/ImageOrient.h"
 #include "core/TiffImage.h"
+#include "data/DownscaleCache.h"
 #include "data/ImageProbe.h"
 #include "data/ResolutionSchedule.h"
 #include "data/SourceCamera.h"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <functional>
 #include <limits>
@@ -32,6 +34,7 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <thread>
 #include <set>
 #include <unordered_map>
 
@@ -48,6 +51,11 @@ namespace {
 // a 120 MP one's faces go one at a time.
 constexpr int64_t kWarpPassPixelBudget = (int64_t)1 << 24;
 
+// A file keeps a fitted copy once it has this many times its camera's pixels.
+// Measured: there the copy loads about twice as fast as the original decodes
+// and filters, and writing it costs one more load; below, it costs more disk.
+constexpr int64_t kFittedMinPixelRatio = 2;
+
 // Why a decode failed, for a message a user reads. stbi_failure_reason() is
 // a global every decode thread writes, so a missing file -- the common case,
 // a dataset moved mid-run -- is diagnosed from the filesystem instead.
@@ -56,15 +64,6 @@ std::string decode_failure(const std::string& path) {
     return format(std::filesystem::exists(path, ec) ? dmsg::file_unreadable
                                                     : dmsg::file_gone,
                   {path});
-}
-
-// File suffix (lowercased extension). Returns "" if none.
-std::string lower_suffix(const std::string& path) {
-    auto dot = path.find_last_of('.');
-    if (dot == std::string::npos) return {};
-    std::string s = path.substr(dot);
-    for (auto& c : s) c = (char)std::tolower((unsigned char)c);
-    return s;
 }
 
 // Bounded MPMC queue used by the disk-mode prefetch pipeline. One mutex
@@ -161,31 +160,7 @@ struct IndexGroup {
     int32_t              out_w    = 0;
     std::vector<WarpFacePass> passes;
 
-    std::vector<int32_t> indices;       // dataset-global indices, shuffled
-    size_t               cursor = 0;    // next index to emit
-
-    // Refill from `indices` end-of-list. Reshuffles for non-eval datasets.
-    void rewind(std::mt19937_64& rng, bool eval) {
-        if (!eval) std::shuffle(indices.begin(), indices.end(), rng);
-        cursor = 0;
-    }
-};
-
-// Group-size-weighted sampler — picks a group with probability proportional
-// to its size.
-class GroupSampler {
-public:
-    GroupSampler() = default;
-    explicit GroupSampler(const std::vector<IndexGroup>& groups) {
-        _weights.reserve(groups.size());
-        for (auto& g : groups) _weights.push_back((double)g.indices.size());
-        _dist = std::discrete_distribution<size_t>(_weights.begin(), _weights.end());
-    }
-    size_t operator()(std::mt19937_64& rng) { return _dist(rng); }
-    bool   empty() const { return _weights.empty(); }
-private:
-    std::vector<double>                _weights;
-    std::discrete_distribution<size_t> _dist;
+    std::vector<int32_t> indices;       // dataset-global indices
 };
 
 // ---------------------------------------------------------------------------
@@ -442,6 +417,31 @@ void place_rgb_over(const std::string& path, const T* px, int w, int h, const fl
     place_rgb(path, px, w, h, turns_cw, expected_h, expected_w, dst);
 }
 
+// The stb_image formats, from `mem` when it is set and from `path` otherwise.
+void decode_stbi_rgb_into(const std::string& path, const std::vector<uint8_t>* mem,
+                          int expected_h, int expected_w, PixelDType dtype, uint8_t* dst,
+                          int turns_cw, const float* over)
+{
+    int w, h, ch;
+    const int want = over ? 4 : 3;
+    const int len = mem ? (int)mem->size() : 0;
+    if (dtype == PixelDType::UINT16) {
+        stbi_us* img = mem ? stbi_load_16_from_memory(mem->data(), len, &w, &h, &ch, want)
+                           : stbi_load_16(path.c_str(), &w, &h, &ch, want);
+        if (!img) throw std::runtime_error(decode_failure(path));
+        place_rgb_over(path, img, w, h, over, turns_cw, expected_h, expected_w, dst);
+        stbi_image_free(img);
+    } else if (dtype == PixelDType::UINT8) {
+        stbi_uc* img = mem ? stbi_load_from_memory(mem->data(), len, &w, &h, &ch, want)
+                           : stbi_load(path.c_str(), &w, &h, &ch, want);
+        if (!img) throw std::runtime_error(decode_failure(path));
+        place_rgb_over(path, img, w, h, over, turns_cw, expected_h, expected_w, dst);
+        stbi_image_free(img);
+    } else {
+        throw std::runtime_error("DataManager: unsupported RGB pixel type for '" + path + "'");
+    }
+}
+
 // `decode_threads` is what an EXR or TIFF may use: 1 on the worker pool, which
 // is already 16 wide, and every core for a lone image the viewer asked for.
 // `over`, when set, composites the file's alpha onto that colour.
@@ -475,7 +475,6 @@ void decode_rgb_into(const std::string& path,
             throw std::runtime_error(decode_failure(path));   // rewritten since the probe
         return;
     }
-    int w, h, ch;
     if (dtype == PixelDType::FLOAT32) {
         exr::Info info;
         exr::Options opt;
@@ -497,26 +496,42 @@ void decode_rgb_into(const std::string& path,
         }
         place_rgb(path, px.data(), info.width, info.height, turns_cw, expected_h, expected_w,
                   dst);
-    } else if (dtype == PixelDType::UINT16) {
-        stbi_us* img = stbi_load_16(path.c_str(), &w, &h, &ch, over ? 4 : 3);
-        if (!img) throw std::runtime_error(decode_failure(path));
-        place_rgb_over(path, img, w, h, over, turns_cw, expected_h, expected_w, dst);
-        stbi_image_free(img);
-    } else if (dtype == PixelDType::UINT8) {
-        stbi_uc* img = stbi_load(path.c_str(), &w, &h, &ch, over ? 4 : 3);
-        if (!img) throw std::runtime_error(decode_failure(path));
-        place_rgb_over(path, img, w, h, over, turns_cw, expected_h, expected_w, dst);
-        stbi_image_free(img);
     } else {
-        throw std::runtime_error("DataManager: unsupported RGB pixel type for '" + path + "'");
+        decode_stbi_rgb_into(path, nullptr, expected_h, expected_w, dtype, dst, turns_cw, over);
     }
 }
 
-// Signed dilate (+) / erode (-) of a 0/1 mask, by fraction * sqrt(W * H) pixels.
-void apply_boundary_offset(uint8_t* mask, int h, int w, float fraction) {
-    if (fraction == 0.0f) return;
+// Signed dilate (+) / erode (-) of the pixels not ignored, by fraction *
+// sqrt(W * H) pixels. Only edges with ignore move: a sky segment's edge with
+// keep stays where the file has it, as no halo is being trimmed there.
+void apply_boundary_offset(uint8_t* mask, int h, int w, float fraction,
+                           bool segment_and_ignore = false) {
+    if (fraction == 0.0f || (size_t)h * w <= 1) return;
     const float offset_px = fraction * std::sqrt((float)w * (float)h);
-    edt::apply_mask_boundary_offset_in_place(mask, h, w, offset_px);
+    if (!segment_and_ignore) {
+        edt::apply_mask_boundary_offset_in_place(mask, h, w, offset_px);
+        return;
+    }
+    const size_t n = (size_t)h * w;
+    std::vector<uint8_t> bin(n);
+    if (offset_px < 0.0f) {
+        for (size_t i = 0; i < n; ++i) bin[i] = mask[i] != 0;
+        edt::apply_mask_boundary_offset_in_place(bin.data(), h, w, offset_px);
+        for (size_t i = 0; i < n; ++i)
+            if (!bin[i]) mask[i] = 0;
+        return;
+    }
+    // An ignored pixel within reach takes the nearer of keep and segment.
+    std::unique_ptr<float[]> to_keep(new float[n]), to_seg(new float[n]);
+    for (size_t i = 0; i < n; ++i) bin[i] = mask[i] == 1;
+    edt::squared_distance_to(bin.data(), h, w, 1, to_keep.get());
+    for (size_t i = 0; i < n; ++i) bin[i] = mask[i] >= 2;
+    edt::squared_distance_to(bin.data(), h, w, 1, to_seg.get());
+    for (size_t i = 0; i < n; ++i) {
+        if (mask[i] != 0) continue;
+        const bool keep = to_keep[i] <= to_seg[i];
+        if (std::sqrt(keep ? to_keep[i] : to_seg[i]) <= offset_px) mask[i] = keep ? 1 : 2;
+    }
 }
 
 void decode_mask_into(const std::string& path,
@@ -524,16 +539,19 @@ void decode_mask_into(const std::string& path,
                       bool flip,
                       float boundary_offset_frac,
                       uint8_t* dst,
-                      int turns_cw = 0)
+                      int turns_cw = 0,
+                      bool segment_and_ignore = false)
 {
     int w, h, ch;
     stbi_uc* img = stbi_load(path.c_str(), &w, &h, &ch, 1);
     if (!img) throw std::runtime_error(decode_failure(path));
 
-    // Binarize on-disk pixels first so the broadcast / resize always emits
-    // strict 0/1 (matches the kernel's bool semantics).
-    for (size_t i = 0; i < (size_t)w * h; ++i)
-        img[i] = (uint8_t)(img[i] != 0);
+    // Map raw pixels to class codes before resizing: 0=ignore, 1=keep, 2=segment.
+    for (size_t i = 0; i < (size_t)w * h; ++i) {
+        uint8_t v = img[i];
+        img[i] = segment_and_ignore ? (v >= 251 ? 1 : (v >= 128 ? 2 : 0))
+                                    : (uint8_t)(v != 0);
+    }
 
     const stbi_uc* src = img;
     std::vector<stbi_uc> turned;
@@ -545,11 +563,110 @@ void decode_mask_into(const std::string& path,
     }
     stbi_image_free(img);
 
-    // Before the offset: a flipped mask's boundary is the one to grow or shrink.
-    if (flip)
-        for (size_t i = 0; i < (size_t)dst_h * dst_w; i++) dst[i] = (uint8_t)!dst[i];
+    // Flip keep <-> ignore while leaving segment untouched.
+    if (flip) {
+        for (size_t i = 0; i < (size_t)dst_h * dst_w; i++) {
+            if (dst[i] == 0) dst[i] = 1;
+            else if (dst[i] == 1) dst[i] = 0;
+        }
+    }
 
-    apply_boundary_offset(dst, dst_h, dst_w, boundary_offset_frac);
+    apply_boundary_offset(dst, dst_h, dst_w, boundary_offset_frac, segment_and_ignore);
+}
+
+// cpu_area_resize with colour weighted by the last channel, alpha: compositing
+// the result over a colour equals filtering the composite.
+template<typename T, int C>
+void cpu_area_resize_alpha(const T* src, int sh, int sw, T* dst, int dh, int dw)
+{
+    const double top = (double)std::numeric_limits<T>::max();
+    const double sy = (double)sh / dh, sx = (double)sw / dw;
+    for (int y = 0; y < dh; ++y) {
+        const double v0 = y * sy, v1 = (y + 1) * sy;
+        const int y0 = (int)v0, y1 = std::min(sh, std::max((int)std::ceil(v1), y0 + 1));
+        for (int x = 0; x < dw; ++x) {
+            const double u0 = x * sx, u1 = (x + 1) * sx;
+            const int x0 = (int)u0, x1 = std::min(sw, std::max((int)std::ceil(u1), x0 + 1));
+            double acc[C] = {}, wsum = 0.0;
+            for (int yy = y0; yy < y1; ++yy) {
+                const double wy = std::min((double)yy + 1, v1) - std::max((double)yy, v0);
+                for (int xx = x0; xx < x1; ++xx) {
+                    const double w = wy * (std::min((double)xx + 1, u1) - std::max((double)xx, u0));
+                    const T* p = src + ((size_t)yy * sw + xx) * C;
+                    const double wa = w * (double)p[C - 1];
+                    for (int c = 0; c < C - 1; ++c) acc[c] += wa * (double)p[c];
+                    acc[C - 1] += wa;
+                    wsum += w;
+                }
+            }
+            T* q = dst + ((size_t)y * dw + x) * C;
+            for (int c = 0; c < C - 1; ++c)
+                q[c] = acc[C - 1] > 0.0
+                           ? (T)std::min(top, std::round(acc[c] / acc[C - 1])) : (T)0;
+            q[C - 1] = (T)std::min(top, std::round(wsum > 0.0 ? acc[C - 1] / wsum : 0.0));
+        }
+    }
+}
+
+// An image of 1-4 channels area-filtered to dh x dw.
+template<typename T>
+std::vector<T> shrink_native(const T* src, int sh, int sw, int n, int dh, int dw)
+{
+    std::vector<T> out((size_t)dh * dw * n);
+    switch (n) {
+        case 1: cpu_area_resize<T, 1>(src, sh, sw, out.data(), dh, dw); break;
+        case 2: cpu_area_resize_alpha<T, 2>(src, sh, sw, out.data(), dh, dw); break;
+        case 3: cpu_area_resize<T, 3>(src, sh, sw, out.data(), dh, dw); break;
+        default: cpu_area_resize_alpha<T, 4>(src, sh, sw, out.data(), dh, dw); break;
+    }
+    return out;
+}
+
+// One message per cache folder, however many images and workers write into it.
+void note_cache_dir_once(const std::string& cached, bool written) {
+    static std::mutex mu;
+    static std::set<std::string> seen;
+    const std::string dir = std::filesystem::path(cached).parent_path().string();
+    std::lock_guard<std::mutex> lk(mu);
+    if (!seen.insert(dir).second) return;
+    if (written)
+        std::printf("%s\n", format(dmsg::downscale_cache_writing, {dir}).c_str());
+    else
+        std::fprintf(stderr, "%s %s\n", dmsg::word_warning.get(),
+                     format(dmsg::downscale_cache_unwritable, {dir}).c_str());
+    std::fflush(written ? stdout : stderr);
+}
+
+// Keep alpha in the cache so its pixels do not depend on the composite colour.
+bool decode_rgb_via_new_cache(const std::string& src, const std::string& cached, int d,
+                              const std::string& rounding, int expected_h, int expected_w,
+                              PixelDType dtype, uint8_t* dst, int turns_cw,
+                              const float* over, int cache_w = 0, int cache_h = 0)
+{
+    const dscache::Format source_fmt = dscache::format_of(src);
+    const dscache::Format fmt = cache_w > 0 ? dscache::Format::Png : source_fmt;
+    const bool sixteen = source_fmt == dscache::Format::Png && stbi_is_16_bit(src.c_str());
+    int w = 0, h = 0, n = 0;
+    std::unique_ptr<void, decltype(&stbi_image_free)> px(
+        sixteen ? (void*)stbi_load_16(src.c_str(), &w, &h, &n, 0)
+                : (void*)stbi_load(src.c_str(), &w, &h, &n, 0), stbi_image_free);
+    if (!px) return false;
+    const int tw = cache_w > 0 ? cache_w : dscache::scaled_side(w, d, rounding);
+    const int th = cache_h > 0 ? cache_h : dscache::scaled_side(h, d, rounding);
+    std::vector<uint8_t> bytes;
+    if (sixteen) {
+        const std::vector<uint16_t> shrunk = shrink_native((const uint16_t*)px.get(), h, w, n, th, tw);
+        px.reset();
+        bytes = dscache::encode(fmt, shrunk.data(), tw, th, n, 16);
+    } else {
+        const std::vector<uint8_t> shrunk = shrink_native((const uint8_t*)px.get(), h, w, n, th, tw);
+        px.reset();
+        bytes = dscache::encode(fmt, shrunk.data(), tw, th, n, 8);
+    }
+    if (bytes.empty()) return false;
+    note_cache_dir_once(cached, dscache::store(cached, bytes));
+    decode_stbi_rgb_into(cached, &bytes, expected_h, expected_w, dtype, dst, turns_cw, over);
+    return true;
 }
 
 // An image's alpha as a 0/1 mask at dst_h x dst_w: area-resampled first, so a
@@ -780,15 +897,15 @@ public:
 
     const TrainStep&    next_train_step();
     const DecodedBatch& next_train_batch();
-    const DecodedBatch* next_val_batch();
     void                fetch_one(int32_t index, DecodedBatch& out);
+    void                prefetch_one(int32_t index);
 
     std::string data_error() const;
     void        resolve_data_error(bool retry);
 
+    std::vector<int32_t> take_empty_masks();
+
     int64_t num_train()    const { return (int64_t)_train_indices.size(); }
-    int64_t num_val()      const { return (int64_t)_val_indices.size(); }
-    bool    has_val()      const { return !_val_indices.empty(); }
     CacheMode cache_mode() const { return _cfg.cache_mode; }
     void set_view_stats(std::vector<float> cam_sum, std::vector<uint32_t> cam_cnt);
 
@@ -861,11 +978,15 @@ private:
     std::vector<float>        _input_intrins;
     std::vector<float>        _input_dist_coeffs;
     std::vector<int32_t>      _train_indices;
-    std::vector<int32_t>      _val_indices;
 
     // Per-image detected RGB / depth / normal dtypes. Cached at construction
     // so the disk path doesn't re-probe headers on every fetch.
     std::vector<PixelDType>   _rgb_dtype;
+    // Images whose file is enough larger than their camera to keep a fitted
+    // copy (DataManagerConfig::cache_fitted_images); `_fitted_closed` once a
+    // copy could not be written, so the run stops encoding them.
+    std::vector<uint8_t>      _fitted;
+    mutable std::atomic<bool> _fitted_closed{false};
     std::vector<PixelDType>   _depth_dtype;
     std::vector<PixelDType>   _normal_dtype;
 
@@ -904,7 +1025,6 @@ private:
     std::mt19937_64           _rng;
     std::vector<IndexGroup>   _train_groups;
     std::vector<IndexGroup>   _val_groups;
-    GroupSampler              _val_sampler;
 
     // Deterministic per-epoch training schedule. Every training image appears
     // exactly once per pass over `_train_schedule`; when the cursor reaches the
@@ -915,11 +1035,7 @@ private:
     int64_t                   _issued = 0;   // steps handed out since first_step
     std::atomic<int>          _last_train_divisor{1};
 
-    // The currently-returned-to-caller data. We hold one slot per kind so the
-    // reference returned by next_*_batch()/next_train_step() stays valid until
-    // the next call to that same getter.
-    TrainStep                 _cpu_train_step;   // CPU-mode train (persistent)
-    DecodedBatch              _cpu_val_batch;
+    TrainStep                 _cpu_train_step;
 
     // ---- DISK mode: prefetch pipeline ------------------------------------
     struct DecodeJob {
@@ -928,26 +1044,25 @@ private:
         int32_t              ds_index   = 0;   // dataset-global image index
         std::shared_ptr<DecodedBatch>     batch;
         std::shared_ptr<std::atomic<int>> remaining;  // decrement on done
-        // Exactly one of the two publish targets is set. For validation
-        // (single-batch) jobs, `ready_q` receives the finished DecodedBatch.
-        // For training (step) jobs, `step_q` receives the finished TrainStep
-        // (and `step` keeps all its sub-batches alive). The worker that
-        // decrements `remaining` to zero publishes; no separate completer /
-        // scheduler-side wait is involved, so all worker pools stay saturated
-        // while multiple batches/steps are in flight.
-        BoundedQueue<std::shared_ptr<DecodedBatch>>* ready_q = nullptr;
+        // The last completing job publishes the step.
         std::shared_ptr<TrainStep>                   step;
-        BoundedQueue<std::shared_ptr<TrainStep>>*    step_q  = nullptr;
     };
 
     bool _disk_started = false;
+
+    // prefetch_one: the image decoded ahead on a thread of its own, which the
+    // next fetch_one of that index takes instead of decoding it again.
+    std::thread        _ahead;
+    int32_t            _ahead_index = -1;
+    DecodedBatch       _ahead_batch;
+    std::exception_ptr _ahead_error;
+    void               fetch_now(int32_t index, DecodedBatch& out);
 
     std::unique_ptr<BoundedQueue<DecodeJob>> _q_rgb;
     std::unique_ptr<BoundedQueue<DecodeJob>> _q_mask;
     std::unique_ptr<BoundedQueue<DecodeJob>> _q_depth;
     std::unique_ptr<BoundedQueue<DecodeJob>> _q_normal;
     std::unique_ptr<BoundedQueue<std::shared_ptr<TrainStep>>>    _q_ready_train;
-    std::unique_ptr<BoundedQueue<std::shared_ptr<DecodedBatch>>> _q_ready_val;
 
     std::vector<std::thread> _workers;
     std::thread              _scheduler;
@@ -963,13 +1078,15 @@ private:
     bool                     _fault_parked  = false;
     bool                     _fault_give_up = false;
 
-    // The objects currently held alive on behalf of the most recent
-    // next_*() return value.
-    std::shared_ptr<TrainStep>    _last_train_step_held;
-    std::shared_ptr<DecodedBatch> _last_val_held;
+    // Per image: kEmptyUntracked unless it trains, then whether its decoded
+    // mask was found to keep no pixel and whether take_empty_masks gave it out.
+    enum : uint8_t { kEmptyNo, kEmptyFound, kEmptyTaken, kEmptyUntracked };
+    mutable std::mutex           _empty_mask_mu;
+    mutable std::vector<uint8_t> _empty_mask;
 
-    // Decrement a job's shared step/batch counter and, when it reaches zero,
-    // build the views and publish to the appropriate ready queue.
+    std::shared_ptr<TrainStep> _last_train_step_held;
+
+    // Decrement the shared counter and publish the step when all jobs are done.
     void publish_if_done(DecodeJob& job);
 
     // The colour image i's alpha is composited onto at decode, or null.
@@ -987,6 +1104,14 @@ private:
     // Image i's mask at dst_h x dst_w, from whichever of mask_present's
     // sources it has.
     void decode_mask_of(int64_t i, int dst_h, int dst_w, uint8_t* dst) const;
+    void decode_mask_classes(int64_t i, int dst_h, int dst_w, uint8_t* dst) const;
+    // Image i's colour at dst_h x dst_w, through the downscale cache when the
+    // run has one.
+    void decode_rgb_of(int64_t i, int dst_h, int dst_w, PixelDType dt, uint8_t* dst,
+                       int decode_threads) const;
+    // Keeps `px`, image-sized RGB as decode_rgb_of filled it, as the PNG `fit`.
+    void store_fitted(const std::string& fit, const uint8_t* px, int h, int w,
+                      PixelDType dt) const;
 
     // ---- Setup helpers ---------------------------------------------------
     void probe_dtypes();
@@ -1007,11 +1132,6 @@ private:
     void scale_batch(DecodedBatch& b, const IndexGroup& g, int divisor) const;
     void fill_camera_params(DecodedBatch& b);
 
-    // CPU-mode synchronous batch fetch helpers.
-    DecodedBatch& next_batch_cpu(DecodedBatch& slot,
-                                 std::vector<IndexGroup>& groups,
-                                 GroupSampler& sampler,
-                                 int batch_size);
     void fill_batch_from_cache(DecodedBatch& b);
 
     // ---- Deterministic epoch schedule (training) -------------------------
@@ -1040,12 +1160,9 @@ private:
     bool decode_or_park(const std::function<void()>& decode);
     // decode_or_park, with bad_alloc restated as something a reader can act on.
     bool stage_or_park(const std::function<void()>& stage);
-    void enqueue_batch(IndexGroup& group, int batch_size,
-                       BoundedQueue<std::shared_ptr<DecodedBatch>>& ready_q);
     // Disk-mode: allocate + enqueue decode jobs for a whole training step
     // (one or more sub-batches), publishing the TrainStep when all decode.
-    void enqueue_step(const StepSpec& spec,
-                      BoundedQueue<std::shared_ptr<TrainStep>>& step_q);
+    void enqueue_step(const StepSpec& spec);
 };
 
 
@@ -1096,10 +1213,12 @@ DataManagerImpl::DataManagerImpl(
       _face_axes(std::move(face_axes)),
       _input_intrins(std::move(input_intrins)),
       _input_dist_coeffs(std::move(input_dist_coeffs)),
-      _train_indices(std::move(train_indices)),
-      _val_indices(std::move(val_indices))
+      _train_indices(std::move(train_indices))
 {
     int64_t N = (int64_t)_image_filenames.size();
+    _empty_mask.assign((size_t)N, kEmptyUntracked);
+    for (int32_t i : _train_indices)
+        if (i >= 0 && i < N) _empty_mask[(size_t)i] = kEmptyNo;
     if ((int64_t)_camera_models.size() != N)
         throw std::runtime_error("DataManager: camera_models length mismatch");
     // Default K + offsets if caller passed empty vectors (legacy no-warp use).
@@ -1203,10 +1322,9 @@ DataManagerImpl::DataManagerImpl(
     probe_dtypes();
 
     _train_groups = build_index_groups_member(_train_indices);
-    _val_groups   = build_index_groups_member(_val_indices);
-    for (auto& g : _train_groups) g.rewind(_rng, /*eval=*/false);
-    for (auto& g : _val_groups)   g.rewind(_rng, /*eval=*/true);
-    _val_sampler   = GroupSampler(_val_groups);
+    _val_groups   = build_index_groups_member(val_indices);
+    for (auto& g : _train_groups)
+        std::shuffle(g.indices.begin(), g.indices.end(), _rng);
 
     // Build the first epoch's deterministic training schedule (once-per-epoch
     // traversal + cross-group remainder packing). The DISK scheduler thread
@@ -1216,6 +1334,7 @@ DataManagerImpl::DataManagerImpl(
         build_train_schedule_locked();
     }
 
+    if (_cfg.fetch_only) return;
     if (_cfg.cache_mode == CacheMode::CPU) {
         preload_cpu_cache();
     } else {
@@ -1224,6 +1343,7 @@ DataManagerImpl::DataManagerImpl(
 }
 
 DataManagerImpl::~DataManagerImpl() {
+    if (_ahead.joinable()) _ahead.join();
     if (_disk_started) stop_disk_pipeline();
 }
 
@@ -1234,6 +1354,17 @@ void DataManagerImpl::probe_dtypes() {
     _rgb_dtype.assign((size_t)N, PixelDType::UINT8);
     for (int64_t i = 0; i < N; ++i) {
         _rgb_dtype[i] = probe_pixel_dtype(_image_filenames[i], PixelDType::UINT8);
+    }
+    _fitted.assign((size_t)N, 0);
+    for (int64_t i = 0; _cfg.cache_fitted_images && i < N; ++i) {
+        const std::string& src = _image_filenames[i];
+        int w = 0, h = 0;
+        if (_rgb_dtype[i] == PixelDType::FLOAT32 || !probe_image_shape(src, w, h) ||
+            dscache::format_of(src) == dscache::Format::None)
+            continue;
+        spirula::oriented_size(turns_of(i), w, h);
+        _fitted[i] = w >= _widths[i] && h >= _heights[i] &&
+                     (int64_t)w * h >= kFittedMinPixelRatio * (int64_t)_widths[i] * _heights[i];
     }
     if (has_depths()) {
         _depth_dtype.assign((size_t)N, PixelDType::UINT16);
@@ -1311,8 +1442,8 @@ void DataManagerImpl::warn_mask_aspect() const {
         const int32_t mw = _mask_w_per[i], mh = _mask_h_per[i];
         const int32_t w = _widths[i], h = _heights[i];
         if (mw <= 1 || mh <= 1 || w <= 0 || h <= 0) continue;
-        // One pixel of slack for the rounding an honest downscaler does.
-        if (std::fabs((double)mh * w / mw - (double)h) <= 1.0) continue;
+        // Allow one pixel of rounding in the coarser grid.
+        if (std::fabs((double)mw * h - (double)mh * w) <= std::max({w, h, mw, mh})) continue;
         std::lock_guard<std::mutex> lk(mu);
         if (!seen.insert({mw, mh, w, h}).second) continue;
         std::fprintf(stderr, "%s %s\n", dmsg::word_warning.get(),
@@ -1323,23 +1454,150 @@ void DataManagerImpl::warn_mask_aspect() const {
     }
 }
 
+void DataManagerImpl::decode_rgb_of(int64_t i, int dst_h, int dst_w, PixelDType dt,
+                                    uint8_t* dst, int decode_threads) const {
+    const std::string& src = _image_filenames[(size_t)i];
+    const int d = _cfg.downscale_cache_divisor;
+    const std::string cached =
+        d > 1 && dt != PixelDType::FLOAT32 ? dscache::path_for(src, _cfg.image_dir, d) : "";
+    if (_cfg.cache_progressive_images && dt != PixelDType::FLOAT32 &&
+        dst_w < _widths[i] && dst_h < _heights[i]) {
+        const std::string& source = !cached.empty() && dscache::usable(cached, src, d) ? cached : src;
+        const bool turned = (turns_of(i) & 1) != 0;
+        const int w = turned ? dst_h : dst_w, h = turned ? dst_w : dst_h;
+        std::filesystem::path root(_cfg.image_dir);
+        if (root.filename().empty()) root = root.parent_path();
+        if (!root.empty() && source == cached) root += "_" + std::to_string(d);
+        const std::string level = dscache::path_for_size(source, w, h, root.string());
+        if (!level.empty()) {
+            try {
+                if (dscache::usable_size(level, w, h)) {
+                    try {
+                        decode_rgb_into(level, dst_h, dst_w, dt, dst, turns_of(i), decode_threads,
+                                        composite_of(i));
+                        return;
+                    } catch (const std::exception&) {}
+                }
+                std::error_code ec;
+                std::filesystem::remove(level, ec);
+                if (decode_rgb_via_new_cache(source, level, 1, "floor", dst_h, dst_w, dt,
+                                            dst, turns_of(i), composite_of(i), w, h)) return;
+            } catch (const std::exception&) {} // Cache failure must not prevent training.
+        }
+    }
+    if (!cached.empty()) {
+        std::error_code ec;
+        bool fits = dscache::usable(cached, src, d);
+        bool absent = false;
+        if (!fits) {
+            absent = !std::filesystem::exists(cached, ec);
+            // Absent at the first look, here now: another load stored it, whole.
+            if (!absent) fits = dscache::usable(cached, src, d);
+        }
+        if (fits) {
+            try {
+                decode_rgb_into(cached, dst_h, dst_w, dt, dst, turns_of(i), decode_threads,
+                                composite_of(i));
+                return;
+            } catch (const std::exception&) {}   // a damaged cache: the original
+        } else if (absent &&
+                   decode_rgb_via_new_cache(src, cached, d, _cfg.downscale_rounding_mode,
+                                            dst_h, dst_w, dt, dst, turns_of(i),
+                                            composite_of(i))) {
+            return;
+        }
+    }
+    // The copy holds what the direct load below computes: turned, composited,
+    // at the camera's size. So a load is the same bytes with or without it.
+    const bool fitted = cached.empty() && _fitted[(size_t)i] && dst_w == _widths[i] &&
+                        dst_h == _heights[i];
+    const std::string fit = !fitted ? std::string()
+        : dscache::path_for_fitted(src, dst_w, dst_h, _cfg.image_dir, turns_of(i), composite_of(i));
+    if (!fit.empty() && dscache::usable_size(fit, dst_w, dst_h)) {
+        try {
+            decode_stbi_rgb_into(fit, nullptr, dst_h, dst_w, dt, dst, 0, nullptr);
+            return;
+        } catch (const std::exception&) {}   // a damaged copy: rebuilt below
+    }
+    decode_rgb_into(src, dst_h, dst_w, dt, dst, turns_of(i), decode_threads, composite_of(i));
+    if (!fit.empty()) store_fitted(fit, dst, dst_h, dst_w, dt);
+}
+
+void DataManagerImpl::store_fitted(const std::string& fit, const uint8_t* px, int h, int w,
+                                   PixelDType dt) const {
+    if (_fitted_closed.load()) return;
+    const size_t raw = (size_t)w * h * 3 * pixel_dtype_size(dt);
+    bool stored = false;
+    try {
+        if (!_cfg.fitted_disk_reserve || dscache::has_room(fit, raw)) {
+            const std::vector<uint8_t> bytes = dscache::encode(
+                dscache::Format::Png, px, w, h, 3, dt == PixelDType::UINT16 ? 16 : 8, true);
+            std::error_code ec;
+            std::filesystem::remove(fit, ec);   // a damaged copy, which store() would keep
+            stored = !bytes.empty() && dscache::store(fit, bytes);
+        }
+    } catch (const std::exception&) {}   // a cache failure must not stop a load
+    if (stored) {
+        note_cache_dir_once(fit, true);
+    } else if (!_fitted_closed.exchange(true)) {
+        const std::string dir = std::filesystem::path(fit).parent_path().string();
+        std::fprintf(stderr, "%s %s\n", dmsg::word_warning.get(),
+                     format(dmsg::downscale_cache_unwritable, {dir}).c_str());
+        std::fflush(stderr);
+    }
+}
+
 void DataManagerImpl::decode_mask_of(int64_t i, int dst_h, int dst_w,
                                      uint8_t* dst) const {
+    decode_mask_classes(i, dst_h, dst_w, dst);
+    const size_t n = (size_t)dst_h * dst_w;
+    if (_cfg.segment_masks && !_cfg.segment_and_ignore_masks)
+        for (size_t k = 0; k < n; ++k) dst[k] = dst[k] ? 1 : 2;
+    if (_cfg.segment_rgb)
+        for (size_t k = 0; k < n; ++k) dst[k] |= (uint8_t)(dst[k] >> 1);
+    // Class 0 everywhere: no loss term reads the image.
+    if (n > 0 && std::find_if(dst, dst + n, [](uint8_t v) { return v != 0; }) == dst + n) {
+        std::lock_guard<std::mutex> lk(_empty_mask_mu);
+        if (_empty_mask[(size_t)i] == kEmptyNo) _empty_mask[(size_t)i] = kEmptyFound;
+    }
+}
+
+std::vector<int32_t> DataManagerImpl::take_empty_masks() {
+    std::vector<int32_t> out;
+    std::lock_guard<std::mutex> lk(_empty_mask_mu);
+    for (size_t i = 0; i < _empty_mask.size(); ++i)
+        if (_empty_mask[i] == kEmptyFound) {
+            _empty_mask[i] = kEmptyTaken;
+            out.push_back((int32_t)i);
+        }
+    return out;
+}
+
+void DataManagerImpl::decode_mask_classes(int64_t i, int dst_h, int dst_w,
+                                          uint8_t* dst) const {
     const std::string& file = _mask_filenames[(size_t)i];
     const int turns = turns_of(i);
+    const bool seg_ign = _cfg.segment_and_ignore_masks;
     if (!alpha_mask(i)) {
         if (file.empty()) std::memset(dst, 1, (size_t)dst_h * dst_w);
         else decode_mask_into(file, dst_h, dst_w, _cfg.flip_mask,
-                              _cfg.mask_boundary_offset, dst, turns);
+                              _cfg.mask_boundary_offset, dst, turns, seg_ign);
         return;
     }
     decode_alpha_mask_into(_image_filenames[(size_t)i], dst_h, dst_w, dst, turns);
     if (!file.empty()) {
         std::vector<uint8_t> other((size_t)dst_h * dst_w);
-        decode_mask_into(file, dst_h, dst_w, _cfg.flip_mask, 0.0f, other.data(), turns);
-        for (size_t k = 0; k < other.size(); ++k) dst[k] &= other[k];
+        decode_mask_into(file, dst_h, dst_w, _cfg.flip_mask, 0.0f, other.data(), turns, seg_ign);
+        if (seg_ign) {
+            for (size_t k = 0; k < other.size(); ++k)
+                dst[k] = other[k] == 0 ? 0 : ((dst[k] == 0 || other[k] == 2) ? 2 : 1);
+        } else {
+            for (size_t k = 0; k < other.size(); ++k) dst[k] &= other[k];
+        }
+    } else if (seg_ign) {
+        for (size_t k = 0; k < (size_t)dst_h * dst_w; ++k) dst[k] = dst[k] ? 1 : 2;
     }
-    apply_boundary_offset(dst, dst_h, dst_w, _cfg.mask_boundary_offset);
+    apply_boundary_offset(dst, dst_h, dst_w, _cfg.mask_boundary_offset, seg_ign);
 }
 
 
@@ -1540,9 +1798,7 @@ void DataManagerImpl::preload_cpu_cache() {
                     PixelDType dt = _rgb_dtype[i];
                     size_t bytes = (size_t)W * H * 3 * pixel_dtype_size(dt);
                     _rgb_cache[i].assign(bytes, 0);
-                    decode_rgb_into(_image_filenames[i], H, W, dt,
-                                    _rgb_cache[i].data(), turns_of(i), 1,
-                                    composite_of(i));
+                    decode_rgb_of(i, H, W, dt, _rgb_cache[i].data(), 1);
                     for (int d : coarse) {
                         const int w = progressive::scaled_extent(W, d), h = progressive::scaled_extent(H, d);
                         auto& row = _rgb_cache_scaled[d][i];
@@ -1799,7 +2055,7 @@ void DataManagerImpl::fill_batch_from_cache(DecodedBatch& b) {
             uint8_t* dst_row = b.mask_buffer.data() + (size_t)j * mask_row;
             int32_t  ih = _mask_h_per[i], iw = _mask_w_per[i];
             if (ih == 1 && iw == 1) {
-                std::memset(dst_row, _mask_cache[i][0] ? 1 : 0, mask_row);
+                std::memset(dst_row, _mask_cache[i][0], mask_row);
             } else if (ih == b.mask_height && iw == b.mask_width) {
                 std::memcpy(dst_row, _mask_cache[i].data(), mask_row);
             } else {
@@ -1835,38 +2091,6 @@ void DataManagerImpl::fill_batch_from_cache(DecodedBatch& b) {
             }
         }
     }
-}
-
-
-// ===========================================================================
-// CPU-mode batch fetch
-// ===========================================================================
-DecodedBatch& DataManagerImpl::next_batch_cpu(
-    DecodedBatch& slot,
-    std::vector<IndexGroup>& groups,
-    GroupSampler& sampler,
-    int batch_size)
-{
-    std::lock_guard<std::mutex> lk(_sampling_mu);
-    if (sampler.empty()) {
-        throw std::runtime_error("DataManager: no indices configured for this split");
-    }
-    size_t gi = sampler(_rng);
-    auto& g = groups[gi];
-
-    int eff_bs = std::min(batch_size, (int)g.indices.size());
-    eff_bs = std::max(eff_bs, 1);
-    std::vector<int32_t> picks;
-    picks.reserve(eff_bs);
-    for (int k = 0; k < eff_bs; ++k) {
-        if (g.cursor >= g.indices.size()) g.rewind(_rng, /*eval=*/false);
-        picks.push_back(g.indices[g.cursor++]);
-    }
-
-    allocate_batch(slot, g, picks);
-    fill_batch_from_cache(slot);
-    slot.build_views();
-    return slot;
 }
 
 
@@ -2083,13 +2307,12 @@ void DataManagerImpl::start_disk_pipeline() {
     // Job queues are sized generously — each batch enqueues B jobs per
     // modality so cap = prefetch * batch_size keeps the scheduler from
     // running ahead of the consumer.
-    int job_cap = std::max(1, prefetch * std::max(_cfg.train_batch_size, _cfg.val_batch_size));
+    int job_cap = std::max(1, prefetch * _cfg.train_batch_size);
     _q_rgb    = std::make_unique<BoundedQueue<DecodeJob>>((size_t)job_cap);
     _q_mask   = std::make_unique<BoundedQueue<DecodeJob>>((size_t)job_cap);
     _q_depth  = std::make_unique<BoundedQueue<DecodeJob>>((size_t)job_cap);
     _q_normal = std::make_unique<BoundedQueue<DecodeJob>>((size_t)job_cap);
     _q_ready_train = std::make_unique<BoundedQueue<std::shared_ptr<TrainStep>>>((size_t)prefetch);
-    _q_ready_val   = std::make_unique<BoundedQueue<std::shared_ptr<DecodedBatch>>>((size_t)prefetch);
 
     int n_rgb_workers = std::max(1, _cfg.workers_rgb);
     for (int t = 0; t < n_rgb_workers; ++t)
@@ -2124,7 +2347,6 @@ void DataManagerImpl::stop_disk_pipeline() {
     _q_depth->close();
     _q_normal->close();
     _q_ready_train->close();
-    _q_ready_val->close();
     if (_scheduler.joinable()) _scheduler.join();
     for (auto& th : _workers) if (th.joinable()) th.join();
     _workers.clear();
@@ -2168,10 +2390,7 @@ void DataManagerImpl::resolve_data_error(bool retry) {
     _fault_cv.notify_all();
     // Nothing will finish the parked batches, so let the consumer's pop fail
     // instead of blocking on a pipeline that has stopped producing.
-    if (!retry) {
-        _q_ready_train->close();
-        _q_ready_val->close();
-    }
+    if (!retry) _q_ready_train->close();
 }
 
 
@@ -2185,9 +2404,7 @@ void DataManagerImpl::worker_loop_rgb() {
         size_t row = (size_t)H * W * 3 * pixel_dtype_size(b.rgb_dtype);
         uint8_t* dst = b.rgb_buffer.data() + (size_t)job.slot * row;
         if (!decode_or_park([&]{
-                decode_rgb_into(_image_filenames[job.ds_index], H, W,
-                                b.rgb_dtype, dst, turns_of(job.ds_index), 1,
-                                composite_of(job.ds_index)); }))
+                decode_rgb_of(job.ds_index, H, W, b.rgb_dtype, dst, 1); }))
             return;
         publish_if_done(job);
     }
@@ -2251,148 +2468,33 @@ bool DataManagerImpl::stage_or_park(const std::function<void()>& stage) {
     });
 }
 
-// Scheduler: produces decoded-batch shells, hands jobs to per-modality
-// queues, and routes the finished batch to the right ready queue.
 void DataManagerImpl::scheduler_loop() {
     // Staging a step is the largest allocation the pipeline makes, and an
     // exception leaving a thread entry point calls terminate() instead of
     // reaching anyone -- so park on it, as the decode workers do.
+    if (_train_groups.empty()) return;
     while (!_stop.load()) {
-        // Alternate fill order: prefer training to validation, refill val
-        // when ready_val is near-empty. (Simple heuristic.)
-        if (!_train_groups.empty()) {
-            if (!stage_or_park([&] {
-                    StepSpec spec = next_train_step_spec();  // locks _sampling_mu
-                    enqueue_step(spec, *_q_ready_train);
-                }))
-                return;
-        }
-        if (!_val_groups.empty()) {
-            if (!stage_or_park([&] {
-                    std::unique_lock<std::mutex> lk(_sampling_mu);
-                    size_t gi = _val_sampler(_rng);
-                    auto& g = _val_groups[gi];
-                    lk.unlock();
-                    enqueue_batch(g, _cfg.val_batch_size, *_q_ready_val);
-                }))
-                return;
-        }
+        if (!stage_or_park([&] {
+                StepSpec spec = next_train_step_spec();
+                enqueue_step(spec);
+            }))
+            return;
     }
 }
-
-void DataManagerImpl::enqueue_batch(
-    IndexGroup& group, int batch_size,
-    BoundedQueue<std::shared_ptr<DecodedBatch>>& ready_q)
-{
-    int eff_bs = std::min(batch_size, (int)group.indices.size());
-    eff_bs = std::max(eff_bs, 1);
-
-    std::vector<int32_t> picks;
-    picks.reserve(eff_bs);
-    {
-        std::lock_guard<std::mutex> lk(_sampling_mu);
-        for (int k = 0; k < eff_bs; ++k) {
-            if (group.cursor >= group.indices.size()) group.rewind(_rng, /*eval=*/false);
-            picks.push_back(group.indices[group.cursor++]);
-        }
-    }
-
-    auto batch = std::make_shared<DecodedBatch>();
-    allocate_batch(*batch, group, picks);
-
-    // Number of decode jobs per image — RGB always, plus each enabled modality.
-    int per_image = 1;
-    if (has_masks())   per_image += 1;
-    if (has_depths())  per_image += 1;
-    if (has_normals()) per_image += 1;
-    auto remaining = std::make_shared<std::atomic<int>>(eff_bs * per_image);
-
-    // Helper: a single per-job completion decrement. When the counter flips
-    // to 0 (returns 1 before the subtract), publish the batch ourselves —
-    // no scheduler wait, no promise/future. Backpressure comes from the
-    // bounded ready queue.
-    auto try_publish = [&ready_q, batch, remaining]() {
-        if (remaining->fetch_sub(1) == 1) {
-            batch->build_views();
-            ready_q.push(batch);
-        }
-    };
-
-    // Stage all jobs into local lists first, so each modality queue is
-    // pushed in one tight burst (more chance for workers to pick them up
-    // in parallel) and we don't interleave producer-side contention with
-    // worker wakeups.
-    std::vector<DecodeJob> rgb_jobs, mask_jobs, depth_jobs, normal_jobs;
-    rgb_jobs.reserve(eff_bs);
-    if (has_masks())   mask_jobs.reserve(eff_bs);
-    if (has_depths())  depth_jobs.reserve(eff_bs);
-    if (has_normals()) normal_jobs.reserve(eff_bs);
-
-    for (int j = 0; j < eff_bs; ++j) {
-        int32_t i = picks[j];
-
-        DecodeJob jb;
-        jb.slot      = j;
-        jb.ds_index  = i;
-        jb.batch     = batch;
-        jb.remaining = remaining;
-        jb.ready_q   = &ready_q;
-        jb.batch_id  = _next_batch_id.fetch_add(1);
-
-        rgb_jobs.push_back(jb);
-        if (has_masks()) {
-            if (mask_present(i)) mask_jobs.push_back(jb);
-            else                 try_publish();  // truly absent
-        }
-        if (has_depths()) {
-            if (!_depth_filenames[i].empty()) depth_jobs.push_back(jb);
-            else                               try_publish();
-        }
-        if (has_normals()) {
-            if (!_normal_filenames[i].empty()) normal_jobs.push_back(jb);
-            else                                try_publish();
-        }
-    }
-
-    // Hand off to the workers. The bounded ready queue (cap =
-    // prefetch_batches) provides backpressure: once `prefetch_batches`
-    // batches are decoded but unconsumed, the publishing worker blocks
-    // here, while other workers keep draining their modality queues.
-    // Modality job queues are also bounded (cap = prefetch_batches *
-    // train_batch_size), so this scheduler call returns as soon as those
-    // queues have room — and the next batch's jobs start enqueueing
-    // immediately. This is what keeps all N workers busy when batch
-    // size is 1.
-    for (auto& jb : rgb_jobs)    if (!_q_rgb->push(std::move(jb))) return;
-    for (auto& jb : mask_jobs)   if (!_q_mask->push(std::move(jb))) return;
-    for (auto& jb : depth_jobs)  if (!_q_depth->push(std::move(jb))) return;
-    for (auto& jb : normal_jobs) if (!_q_normal->push(std::move(jb))) return;
-}
-
 
 void DataManagerImpl::publish_if_done(DecodeJob& job) {
     // fetch_sub returns the value BEFORE the subtract, so == 1 means this call
     // took the counter to zero: we own publishing.
     if (job.remaining->fetch_sub(1) != 1) return;
-    if (job.step) {
-        for (auto& sub : job.step->subs) sub->build_views();
-        job.step_q->push(job.step);
-    } else {
-        job.batch->build_views();
-        job.ready_q->push(job.batch);
-    }
+    for (auto& sub : job.step->subs) sub->build_views();
+    _q_ready_train->push(std::move(job.step));
 }
 
 
-// Disk-mode: allocate shells + enqueue decode jobs for a whole training step.
-// A single shared `remaining` counter spans every sub-batch's jobs; the worker
-// that drives it to zero publishes the TrainStep. Mirrors enqueue_batch's
-// staging discipline (RGB is always present, so `remaining` can never reach
-// zero mid-staging before the RGB jobs are pushed).
-void DataManagerImpl::enqueue_step(
-    const StepSpec& spec,
-    BoundedQueue<std::shared_ptr<TrainStep>>& step_q)
-{
+// One `remaining` counter spans every sub-batch's decode jobs; the worker that
+// drives it to zero publishes the TrainStep. RGB is always queued, so it cannot
+// reach zero before every job is queued.
+void DataManagerImpl::enqueue_step(const StepSpec& spec) {
     auto stepp = std::make_shared<TrainStep>();
     stepp->subs.resize(spec.size());
 
@@ -2416,7 +2518,6 @@ void DataManagerImpl::enqueue_step(
         DecodeJob j;
         j.remaining = remaining;
         j.step      = stepp;
-        j.step_q    = &step_q;
         publish_if_done(j);
     };
 
@@ -2433,7 +2534,6 @@ void DataManagerImpl::enqueue_step(
             jb.batch     = sub;
             jb.remaining = remaining;
             jb.step      = stepp;
-            jb.step_q    = &step_q;
             jb.batch_id  = _next_batch_id.fetch_add(1);
 
             rgb_jobs.push_back(jb);
@@ -2463,6 +2563,8 @@ void DataManagerImpl::enqueue_step(
 // CPU vs DISK dispatch — public-facing fetch
 // ===========================================================================
 const TrainStep& DataManagerImpl::next_train_step() {
+    if (_cfg.fetch_only)
+        throw std::logic_error("DataManager: a fetch_only manager hands out no training steps");
     if (_cfg.cache_mode == CacheMode::CPU) {
         return next_step_cpu();
     }
@@ -2489,26 +2591,32 @@ const DecodedBatch& DataManagerImpl::next_train_batch() {
     return *s.subs.front();
 }
 
-const DecodedBatch* DataManagerImpl::next_val_batch() {
-    if (!has_val()) return nullptr;
-    if (_cfg.cache_mode == CacheMode::CPU) {
-        return &next_batch_cpu(_cpu_val_batch, _val_groups,
-                               _val_sampler, _cfg.val_batch_size);
-    }
-    std::shared_ptr<DecodedBatch> b;
-    for (;;) {
-        auto r = _q_ready_val->pop_for(b, std::chrono::milliseconds(100));
-        if (r == BoundedQueue<std::shared_ptr<DecodedBatch>>::Pop::Ok) break;
-        std::string err = data_error();
-        if (!err.empty()) throw DataDecodeError(err);
-        if (r == BoundedQueue<std::shared_ptr<DecodedBatch>>::Pop::Closed)
-            throw std::runtime_error("DataManager: val prefetch queue closed");
-    }
-    _last_val_held = b;
-    return _last_val_held.get();
+void DataManagerImpl::fetch_one(int32_t index, DecodedBatch& out) {
+    if (_ahead.joinable()) _ahead.join();
+    const bool ready = _ahead_index == index && !_ahead_error;
+    _ahead_index = -1;
+    _ahead_error = nullptr;
+    if (!ready) return fetch_now(index, out);
+    std::swap(out, _ahead_batch);
+    out.build_views();
 }
 
-void DataManagerImpl::fetch_one(int32_t index, DecodedBatch& out) {
+void DataManagerImpl::prefetch_one(int32_t index) {
+    if (_ahead.joinable()) _ahead.join();
+    if (index < 0 || (size_t)index >= _image_filenames.size()) return;
+    _ahead_index = index;
+    _ahead_error = nullptr;
+    // A failure resurfaces from fetch_one, which decodes the image again.
+    _ahead = std::thread([this, index] {
+        try {
+            fetch_now(index, _ahead_batch);
+        } catch (...) {
+            _ahead_error = std::current_exception();
+        }
+    });
+}
+
+void DataManagerImpl::fetch_now(int32_t index, DecodedBatch& out) {
     const int64_t N = (int64_t)_image_filenames.size();
     if (index < 0 || (int64_t)index >= N)
         throw std::runtime_error("DataManager::fetch_one: index out of range");
@@ -2520,13 +2628,11 @@ void DataManagerImpl::fetch_one(int32_t index, DecodedBatch& out) {
     std::vector<IndexGroup> g = build_index_groups_member(one);
     allocate_batch(out, g.front(), one);
 
-    if (_cfg.cache_mode == CacheMode::CPU) {
+    if (_cfg.cache_mode == CacheMode::CPU && !_cfg.fetch_only) {
         fill_batch_from_cache(out);
     } else {
-        decode_rgb_into(_image_filenames[index], out.input_height,
-                        out.input_width, out.rgb_dtype, out.rgb_buffer.data(),
-                        turns_of(index), /*decode_threads=*/0,
-                        composite_of(index));
+        decode_rgb_of(index, out.input_height, out.input_width, out.rgb_dtype,
+                      out.rgb_buffer.data(), /*decode_threads=*/0);
         // No mask of its own: the row stays zero, as the training path
         // leaves it.
         if (!out.mask_buffer.empty() && mask_present(index))
@@ -2591,13 +2697,12 @@ DataManager::~DataManager() = default;
 
 const TrainStep&    DataManager::next_train_step()         { return _impl->next_train_step(); }
 const DecodedBatch& DataManager::next_train_batch()        { return _impl->next_train_batch(); }
-const DecodedBatch* DataManager::next_val_batch()          { return _impl->next_val_batch(); }
 void      DataManager::fetch_one(int32_t i, DecodedBatch& o) { _impl->fetch_one(i, o); }
+void      DataManager::prefetch_one(int32_t i) { _impl->prefetch_one(i); }
 std::string DataManager::data_error() const { return _impl->data_error(); }
 void      DataManager::resolve_data_error(bool r) { _impl->resolve_data_error(r); }
+std::vector<int32_t> DataManager::take_empty_masks() { return _impl->take_empty_masks(); }
 int64_t   DataManager::num_train()      const              { return _impl->num_train(); }
-int64_t   DataManager::num_val()        const              { return _impl->num_val(); }
-bool      DataManager::has_val()        const              { return _impl->has_val(); }
 CacheMode DataManager::cache_mode()     const              { return _impl->cache_mode(); }
 bool      DataManager::has_masks()      const              { return _impl->has_masks(); }
 bool      DataManager::has_depths()     const              { return _impl->has_depths(); }

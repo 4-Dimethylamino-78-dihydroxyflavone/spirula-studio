@@ -187,8 +187,9 @@ static void binary_op(const Tensor& out, const Tensor& a, const Tensor& b, uint3
     } else {
         bcast = 2;  // zeroed fallback
     }
-    vk::SpecList spec{op, bcast, (uint32_t)act,
-                      (uint32_t)(a.dtype == DType::F16)};
+    const KernelName entry = activation_entry("elementwise.binary", out.dtype);
+    vk::SpecList spec{op, bcast, (uint32_t)act, (uint32_t)(a.dtype == DType::F16),
+                      (uint32_t)(b.dtype == DType::F16)};
     if (bcast == 1) check_span("binary op", {b});
 
     // A per-column or per-row `b` is indexed through `cols`, so those chunks
@@ -210,7 +211,7 @@ static void binary_op(const Tensor& out, const Tensor& a, const Tensor& b, uint3
         p.cols = (uint32_t)out.cols();
         p.alpha = alpha;
         p.beta = beta;
-        vk::Stream::get().dispatchFlat("elementwise.binary", spec, n, 256, &p, sizeof(p),
+        vk::Stream::get().dispatchFlat(entry, spec, n, 256, &p, sizeof(p),
                                        &p.groups_per_row);
     }
 }
@@ -237,6 +238,7 @@ void mul_rows(const Tensor& out, const Tensor& a, const Tensor& b, Act act) {
 
 void unary(const Tensor& out, const Tensor& x, Act act, float pre_scale, float pre_bias,
            float post_scale, float post_bias) {
+    NN_CHECK(out.dtype == DType::F32, "unary output must be f32");
     vk::SpecList spec{0u, 0u, (uint32_t)act, (uint32_t)(x.dtype == DType::F16)};
     const int64_t oe = dtype_size(out.dtype), xe = dtype_size(x.dtype);
     const int64_t per = span_rows_even("unary", std::max(oe, xe));
@@ -295,6 +297,7 @@ void segment_mean(const Tensor& out, const Tensor& x, const Tensor& offsets,
 
 void strided_copy(const Tensor& out, const Tensor& in, int64_t rows, int64_t cols,
                   int64_t in_stride, int64_t out_stride) {
+    const KernelName entry = activation_entry("misc.strided_copy", out.dtype);
     vk::SpecList spec{(uint32_t)(in.dtype == DType::F16), 0u};
     const int64_t oe = dtype_size(out.dtype), ie = dtype_size(in.dtype);
     const int64_t per =
@@ -307,7 +310,7 @@ void strided_copy(const Tensor& out, const Tensor& in, int64_t rows, int64_t col
         p.cols = (uint32_t)cols;
         p.in_stride = (uint32_t)in_stride;
         p.out_stride = (uint32_t)out_stride;
-        vk::Stream::get().dispatchFlat("misc.strided_copy", spec, (int64_t)p.rows * cols,
+        vk::Stream::get().dispatchFlat(entry, spec, (int64_t)p.rows * cols,
                                        256, &p, sizeof(p), &p.groups_per_row);
     }
 }
@@ -315,7 +318,7 @@ void strided_copy(const Tensor& out, const Tensor& in, int64_t rows, int64_t col
 static void window_op(const char* entry, const Tensor& out, const Tensor& in, int H,
                       int W, int C, int ws, int64_t total, int shift, bool accumulate) {
     NN_CHECK(shift >= 0 && shift < ws, "window op: shift %d outside [0, %d)", shift, ws);
-    const KernelName e = span_entry(entry, {out, in});
+    const KernelName e = activation_entry(span_entry(entry, {out, in}), out.dtype);
     WindowParams p{};
     p.out = out.ptr;
     p.x = in.ptr;
@@ -428,7 +431,8 @@ void ms_deform_attn(const Tensor& out, const Tensor& value, const Tensor& offset
 
 void add_tiled(const Tensor& out, const Tensor& in, const Tensor& tile, int H, int W,
                int C, int th, int tw) {
-    const KernelName entry = span_entry("misc.add_tiled", {out, in, tile});
+    const KernelName entry = activation_entry(span_entry("misc.add_tiled", {out, in, tile}),
+                                              out.dtype);
     TiledAddParams p{};
     p.out = out.ptr;
     p.x = in.ptr;
@@ -438,7 +442,8 @@ void add_tiled(const Tensor& out, const Tensor& in, const Tensor& tile, int H, i
     p.C = (uint32_t)C;
     p.th = (uint32_t)th;
     p.tw = (uint32_t)tw;
-    vk::SpecList spec{(uint32_t)(in.dtype == DType::F16), 0u};
+    vk::SpecList spec{(uint32_t)(in.dtype == DType::F16), 0u, 0u, 0u,
+                      (uint32_t)(tile.dtype == DType::F16)};
     vk::Stream::get().dispatchFlat(entry, spec, (int64_t)H * W * C, 256, &p, sizeof(p),
                                    &p.groups_per_row);
 }
@@ -582,7 +587,7 @@ void avgpool(const Tensor& out, const Tensor& in, int kernel, int stride, int pa
 }
 
 void grid_sample_points(const Tensor& out, const Tensor& in, const Tensor& pos,
-                        bool align_corners) {
+                        bool align_corners, GridPad pad) {
     NN_CHECK(in.ndim == 3, "grid_sample_points expects an [H, W, C] map");
     NN_CHECK(pos.dtype == DType::F32 && pos.cols() == 2,
              "grid_sample_points: pos must be an f32 [N, 2] tensor");
@@ -601,7 +606,8 @@ void grid_sample_points(const Tensor& out, const Tensor& in, const Tensor& pos,
     p.W = (uint32_t)in.shape[1];
     p.C = (uint32_t)C;
     p.N = (uint32_t)N;
-    vk::SpecList spec{(uint32_t)(in.dtype == DType::F16), 0u, (uint32_t)align_corners};
+    vk::SpecList spec{(uint32_t)(in.dtype == DType::F16), 0u, (uint32_t)align_corners,
+                      (uint32_t)(pad == GridPad::Border)};
     vk::Stream::get().dispatchFlat(entry, spec, N * C, 256, &p, sizeof(p),
                                    &p.groups_per_row);
 }

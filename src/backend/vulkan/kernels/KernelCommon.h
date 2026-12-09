@@ -207,22 +207,20 @@ inline uint64_t or_fallback(const void* p) {
     return or_fallback((uint64_t)p);
 }
 
-// The kCameraModel / kDistortion specialization values for a launch. Pairs
-// outside the compiled set (camera_distortion_is_compiled in
-// core/CameraModel.h) are rejected here rather than dispatched: the shaders'
-// SS_DISPATCH_CAM_DIST folds them onto a neighbouring tier instead of carrying
-// a dead arm, so an unchecked pair would silently project with the wrong
-// distortion.
+// Reject unsupported pairs before shader dispatch can fall through.
 struct CamDistSpec {
     uint32_t cam, dist;
 };
 
 inline CamDistSpec cam_dist_spec(const std::string& camera_model,
-                                 const std::string& distortion) {
+                                 const std::string& distortion,
+                                 bool allow_orthographic = false) {
     const CameraModelType m = cmt(camera_model);
     const CameraDistortionType d = cdt(distortion);
     bool ok = (int)m >= 0 && (int)m <= 3 && (int)d >= 0 && (int)d <= 2;
     if (ok && m == CameraModelType::EQUIRECTANGULAR)
+        ok = d == CameraDistortionType::None;
+    if (allow_orthographic && m == CameraModelType::ORTHOGRAPHIC)
         ok = d == CameraDistortionType::None;
     if (!ok)
         throw std::runtime_error(
@@ -275,39 +273,12 @@ inline uint32_t resolve_sh_quant(
     return (uint32_t)sh_value_bits;
 }
 
-// The kShDegree / kSbLobes values of a launch and where its lobes start: the
-// bands `color` asks for, capped at those the row stores, and the lobes at
-// the end of a `row_coeffs`-float3 features_sh row (core/ColorBasis.h).
-struct ColorSpec {
-    uint32_t sh_degree, sb_lobes, sb_base;
-};
-
 // float3 coefficients in a world buffer's features_sh row. A value-quantized
 // row keeps its shape on a null tensor, so the stride is there either way.
 template <typename WorldBuffer>
 inline int64_t row_coeffs(const WorldBuffer& wb, uint32_t num_sh_buffer) {
     const int64_t stride = wb.raw_stride(5);
     return stride > 0 ? stride / 3 : (int64_t)num_sh_buffer;
-}
-
-inline ColorSpec color_spec(const ColorBasis& color, int64_t row_coeffs) {
-    if (color.sb_lobes < 0 || color.sb_lobes > ColorBasis::kMaxSbLobes)
-        throw std::runtime_error(
-            "spherical beta: " + std::to_string(color.sb_lobes) +
-            " lobes is outside 0.." +
-            std::to_string(ColorBasis::kMaxSbLobes));
-    const int64_t sh_row = row_coeffs - 2 * (int64_t)color.sb_lobes;
-    if (sh_row < 0)
-        throw std::runtime_error(
-            "spherical beta: a features_sh row of " +
-            std::to_string(row_coeffs) + " coefficients cannot hold " +
-            std::to_string(color.sb_lobes) + " lobes");
-    int stored = 0;
-    while (stored < ColorBasis::kMaxShDegree &&
-           ColorBasis::sh_coeffs_of(stored + 1) <= sh_row)
-        stored++;
-    return {(uint32_t)std::max(0, std::min(stored, color.sh_degree)),
-            (uint32_t)color.sb_lobes, (uint32_t)sh_row};
 }
 
 // Per-splat [N+1] intersection ranges for the grad-quant and FPBO projection
@@ -330,7 +301,9 @@ inline PackedCameraRanges build_packed_camera_ranges(
 
     PackedCameraRanges out;
     const int64_t nnz = gaussian_ids.size();
-    out.camera_id_bounds.resize(PoolSlot::FusedProjBwdCamBounds, N + 1);
+    if (DevicePool::global().phase() != PoolPhase::RasterBwd)
+        pool_begin_phase(PoolPhase::RasterBwd);
+    out.camera_id_bounds.resize_reused(PoolSlot::FusedProjBwdCamBounds, N + 1);
     CamBoundsParams bp{};
     bp.gaussian_ids_sorted = (uint64_t)gaussian_ids.data_ptr();
     bp.camera_id_bounds = (uint64_t)out.camera_id_bounds.data_ptr();

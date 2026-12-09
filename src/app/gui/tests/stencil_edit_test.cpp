@@ -2,6 +2,7 @@
 // what each tool's stroke becomes, hit tests and moves, a pen shape's points,
 // undo, and saving a set of drawn areas and finding it again by name.
 
+#include "app/FrameMaskSvg.h"
 #include "app/gui/StencilEdit.h"
 #include "app/gui/StencilPreset.h"
 #include "core/SourcePath.h"
@@ -226,6 +227,90 @@ void test_history() {
     st.cameras["cam1"].detect_border = true;
     check(!h.can_redo(), "a new change drops what redo held");
     check(h.undo(st) && !st.per_camera(), "undo covers a camera's own stencil too");
+    check(h.peek(true) && h.peek(true)->per_camera() && h.peek(false) &&
+              h.peek(false)->mask.shapes.empty(),
+          "peek shows what redo and undo would restore");
+    h.clear();
+    check(!h.peek(false) && !h.peek(true), "nothing to peek at once cleared");
+}
+
+void test_selection() {
+    using gui::ListSelection;
+    ListSelection s;
+    s.click(3, false, false);
+    s.click(1, false, true);
+    check(s.size() == 2 && s.has(1) && s.has(3) && s.items()[0] == 1,
+          "plain click picks one, Ctrl adds, kept ascending");
+    s.click(3, false, true);
+    check(s.single() == 1, "Ctrl on a picked one drops it");
+    s.click(4, true, false);
+    check(s.size() == 2 && s.has(3) && s.has(4) && !s.has(1),
+          "Shift picks the range from the last plain or Ctrl click, dropping the rest");
+    s.click(0, false, false);
+    s.click(2, true, true);
+    s.click(5, false, true);
+    check(s.size() == 4 && s.has(0) && s.has(2) && s.has(5),
+          "Shift+Ctrl adds the range and keeps the rest");
+    s.invert(7);
+    check(s.size() == 3 && s.has(3) && s.has(4) && s.has(6), "invert flips within the list");
+    s.erase(4);
+    check(s.size() == 2 && s.has(3) && s.has(5), "erasing an item shifts the later picks down");
+    s.clamp(4);
+    check(s.single() == 3, "clamp drops picks past a shorter list");
+    s.all(3);
+    check(s.size() == 3 && s.has(0) && s.has(2), "all");
+
+    std::vector<app::MaskShape> shapes(4);
+    for (size_t i = 0; i < shapes.size(); i++) {
+        shapes[i].kind = Kind::Rect;
+        shapes[i].cx = shapes[i].cy = 0.1f * (float)i;
+        shapes[i].rx = shapes[i].ry = 0.1f * (float)i + 0.5f;
+    }
+    check(gui::stencil_topmost(shapes, 0.55f, 0.55f) == 3 &&
+              gui::stencil_topmost(shapes, 0.05f, 0.05f) == 0 &&
+              gui::stencil_topmost(shapes, 0.95f, 0.95f) == -1,
+          "topmost: the last shape containing the point");
+    ListSelection pick;
+    pick.add(0);
+    pick.add(2);
+    gui::stencil_erase(shapes, pick);
+    check(shapes.size() == 2 && near_(shapes[0].cx, 0.1f) && near_(shapes[1].cx, 0.3f) &&
+              pick.empty(),
+          "erase takes the picked shapes and empties the pick");
+}
+
+void test_bounds() {
+    float u0, v0, u1, v1;
+    app::MaskShape e;
+    e.kind = Kind::Ellipse;
+    e.cx = 0.5f; e.cy = 0.4f; e.rx = 0.2f; e.ry = 0.1f;
+    gui::stencil_bounds(e, u0, v0, u1, v1);
+    check(near_(u0, 0.3f) && near_(u1, 0.7f) && near_(v0, 0.3f) && near_(v1, 0.5f),
+          "ellipse bounds: centre plus and minus its radii");
+    app::MaskShape r;
+    r.kind = Kind::Rect;
+    r.cx = 0.6f; r.cy = 0.2f; r.rx = 0.4f; r.ry = 0.3f;
+    gui::stencil_bounds(r, u0, v0, u1, v1);
+    check(near_(u0, 0.4f) && near_(u1, 0.6f) && near_(v0, 0.2f) && near_(v1, 0.3f),
+          "rect bounds: its corners in either order");
+    app::MaskShape st;
+    st.kind = Kind::Stroke;
+    st.rx = 0.05f; st.ry = 0.1f;
+    st.pts = {0.2f, 0.5f, 0.8f, 0.6f};
+    gui::stencil_bounds(st, u0, v0, u1, v1);
+    check(near_(u0, 0.15f) && near_(u1, 0.85f) && near_(v0, 0.4f) && near_(v1, 0.7f),
+          "stroke bounds include its half-width");
+    // A pen square bulged by its handles: the curve's extent, not the handles'.
+    app::MaskShape b;
+    b.kind = Kind::Bezier;
+    b.pts = {0.2f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f,  0.8f, 0.2f, 0.8f, 0.2f, 0.8f, 0.2f,
+             0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f,  0.2f, 0.8f, 0.2f, 0.8f, 0.2f, 0.8f};
+    b.pts[4] = 0.6f; b.pts[5] = 0.0f;     // out-handle of the first anchor, above
+    b.pts[6] = 0.4f; b.pts[7] = 0.0f;     // in-handle of the second
+    gui::stencil_bounds(b, u0, v0, u1, v1);
+    check(near_(u0, 0.2f) && near_(u1, 0.8f) && v0 > 0.01f && v0 < 0.2f &&
+              near_(v1, 0.8f),
+          "pen bounds follow the curve: past the anchors, short of the handles");
 }
 
 app::MaskSet one_list(std::vector<app::MaskShape> shapes) {
@@ -299,6 +384,73 @@ void test_presets() {
               gui::load_stencil_preset("Rig", back, err) && !back.per_camera(),
           "per camera: saved again as one list, the camera files go");
 
+    // Right-click Edit and Delete act on the entry the list showed.
+    auto find_set = [](const std::string& name, size_t cameras) {
+        gui::StencilPreset out;
+        for (const gui::StencilPreset& p : gui::list_stencil_presets())
+            if (p.name == name && p.cameras.size() == cameras) out = p;
+        return out;
+    };
+    gui::StencilPreset selfie = find_set("Selfie stick", 0);
+    check(gui::update_stencil_preset(selfie, one_list({shapes[0]}), err) &&
+              gui::load_stencil_preset("Selfie stick", back, err) && back.shapes.size() == 1 &&
+              gui::list_stencil_presets().size() == 2,
+          "update: replaces the shapes, listed once");
+    check(gui::update_stencil_preset(selfie, rig, err) && selfie.cameras.size() == 2 &&
+              fs::exists(selfie.path) && !fs::exists(dir / "selfie-stick.svg") &&
+              gui::load_stencil_preset("Selfie stick", back, err) && back.cameras.size() == 2,
+          "update: one list to per camera drops the old file and describes the new");
+    check(gui::delete_stencil_preset(selfie, err) && !fs::exists(dir / "selfie-stick-cam0.svg") &&
+              !fs::exists(dir / "selfie-stick-cam1.svg") && gui::list_stencil_presets().size() == 1,
+          "delete: every camera's file of a set, no other set");
+
+    // Two entries of one name: only the one asked for goes.
+    check(gui::save_stencil_preset("Twin", rig, path, err) &&
+              app::save_mask_svg((dir / "twin-list.svg").string(), shapes, "Twin", err),
+          "delete: same-name setup: " + err);
+    const gui::StencilPreset twin_list = find_set("Twin", 0);
+    check(gui::delete_stencil_preset(find_set("Twin", 2), err) && fs::exists(twin_list.path) &&
+              !fs::exists(dir / "twin-cam0.svg"),
+          "delete: a per-camera set leaves a one-list set of its name");
+    check(gui::delete_stencil_preset(twin_list, err) && !fs::exists(twin_list.path),
+          "delete: a one-list set is its one file");
+    check(gui::delete_stencil_preset(twin_list, err), "delete: already gone is not an error");
+
+    using gui::StencilRename;
+    check(gui::save_stencil_preset("Pole", one_list(shapes), path, err) &&
+              gui::save_stencil_preset("Arm", rig, path, err),
+          "rename: setup: " + err);
+    gui::StencilPreset pole = find_set("Pole", 0);
+    check(gui::rename_stencil_preset(pole, "Long pole", err) == StencilRename::Done &&
+              pole.name == "Long pole" && pole.path == (dir / "long-pole.svg").string() &&
+              !fs::exists(dir / "pole.svg") && !gui::load_stencil_preset("Pole", back, err) &&
+              gui::load_stencil_preset("Long pole", back, err) && back.shapes.size() == 2,
+          "rename: one list: new file and title, same shapes");
+    gui::StencilPreset arm = find_set("Arm", 2);
+    check(gui::rename_stencil_preset(arm, "Boom", err) == StencilRename::Done &&
+              arm.path == (dir / "boom-cam0.svg").string() && arm.cameras.size() == 2 &&
+              fs::exists(dir / "boom-cam1.svg") && !fs::exists(dir / "arm-cam0.svg") &&
+              !fs::exists(dir / "arm-cam1.svg") && gui::load_stencil_preset("Boom", back, err) &&
+              back.cameras.size() == 2 && back.cameras["cam1"].size() == 2,
+          "rename: per camera: every file, each camera's own shapes");
+    const std::string pole_path = pole.path;
+    check(gui::rename_stencil_preset(pole, "Boom", err) == StencilRename::NameTaken &&
+              pole.path == pole_path && fs::exists(pole_path) &&
+              gui::load_stencil_preset("Boom", back, err) && back.cameras.size() == 2,
+          "rename: a name in use is refused and nothing moves");
+    check(gui::rename_stencil_preset(pole, "RIG?", err) == StencilRename::NameTaken &&
+              fs::exists(pole_path) && gui::load_stencil_preset("Rig", back, err),
+          "rename: another title sharing the file name is refused too");
+    check(gui::rename_stencil_preset(pole, "LONG POLE", err) == StencilRename::Done &&
+              pole.path == pole_path && fs::exists(pole_path) &&
+              find_set("LONG POLE", 0).path == pole_path && find_set("Long pole", 0).path.empty(),
+          "rename: changing only the case keeps the file");
+    check(gui::rename_stencil_preset(pole, "LONG POLE", err) == StencilRename::Done,
+          "rename: to its own name does nothing");
+    check(gui::delete_stencil_preset(pole, err) && gui::delete_stencil_preset(arm, err) &&
+              gui::list_stencil_presets().size() == 1,
+          "rename: the renamed sets delete cleanly");
+
     // A run keeps its inputs' shapes beside the dataset: one file for an
     // input, one per camera when its cameras differ.
     const fs::path ws = root / "capture_dataset";
@@ -340,6 +492,23 @@ void test_presets() {
     check(dual_back, "dataset stencils: the first dual's set loads back per camera, not mixed "
                      "with the second's");
     check(gui::list_dataset_stencils("").empty(), "dataset stencils: no workspace, nothing listed");
+
+    gui::StencilPreset in_ds = kept.front();
+    const std::string in_ds_name = in_ds.name;
+    check(gui::update_stencil_preset(in_ds, one_list({shapes[0]}), err) &&
+              fs::path(in_ds.path).parent_path() == ws / gui::kDatasetStencilDir &&
+              gui::list_dataset_stencils(ws.string()).size() == 4 &&
+              gui::list_stencil_presets().size() == 1,
+          "update: a dataset's set stays in the dataset");
+    check(gui::delete_stencil_preset(in_ds, err) &&
+              gui::list_dataset_stencils(ws.string()).size() == 3,
+          "delete: a dataset's set: " + in_ds_name);
+    gui::StencilPreset moved_ds = gui::list_dataset_stencils(ws.string()).front();
+    check(gui::rename_stencil_preset(moved_ds, "Front rig", err) == gui::StencilRename::Done &&
+              fs::path(moved_ds.path).parent_path() == ws / gui::kDatasetStencilDir &&
+              gui::list_dataset_stencils(ws.string()).size() == 3 &&
+              gui::list_stencil_presets().size() == 1,
+          "rename: a dataset's set stays in the dataset");
     fs::remove_all(root, ec);
 }
 
@@ -351,6 +520,8 @@ int main() {
     test_crop();
     test_pen();
     test_history();
+    test_selection();
+    test_bounds();
     test_presets();
     std::printf("%s: %d failure(s)\n", SS_FILE, g_failures);
     return g_failures;

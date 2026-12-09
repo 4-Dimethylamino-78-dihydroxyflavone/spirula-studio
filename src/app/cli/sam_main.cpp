@@ -16,12 +16,14 @@
 #include "app/FrameLook.h"
 #include "app/FrameMask.h"
 #include "app/FrameMaskSvg.h"
-#include "app/WriterPool.h"
+#include "app/InferenceWorkerDevices.h"
+#include "app/MaskFrames.h"
 #include "nn/core/Log.h"
 #include "nn/Device.h"
 #include "nn/io/Image.h"
 #include "birefnet/BiRefNet.h"
 #include "sam/Masking.h"
+#include "app/MaskWorker.h"
 #include "sam/Sam.h"
 #ifdef SS_HAVE_VIDEO
 #include "video/Video.h"
@@ -32,7 +34,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <future>
 #include <map>
 #include <optional>
 #include <string>
@@ -105,7 +106,6 @@ void usage() {
     help_row("--feature-model <id|file>", H::trk_feature_model);
     help_row("--refine-sky", H::trk_refine_sky);
     help_row("--class-memory <frames>", H::trk_class_memory);
-    help_row("--feature-out <dir>", H::trk_feature_out);
     help_row("--point x,y", H::trk_point);
     help_row("--neg-point x,y", H::trk_neg_point);
     help_row("--object", H::trk_object);
@@ -115,15 +115,18 @@ void usage() {
                  "--point 700,300\n"
                  "                                --object --point 120,500\n");
     help_row("", H::trk_at_frame_example);
+    help_row("--mask-mode <m>", H::trk_mask_mode);
     help_row("--detect-every <n>", H::trk_detect_every);
     help_row("--memory-frames <n>", H::trk_memory_frames);
     help_row("--max-frames <n>", H::trk_max_frames);
+    help_row("--max-size <n>", H::mask_max_size);
     help_row("--out <dir>", H::trk_out);
     help_row("--detector <id|file>", H::opt_detector);
     help_row("--keep-prompted", H::trk_keep_prompted);
     help_row("--remove-prompted", H::trk_remove_prompted);
     help_row("--dilate-ratio <f>", H::mask_dilate);
     help_row("--overlay", H::trk_overlay);
+    help_row("--worker-devices <uuid,...>", H::trk_worker_devices);
     std::fprintf(stderr, "\n");
 
     line("mask <images> [options]");
@@ -158,13 +161,12 @@ void usage() {
     std::fprintf(stderr, "%s --device <index|name|auto|uuid:hex>  --vram  "
                          "--profile  --validate  --img-size <n>\n",
                  H::label_common.get());
-    help_row("--max-size <n>", H::common_max_size);
     help_row("--image-gamut <name>", H::common_image_gamut);
     help_row("--image-linear / --no-image-linear", H::common_image_linear);
     help_row("--image-exposure auto|<stops>", H::common_image_exposure);
     std::fprintf(stderr,
                  "%s SS_NN_LOG=0..3  SS_VK_DEVICE  SS_PROFILE=1\n"
-                 "             SS_VK_VALIDATION=1  SS_NN_DEBUG_SYNC=1\n",
+                 "             SS_VK_VALIDATION=1  SS_NN_DEBUG_SYNC=1  SS_WORKERS_PER_GPU\n",
                  H::label_environment.get());
 }
 
@@ -185,9 +187,10 @@ bool parse_floats(const char* s, float* out, int n) {
 
 struct Options {
     std::string command;
-    std::string model, image, frames, out_dir, text, neg_text, video_path;
+    std::string model, image, frames, out_dir, text, neg_text, feature_text, video_path;
+    std::string worker_devices;        // `track`: canonical UUIDs, comma-separated
     std::string detector;
-    std::string feature_text, feature_model, feature_out;
+    std::string feature_model;         // sam::MaskOptions::feature_model
     bool refine_sky = false;           // sam::MaskOptions::refine_sky
     int  class_memory = 0;             // sam::MaskOptions::class_memory
     float detector_threshold = 0.3f;   // sam::MaskOptions, same default
@@ -209,10 +212,12 @@ struct Options {
     int max_frames = 0;
     int img_size = 0;
     int detect_every = 1, memory_frames = 0, max_size = 1600;
+    std::string mask_mode = "video";
 
     // The frames' colour space; they convert to sRGB before the model sees them.
     std::string image_gamut;
     std::optional<bool> image_is_linear;   // unset: the file's own declaration
+    std::string image_exposure_text;       // as given, for worker recipes
     colorspace::Exposure image_exposure;
 
     // `mask`
@@ -254,16 +259,18 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--image-linear") o.image_is_linear = true;
         else if (a == "--no-image-linear") o.image_is_linear = false;
         else if (a == "--image-exposure" &&
-                 colorspace::parse_exposure(next("--image-exposure"), o.image_exposure)) {}
+                 colorspace::parse_exposure(o.image_exposure_text = next("--image-exposure"),
+                                            o.image_exposure)) {}
         else if (a == "--frames") o.frames = next("--frames");
         else if (a == "--out") o.out_dir = next("--out");
         else if (a == "--text") o.text = next("--text");
         else if (a == "--neg-text") o.neg_text = next("--neg-text");
         else if (a == "--feature-text") o.feature_text = next("--feature-text");
         else if (a == "--feature-model") o.feature_model = next("--feature-model");
-        else if (a == "--feature-out") o.feature_out = next("--feature-out");
         else if (a == "--refine-sky") o.refine_sky = true;
         else if (a == "--class-memory") o.class_memory = std::max(0, std::atoi(next("--class-memory")));
+        else if (a == "--worker-devices") o.worker_devices = next("--worker-devices");
+        else if (a == "--mask-mode") o.mask_mode = next("--mask-mode");
         else if (a == "--detect-every") o.detect_every = std::atoi(next("--detect-every"));
         else if (a == "--memory-frames") o.memory_frames = std::atoi(next("--memory-frames"));
         else if (a == "--max-size") o.max_size = std::atoi(next("--max-size"));
@@ -411,11 +418,13 @@ sam::MaskOptions mask_options(const Options& o) {
     const bool subject = birefnet::find_model_source(o.model) || birefnet::is_checkpoint(o.model);
     // BiRefNet's mask IS the subject, so keeping it is what a bare run means.
     mo.keep_prompted = o.keep.value_or(subject);
-    if (subject && (!o.text.empty() || !o.neg_text.empty() || !o.seeds.empty()))
+    if (subject && (!o.text.empty() || !o.neg_text.empty() || !o.feature_text.empty() ||
+                    !o.seeds.empty()))
         std::fprintf(stderr, "%s\n", format(cmsg::sam_subject_no_prompt, {o.model}).c_str());
     mo.threshold = o.threshold;
     mo.nms = o.nms;
     mo.dilate_ratio = o.dilate_ratio;
+    mo.video = o.mask_mode != "image";
     mo.detect_every = o.detect_every;
     mo.memory_frames = o.memory_frames;
     mo.max_size = o.max_size;
@@ -545,129 +554,91 @@ int cmd_track(const Options& o) {
     if (o.max_frames > 0 && (int)files.size() > o.max_frames)
         files.resize((size_t)o.max_frames);
 
-    // The mask policy -- several concepts, negatives that carve back out, and
-    // which side of the mask is white -- lives in sam/Masking.h, shared with
-    // `extract` and with the GUI so none of the three can disagree.
-    const sam::MaskOptions mo = mask_options(o);
+    // The mask policy lives in sam/Masking.h and the loop in app/MaskFrames.h,
+    // both shared with the dataset screen, so the two cannot disagree.
+    app::MaskFramesJob job;
+    job.mask = mask_options(o);
+    job.gamut = o.image_gamut;
+    job.linear = o.image_is_linear;
+    job.exposure = o.image_exposure_text;
+    job.train = app::mask_has_target(job.mask);
+    job.features = app::mask_has_features(job.mask);
+    const bool write = !o.out_dir.empty();
+    for (size_t f = 0; f < files.size(); ++f) {
+        char name[32];
+        std::snprintf(name, sizeof name, "frame_%05zu.png", f);
+        job.frames.push_back({files[f], write ? fs::path(o.out_dir) / name : fs::path(),
+                              (int64_t)f, write && !o.overlay});
+    }
+    if (write) fs::create_directories(o.out_dir, ec);
 
-    sam::Masker masker;
-    std::string error;
-    if (!masker.init(mo, error)) {
+    // Children only pay off when there are masks to write; the overlay is
+    // drawn in process.
+    if (write && !o.overlay) {
+        try {
+            const unsigned copies = app::workers_per_gpu();
+            std::string csv = o.worker_devices;
+            if (copies > 1 && csv.empty()) {
+                std::string why;
+                if (!sam::freeze_device(o.device, why, o.validate, o.profile)) {
+                    std::fprintf(stderr, "%s\n", format(cmsg::error_line, {why}).c_str());
+                    return 1;
+                }
+                csv = nn::configured_device_selector();
+            }
+            job.workers = app::expand_worker_devices(app::parse_worker_devices(csv), copies);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "%s\n", format(cmsg::error_line, {e.what()}).c_str());
+            return 2;
+        }
+        job.scratch = fs::path(o.out_dir) / ".spirula-mask-attempts";
+    }
+
+    app::MaskFramesSinks sinks;
+    sinks.log = [](const std::string& line) { std::fprintf(stderr, "%s\n", line.c_str()); };
+    sinks.warn = sinks.log;
+    sinks.done = [&](const app::MaskFrameDone& d) {
+        char pct[16];
+        std::snprintf(pct, sizeof pct, "%.1f", 100.0 * d.kept);
         std::fprintf(stderr, "%s\n",
-                     format(cmsg::error_line, {error}).c_str());
+                     format(cmsg::sam_frame_line,
+                            {(long long)d.index, fs::path(files[d.index]).filename().string(),
+                             pct}).c_str());
+    };
+    if (write && o.overlay)
+        sinks.overlay = [&](size_t k, const nn::Image& image, const sam::Result& r) {
+            sam::save_overlay_png(image, r, job.frames[k].output.string());
+        };
+    sinks.report = [&](sam::Masker& masker) {
+        if (o.show_vram)
+            std::fprintf(stderr, "VRAM:\n%s", masker.session().vramReport().c_str());
+        if (o.profile) masker.session().printProfile();
+    };
+
+    app::MaskFramesStats stats;
+    std::string error;
+    const double t_all = nn::now_ms();
+    const bool ok = app::mask_frames(job, sinks, error, &stats);
+    if (!job.scratch.empty()) fs::remove(job.scratch, ec);   // only once empty
+    if (!ok) {
+        std::fprintf(stderr, "%s\n", format(cmsg::error_line, {error}).c_str());
         return 1;
     }
-
-    // Neither reading the next frame nor writing the last mask needs the GPU,
-    // and together they are about a third of a frame -- see app/WriterPool.h.
-    app::WriterPool writers;
-    // The way up the model was trained on, with the turn kept so the mask goes
-    // back in the frame the file stores (app/FrameLook.h), and the masker's
-    // downscale; YOLO's canvas as well left this thread behind the masking.
-    struct Loaded {
-        nn::Image img;
-        sfm::ExifTransform turn;
-        std::shared_ptr<const sam::Masker::Prepared> prep;
-    };
-    std::future<Loaded> ahead;
-    auto load_at = [&](size_t i) {
-        return std::async(std::launch::async,
-                          [&masker, p = files[i], g = o.image_gamut, l = o.image_is_linear,
-                           e = o.image_exposure] {
-                              Loaded out;
-                              out.img = app::load_upright(p, g, l, e, out.turn);
-                              if (!out.img.empty()) out.prep = masker.prepare(out.img);
-                              return out;
-                          });
-    };
-    if (!files.empty()) ahead = load_at(0);
-
-    double t_load = 0, t_track = 0, t_write = 0;
-    const double t_all = nn::now_ms();
-    for (size_t f = 0; f < files.size(); ++f) {
-        double t0 = nn::now_ms();
-        Loaded loaded = ahead.get();
-        nn::Image frame = std::move(loaded.img);
-        if (f + 1 < files.size()) ahead = load_at(f + 1);
-        t_load += nn::now_ms() - t0;
-        if (frame.empty()) continue;
-
-        t0 = nn::now_ms();
-        sam::Mask mask, features;
-        sam::Result r;
-        const bool want_features = !o.feature_out.empty() && masker.hasFeatureMask();
-        if (!masker.run(frame, mask, o.overlay ? &r : nullptr, (int64_t)f,
-                        want_features ? &features : nullptr, loaded.prep.get())) {
-            std::fprintf(stderr, "%s\n",
-                         format(cmsg::error_line, {masker.lastError()}).c_str());
-            return 1;
-        }
-        t_track += nn::now_ms() - t0;
-        t0 = nn::now_ms();
-
-        size_t white = 0;
-        for (uint8_t v : mask.data) white += (v > 127) ? 1 : 0;
-        {
-            char pct[16];
-            std::snprintf(pct, sizeof pct, "%.1f",
-                          100.0 * (double)white /
-                              (double)std::max<size_t>(mask.data.size(), 1));
-            std::fprintf(stderr, "%s\n",
-                         format(cmsg::sam_frame_line,
-                                {(long long)f,
-                                 fs::path(files[f]).filename().string(),
-                                 pct}).c_str());
-        }
-        if (!o.out_dir.empty()) {
-            std::error_code dec;
-            fs::create_directories(o.out_dir, dec);
-            char path[512];
-            std::snprintf(path, sizeof path, "%s/frame_%05zu.png", o.out_dir.c_str(), f);
-            if (o.overlay) {
-                sam::save_overlay_png(frame, r, path);
-            } else {
-                app::turn_pixels(app::inverse_turn(loaded.turn), 1, mask.data,
-                                 mask.width, mask.height);
-                app::WriteJob wj;
-                wj.mask = std::move(mask);
-                wj.path = path;
-                writers.submit(std::move(wj));
-            }
-        }
-        if (want_features && !features.data.empty()) {
-            std::error_code dec;
-            fs::create_directories(o.feature_out, dec);
-            char path[512];
-            std::snprintf(path, sizeof path, "%s/frame_%05zu.png", o.feature_out.c_str(), f);
-            app::turn_pixels(app::inverse_turn(loaded.turn), 1, features.data, features.width,
-                             features.height);
-            app::WriteJob wj;
-            wj.mask = std::move(features);
-            wj.path = path;
-            writers.submit(std::move(wj));
-        }
-        t_write += nn::now_ms() - t0;
-    }
-    writers.finish();
     const double total = nn::now_ms() - t_all;
     const double n = (double)files.size();
-    {
-        auto ms = [](double v) {
-            char b[32];
-            std::snprintf(b, sizeof b, "%.0f", v);
-            return std::string(b);
-        };
-        char secs[32];
-        std::snprintf(secs, sizeof secs, "%.1f", total / 1000.0);
-        std::fprintf(stderr, "%s\n",
-                     format(cmsg::sam_track_summary,
-                            {(long long)files.size(), secs, ms(total / n),
-                             ms(t_load / n), ms(t_track / n),
-                             ms(t_write / n)}).c_str());
-    }
-    if (o.show_vram)
-        std::fprintf(stderr, "VRAM:\n%s", masker.session().vramReport().c_str());
-    if (o.profile) masker.session().printProfile();
+    auto ms = [&](double v) {
+        if (!job.workers.empty()) return std::string("-");
+        char b[32];
+        std::snprintf(b, sizeof b, "%.0f", v);
+        return std::string(b);
+    };
+    char secs[32], per[32];
+    std::snprintf(secs, sizeof secs, "%.1f", total / 1000.0);
+    std::snprintf(per, sizeof per, "%.0f", total / n);
+    std::fprintf(stderr, "%s\n",
+                 format(cmsg::sam_track_summary,
+                        {(long long)files.size(), secs, per, ms(stats.load_ms / n),
+                         ms(stats.model_ms / n), ms(stats.write_ms / n)}).c_str());
     return 0;
 }
 
@@ -715,7 +686,7 @@ int cmd_mask(const Options& o) {
     run.image_dir = o.frames;
     run.mask_dir = o.out_dir.empty() ? (root.parent_path() / "masks").string()
                                      : o.out_dir;
-    run.skip_dir = run.mask_dir;
+    run.skip_dirs = {run.mask_dir};
     run.replace = o.replace;
     run.dry_run = o.print_only;
     run.detect = o.border;
@@ -749,6 +720,11 @@ int cmd_mask(const Options& o) {
     sinks.resolved = [&](const std::string& rel, const app::FrameMask& fm,
                          const app::BorderDetect& d) {
         const std::string name = rel.empty() ? o.frames : rel;
+        // The fitted circle leads, as it once led the list.
+        std::vector<app::MaskShape> all;
+        if (fm.border) all.push_back(*fm.border);
+        all.insert(all.end(), fm.shapes.begin(), fm.shapes.end());
+        const std::string spelled = app::format_mask_shapes(all);
         if (run.stencil.detect_border && !d.found) {
             std::fprintf(stderr, "%s\n",
                          format(cmsg::sam_mask_no_border, {name}).c_str());
@@ -756,17 +732,15 @@ int cmd_mask(const Options& o) {
             char pct[16];
             std::snprintf(pct, sizeof pct, "%.1f", 100.0f * d.kept_fraction);
             std::fprintf(stderr, "%s\n",
-                         format(cmsg::sam_mask_found,
-                                {app::format_mask_shapes(fm.shapes), pct}).c_str());
+                         format(cmsg::sam_mask_found, {spelled, pct}).c_str());
         }
         // Machine-readable, so a script can feed it back through --shape.
         if (o.print_only) {
-            std::printf("%s\t%s\n", name.c_str(),
-                        app::format_mask_shapes(fm.shapes).c_str());
+            std::printf("%s\t%s\n", name.c_str(), spelled.c_str());
             return;
         }
         if (!preview_left.empty() && !fm.empty()) {
-            const auto groups = app::group_frames_by_camera(run.image_dir, run.skip_dir);
+            const auto groups = app::group_frames_by_camera(run.image_dir, run.skip_dirs);
             const auto it = groups.find(rel);
             if (it != groups.end() && !it->second.empty())
                 write_preview(it->second.front(), fm, preview_left,
@@ -862,6 +836,11 @@ int sam_cli_extract(int argc, char** argv);
 
 int spirula_sam_main(int argc, char** argv) {
     app::set_program_name(argc > 0 ? argv[0] : nullptr, "spirula sam");
+    if (argc == 3 && std::strcmp(argv[1], "--mask-worker") == 0) {
+        const int rc = app::mask_worker_main(argv[2]);
+        nn::shutdown();
+        return rc;
+    }
     if (argc >= 2 &&
         (std::strcmp(argv[1], "--help") == 0 ||
          std::strcmp(argv[1], "-h") == 0)) {

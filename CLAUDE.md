@@ -1,10 +1,7 @@
 # CLAUDE.md
 
-This project's instructions live in [AGENTS.md](AGENTS.md). Read that file.
+This project's instructions live in [AGENTS.md](AGENTS.md). Read that file **in full**.
 
-If you are an agent writing code here, the one section you are most likely to
-get wrong is **[Comments](AGENTS.md#comments--write-fewer-and-shorter)**. Read it before
-you write your first comment, not after the review.
+Read the [comment](AGENTS.md#comments--write-fewer-and-shorter) and [UI text](AGENTS.md#ui-text--keep-it-short) rules before editing source.
 
-(A real file rather than a symlink, so Windows checkouts without
-`core.symlinks` still get usable content.)
+(A real file rather than a symlink, so Windows checkouts without `core.symlinks` still get usable content.)

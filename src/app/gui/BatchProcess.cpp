@@ -3,20 +3,22 @@
 #include "app/gui/BatchProcess.h"
 
 #include "app/gui/StencilPreset.h"
+#include "app/gui/StencilRows.h"
 
 #include "app/AppPaths.h"
 #include "app/TrainerCore.h"
 #include "app/gui/SourceList.h"
 #include "app/gui/TrainPreset.h"
 #include "checkpoint/SplatPly.h"
+#include "core/AtomicFile.h"
 #include "data/Json.h"
 #include "data/JsonWrite.h"
+#include "data/RoiDocument.h"
 #include "i18n/catalog/Gui.h"
 #include "i18n/catalog/Log.h"
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <filesystem>
 #include <set>
 #include <stdexcept>
@@ -78,6 +80,11 @@ bool parse_override(const std::string& text, int lo, int hi, int* out) {
 
 bool is_set(const std::string& text) {
     return text.find_first_not_of(" \t") != std::string::npos;
+}
+
+bool valid_floater_override(const std::string& value) {
+    return value.empty() || value == "off" || value == "mild" || value == "moderate" ||
+           value == "strong";
 }
 
 // Which built-in a row's Dataset stage runs on. A row written before there
@@ -169,7 +176,8 @@ bool same_run(const BatchRun& a, const BatchRun& b) {
     if (a.preset.path != b.preset.path) return false;
     if (a.preset.path.empty() && a.preset.name != b.preset.name) return false;
     return a.cap_max == b.cap_max && a.sh_degree == b.sh_degree &&
-           a.iterations == b.iterations;
+           a.iterations == b.iterations && a.floater_suppression == b.floater_suppression &&
+           a.roi_region == b.roi_region;
 }
 
 bool same_train_work(const BatchRow& a, const BatchRow& b) {
@@ -288,7 +296,7 @@ std::vector<BatchTask> batch_plan(const std::vector<BatchRow>& rows) {
 
 
 BatchProgress batch_progress(const std::vector<BatchTask>& tasks, int current,
-                             double frac, double elapsed) {
+                             double frac, double elapsed, double runner_remaining) {
     BatchProgress p;
     p.total = (int)tasks.size();
     // What a finished task of each stage took, which is the only honest thing
@@ -316,15 +324,14 @@ BatchProgress batch_progress(const std::vector<BatchTask>& tasks, int current,
     for (int i = 0; i < (int)tasks.size(); i++) {
         const BatchTask& t = tasks[(size_t)i];
         if (i == current) {
-            // Its own runner knows best, except a dataset run, whose fraction
-            // counts steps rather than time: there a finished one's length wins.
-            // A task cannot be estimated to finish before now.
-            double rem = -1.0;
-            const double g = guess(t.stage);
-            if (t.stage == BatchStage::Dataset && stage_n[(int)t.stage] > 0)
-                rem = std::max(g - elapsed, 0.0);
-            else if (frac > 0.02 && frac < 1.0) rem = elapsed * (1.0 - frac) / frac;
-            else if (g > 0.0) rem = std::max(g - elapsed, 0.0);
+            double rem = runner_remaining;
+            if (rem < 0.0) {
+                const double g = guess(t.stage);
+                if (t.stage == BatchStage::Dataset && stage_n[(int)t.stage] > 0)
+                    rem = std::max(g - elapsed, 0.0);
+                else if (frac > 0.02 && frac < 1.0) rem = elapsed * (1.0 - frac) / frac;
+                else if (g > 0.0) rem = std::max(g - elapsed, 0.0);
+            }
             p.task_remaining = rem;
             if (rem < 0.0) known = false;
             else total += rem;
@@ -461,7 +468,7 @@ void check_dataset_stage(const BatchRow& row, const BatchCapabilities& caps,
     // A preset that pairs frames in video order, pointed at photographs: it
     // still runs, and it picks the wrong pairing strategy. The other way round
     // is ordinary -- a video's order is off unless asked for.
-    if (!row.sources.empty() && !row.dataset_preset.path.empty() && s.sfm.data_type == 1) {
+    if (!row.sources.empty() && !row.dataset_preset.path.empty() && s.videos_in_order) {
         bool any_video = false;
         for (const std::string& p : row.sources)
             any_video = any_video || (!fs::is_directory(p, ec) && is_video_path(p));
@@ -511,6 +518,25 @@ void check_train_stage(const BatchRow& row, const BatchCapabilities& caps,
         for (size_t i = 0; i < specs.size(); i++)
             if (!parse_override(specs[i].text, specs[i].lo, specs[i].hi, &scratch))
                 out.push_back(issue_of(*bad[i], kSt, true, specs[i].text));
+        if (!valid_floater_override(run.floater_suppression)) {
+            BatchIssue issue;
+            issue.raw = spirula::i18n::format(spirula::i18n::msg::log::err_bad_flag_value,
+                                              {"floater_suppression", run.floater_suppression});
+            issue.stage = kSt;
+            issue.fatal = true;
+            out.push_back(std::move(issue));
+        }
+        if (!made_here && !run.roi_region.empty() && fs::is_directory(row.dataset, ec)) {
+            const spirula::RoiChoice roi = spirula::resolve_roi_setting(run.roi_region, row.dataset);
+            if (!roi.path.empty() && !fs::is_regular_file(roi.path, ec)) {
+                BatchIssue issue;
+                issue.raw = spirula::i18n::format(spirula::i18n::msg::log::roi_file_missing,
+                                                  {roi.path});
+                issue.stage = kSt;
+                issue.fatal = true;
+                out.push_back(std::move(issue));
+            }
+        }
 
         const BatchPreset& p = run.preset;
         TrainConfig cfg;
@@ -528,7 +554,7 @@ void check_train_stage(const BatchRow& row, const BatchCapabilities& caps,
         }
         // Everything the trainer refuses outright, asked before the queue has
         // spent an hour getting to this row.
-        if (std::string what = spirula::train_config_unsupported(cfg); !what.empty())
+        if (std::string what = spirula::train_config_error(cfg); !what.empty())
             out.push_back(issue_of(msg::chk_unsupported, kSt, true, what));
         // A missing image folder is a warning, not an error: the COLMAP and
         // Nerfstudio parsers both index images by what the reconstruction
@@ -672,7 +698,8 @@ std::vector<BatchIssue> batch_check_row(const BatchRow& row,
 bool batch_build_dataset_job(const BatchRow& row, const std::string& ffmpeg_exe,
                              std::vector<PrepInput>& sources,
                              DatasetSettings& settings, std::string& workspace,
-                             std::string& error) {
+                             std::string& error,
+                             const app::Pano360BuiltinGate& builtin) {
     sources.clear();
     settings = DatasetSettings{};
     const bool from_file = !row.dataset_preset.path.empty();
@@ -686,7 +713,7 @@ bool batch_build_dataset_job(const BatchRow& row, const std::string& ffmpeg_exe,
     }
     for (const std::string& p : row.sources)
         sources.push_back(make_source(p, settings.use_found_masks));
-    probe_sources(sources, ffmpeg_exe);
+    probe_sources(sources, ffmpeg_exe, builtin);
 
     if (!from_file) {
         // The capture's own answers first and the built-in over them, so a
@@ -707,12 +734,12 @@ bool batch_build_dataset_job(const BatchRow& row, const std::string& ffmpeg_exe,
         DatasetSettings capture;
         apply_capture_defaults(sources, capture.sfm, capture.colmap);
         app::Pano360Options& pano = settings.sfm.prep.pano;
+        apply_pano_read(sources, pano);
         if (!any_pano360(sources)) {
             pano.mode = app::Pano360Mode::Off;
         } else {
             if (pano.mode == app::Pano360Mode::Off)
                 pano.mode = capture.sfm.prep.pano.mode;
-            if (pano.size <= 0) reset_pano_size(sources, pano);
             settings.sfm.camera_mode = capture.sfm.camera_mode;
             settings.colmap.camera_mode = capture.colmap.camera_mode;
         }
@@ -732,12 +759,29 @@ bool batch_build_dataset_job(const BatchRow& row, const std::string& ffmpeg_exe,
         }
     }
     // A row has no Sequential switch to tick: a preset captured as video is it.
-    for (PrepInput& in : sources) in.sequential = in.is_video && settings.sfm.data_type == 1;
+    for (PrepInput& in : sources) in.sequential = in.is_video && settings.videos_in_order;
     resolve_source_lenses(sources, settings.sfm, settings.colmap);
     assign_source_subdirs(sources);
     refresh_subcameras(sources);
     guess_source_rigs(sources, /*force=*/false);
     normalize_source_lenses(sources, settings.sfm.camera_model);
+    // No table meets these rows, so each dual lens's shared circle starts here.
+    if (settings.border_enable) {
+        std::vector<std::vector<std::string>> keys;
+        std::vector<std::string> setups;
+        for (const PrepInput& in : sources) {
+            keys.push_back(stencil_cameras(settings.sfm.prep, in));
+            int w = 0, h = 0;
+            LensCamera cam;
+            if (is_dual_lens(in)) {
+                source_pixel_size(in, ffmpeg_exe, w, h);
+                if (in.is_video) cam = lens_camera(in.path);
+            }
+            setups.push_back(lens_setup(in, w, h, cam));
+        }
+        settle_follow(sources, stencil_rows(keys), setups);
+        apply_lens_borders(sources, settings.sfm.prep.pano);
+    }
 
     workspace = batch_dataset_workspace(row);
     if (workspace.empty()) {
@@ -753,7 +797,8 @@ bool batch_build_train_config(const BatchRow& row, int variant,
                               const std::string& image_dir,
                               const std::string& mask_dir, bool mask_flipped,
                               TrainConfig& cfg, std::string& preset_base,
-                              std::string& error) {
+                              std::string& error,
+                              std::set<std::string>* touched_fields) {
     const BatchRun run = batch_run_of(row, variant);
 
     std::set<std::string> touched;
@@ -767,6 +812,7 @@ bool batch_build_train_config(const BatchRow& row, int variant,
         cfg.partition = row.partition;
         cfg.partition_part = row.partition_part;
     }
+    if (!run.roi_region.empty()) cfg.roi_region = run.roi_region;
     cfg.output_dir_prefix = row.output_dir.empty()
                                 ? (fs::path(dataset) / "outputs").string()
                                 : row.output_dir;
@@ -792,10 +838,22 @@ bool batch_build_train_config(const BatchRow& row, int variant,
         cfg.*o.field = v;
         touched.insert(o.flag);
     }
+    if (!valid_floater_override(run.floater_suppression)) {
+        error = spirula::i18n::format(spirula::i18n::msg::log::err_bad_flag_value,
+                                       {"floater_suppression", run.floater_suppression});
+        return false;
+    }
+    if (!run.floater_suppression.empty()) {
+        cfg.floater_suppression = run.floater_suppression;
+        touched.insert("floater_suppression");
+    }
 
     // The same resolution order the trainer screen uses, so a run trains with
     // the values the options editor would have shown for this preset.
-    train_resolve_macros(cfg, touched);
+    TrainConfig macro_base;
+    train_apply_preset(macro_base, preset_base);
+    train_resolve_macros(cfg, touched, nullptr, &macro_base);
+    if (touched_fields) *touched_fields = touched;
     return true;
 }
 
@@ -833,13 +891,15 @@ bool batch_build_mesh_job(const BatchRow& row, const std::string& model,
 
 namespace {
 
-// The three overrides, wherever a file spells them. They sat on the row
-// before they sat on the run, and a queue written then still loads.
+// Row-level overrides keep queues written before per-run settings readable.
 void read_overrides(const JsonValue& j, BatchRun& run) {
     if (const JsonValue* v = j.find("cap_max")) run.cap_max = v->as_string();
     if (const JsonValue* v = j.find("sh_degree")) run.sh_degree = v->as_string();
     if (const JsonValue* v = j.find("num_iterations"))
         run.iterations = v->as_string();
+    if (const JsonValue* v = j.find("floater_suppression"))
+        run.floater_suppression = v->as_string();
+    if (const JsonValue* v = j.find("roi_region")) run.roi_region = v->as_string();
 }
 
 BatchRow read_row(const JsonValue& j) {
@@ -927,8 +987,7 @@ std::vector<BatchRow> load_batch_list() {
             }
         }
     } catch (const std::exception&) {
-        // No list yet, or one a crash left half-written. Starting empty is the
-        // only useful answer either way.
+        // A missing or unreadable list starts empty.
     }
     return out;
 }
@@ -969,6 +1028,8 @@ void save_batch_list(const std::vector<BatchRow>& rows) {
             w.field("cap_max", run.cap_max);
             w.field("sh_degree", run.sh_degree);
             w.field("num_iterations", run.iterations);
+            w.field("floater_suppression", run.floater_suppression);
+            w.field("roi_region", run.roi_region);
             w.field("mesh", run.mesh);
             w.end();
         }
@@ -983,11 +1044,32 @@ void save_batch_list(const std::vector<BatchRow>& rows) {
     w.end();
     w.end();
 
-    FILE* f = std::fopen(batch_list_path().c_str(), "wb");
-    if (!f) return;
     const std::string text = w.str();
-    std::fwrite(text.data(), 1, text.size(), f);
-    std::fclose(f);
+    const auto path = batch_list_path();
+    try {
+        spirula::AtomicOutputFile file(spirula::resolve_output_symlink(path), 0);
+        file.stream().write(text.data(), static_cast<std::streamsize>(text.size()));
+        file.close_checked();
+        file.commit();
+    } catch (const std::exception& e) {
+        throw std::runtime_error(path + ": " + e.what());
+    }
+}
+
+bool BatchSaveState::save(const std::vector<BatchRow>& rows) noexcept {
+    try {
+        save_batch_list(rows);
+        error_.clear();
+        state_ = State::Clean;
+        return true;
+    } catch (const std::exception& e) {
+        try { error_ = e.what(); }
+        catch (...) { error_.clear(); }
+    } catch (...) {
+        error_.clear();
+    }
+    state_ = State::Failed;
+    return false;
 }
 
 }  // namespace gui

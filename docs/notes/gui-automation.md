@@ -39,8 +39,8 @@ same in all thirteen languages, and it is a name a person can read.
 
 ```
 $ python3 tools/guictl.py tree -q open
-home_open_dataset     Open a Dataset...        800,264  ##host/##home_...
-home_open_splat       View a Trained Model     800,348  ##host/##home_...
+home_open_dataset     Open a Dataset...        512,394  ##host/##main_.../##home_...
+home_open_splat       Open a Model or Reco...  767,394  ##host/##main_.../##home_...
 $ python3 tools/guictl.py click home_open_splat
 ```
 
@@ -117,7 +117,7 @@ sharing an id.
 
 | | |
 |---|---|
-| `/ui/state` | frame counter, item count, queue depth, display and framebuffer size, plus what `GuiApp::state_json()` reports: screen, training phase and step, whether a dialog is open, how many models are loaded. `app_ready` is false until that half exists; `launch` waits for it |
+| `/ui/state` | frame counter, item count, queue depth, display and framebuffer size, plus what `GuiApp::state_json()` reports: screen, where Back goes (`back_to`, `history`, `viewer_mode`), training phase and step, whether a dialog is open, how many models are loaded. `app_ready` is false until that half exists; `launch` waits for it |
 | `/ui/tree` | the widgets of the last finished frame: `q=` substring, `window=`, `named=0` to include unnamed items |
 | `/ui/click` | `button=` 0/1/2, `double=1`, `settle=` |
 | `/ui/move` | hover, for tooltips and hover-only state |
@@ -145,6 +145,21 @@ Repeat with a fresh dataset and only a quarter turn, keeping every point and
 camera. The trainer must reload the saved orientation and turn auto-level off
 even though its framing key's path and element counts are unchanged. Saving
 a copy elsewhere must leave the original dataset's trainer preview alone.
+
+## Imported masks and camera drawing
+
+For issue #338, open photos in `images/cam0/` and `images/cam1/`, with
+matching `masks/cam0/image.jpg.png` and `masks/cam1/image.jpg.png` files.
+**Correct Masks** must show the same masked pixels as the source preview;
+the existing files must not be counted as absent. Saving and reopening must
+keep the corrections on those filenames.
+
+Turn off **Use the masks found next to the photos**, enable **Remove fixed
+areas of the frame**, and choose **Draw...** on `cam1`. The panel must show
+`cam1` with **Separate areas for each camera** checked. Draw a box, save the
+set, and visit `cam0` with the frame slider: it must have no box. The saved
+set must contain only the `cam1` SVG with `data-camera="cam1"`. Reopening
+**Draw...** on either row must select that row's camera.
 
 ## As an MCP server
 

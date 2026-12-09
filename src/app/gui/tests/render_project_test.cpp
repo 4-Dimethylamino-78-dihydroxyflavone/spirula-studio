@@ -2,14 +2,17 @@
 // trajectory through its keys, holds, eased ends, constant speed, C2 joins
 // and closed loops; when each key is passed; the lens arithmetic and its
 // glide between keys; per-key looks; a project's JSON round trip; moved-
-// project copies; and a GIF read back through a decoder of its own.
+// project copies; a GIF read back through a decoder of its own; and how a
+// panorama's axes turn into the scene's.
 
 #include "app/gui/render/FlightFit.h"
 #include "app/gui/render/GifWriter.h"
 #include "app/gui/render/LensPresets.h"
+#include "app/gui/render/Panorama.h"
 #include "app/gui/render/RenderProject.h"
 #include "app/gui/render/Trajectory.h"
 #include "app/gui/render/TransitionFx.h"
+#include "checkpoint/BackgroundExport.h"
 #include "data/DatasetParser.h"
 
 #include <cstddef>
@@ -137,7 +140,7 @@ void test_aim_and_lens() {
 
     Lens l;
     bool fov_ok = true;
-    for (Projection pr : {Projection::Perspective, Projection::Fisheye, Projection::Equisolid})
+    for (Projection pr : {Projection::Perspective, Projection::Fisheye, Projection::Equisolid, Projection::Orthographic})
         for (double fov : {30.0, 90.0, 150.0}) {
             l.projection = pr;
             lens_set_fov(l, fov);
@@ -158,6 +161,47 @@ void test_aim_and_lens() {
     z.motion.ease = false;
     const Trajectory zt(z);
     check(std::fabs(zt.at(1.0).lens.focal - 2.0) < 0.2, "halfway through a zoom is near the geometric mean");
+}
+
+void test_orthographic_lens() {
+    RenderProject p;
+    p.keys = {key(0, 0, 0, 0), key(1, 0, 0, -1), key(2, 0, 0, -2)};
+    p.motion.ease = false;
+    p.motion.curve = Curve::Linear;
+    for (int i : {0, 2}) {
+        auto& k = p.keys[(size_t)i];
+        k.own_lens = true;
+        k.lens.projection = Projection::Orthographic;
+        lens_set_fov(k.lens, 90);
+        k.lens.ortho_distance = i == 0 ? 2.0 : 8.0;
+    }
+    const Lens middle = p.lens_at(1);
+    const CameraState frame = Trajectory(p).at(1.0);
+    float intr[4], scaled[4];
+    lens_intrinsics(frame.lens, 800, 600, intr);
+    lens_intrinsics(frame.lens, 800, 600, scaled, 3.0);
+    check(middle.projection == Projection::Orthographic && std::abs(middle.ortho_distance - 4) < 1e-9 &&
+          std::abs(frame.lens.ortho_distance - 4) < 1e-9 && std::abs(intr[0] - 100) < 1e-5 &&
+          intr[0] == intr[1] && intr[2] == 400 && intr[3] == 300 && scaled[0] == 300,
+          "orthographic zoom interpolates and converts world units to renderer units");
+    const auto saved = project_from_json(project_to_json(p));
+    check(saved.keys[0].lens == p.keys[0].lens && saved.keys[2].lens == p.keys[2].lens,
+          "orthographic projection and framing survive a project round trip");
+    spirula::Sim3 move;
+    move.s = 3.0;
+    transform_project(p, move);
+    lens_intrinsics(Trajectory(p).at(1).lens, 800, 600, scaled);
+    check(std::abs(scaled[0] * move.s - intr[0]) < 1e-5,
+          "scaling a project preserves its orthographic framing");
+    p.keys[2].lens.projection = Projection::Perspective;
+    check(Trajectory(p).at(1.5).lens.projection == Projection::Orthographic &&
+          Trajectory(p).at(2).lens.projection == Projection::Perspective,
+          "orthographic projection changes at the keyframe");
+    Lens distorted = middle;
+    distorted.tier = 2;
+    distorted.dist[0] = -10;
+    check(!lens_needs_ut(distorted, 800, 600) && resolve_primitive("", "3dgs", distorted, 800, 600) == "3dgs",
+          "orthographic export uses the native 3DGS forward path");
 }
 
 void test_json_and_moves() {
@@ -196,6 +240,39 @@ void test_json_and_moves() {
         "\"output\":{\"image_format\":\"png\",\"transparent\":true}}");
     check(old.motion.curve == Curve::CatmullRom && old.output.format == ImageFormat::PngAlpha,
           "an older project keeps its curve and its transparency");
+    auto backdrop_of = [](const char* fields) {
+        return project_from_json(std::string("{\"format\":\"spirula-render\",\"version\":1") +
+                                 fields + "}").backdrop;
+    };
+    check(backdrop_of("") == (int)Backdrop::Sky &&
+              backdrop_of(",\"background\":[0,0,0]") == (int)Backdrop::Sky &&
+              backdrop_of(",\"background\":[1,1,1]") == (int)Backdrop::Colour &&
+              backdrop_of(",\"background\":[0,0,0],\"backdrop\":\"colour\"") == (int)Backdrop::Colour &&
+              backdrop_of(",\"background\":[1,1,1],\"backdrop\":\"sky\"") == (int)Backdrop::Sky,
+          "an older project's black is the sky and any other colour that colour");
+    RenderProject bp;
+    bp.backdrop = (int)Backdrop::Colour;
+    bp.background_image = "pano.exr";
+    const RenderProject bq = project_from_json(project_to_json(bp));
+    check(bq.backdrop == (int)Backdrop::Colour && bq.background_image == "pano.exr",
+          "a black colour backdrop and its image survive the JSON round trip");
+    {
+        RenderProject up;
+        up.background_image = "sky.png";
+        up.background_heading = 137.0f;
+        const RenderProject back = project_from_json(project_to_json(up));
+        check(std::fabs(back.background_heading - 137.0f) < 1e-3,
+              "the panorama's heading survives the JSON round trip");
+        RenderProject dflt;
+        dflt.background_image = "sky.png";
+        const RenderProject dback = project_from_json(project_to_json(dflt));
+        check(dback.background_heading == 0.0f, "an unset panorama keeps heading 0");
+        const RenderProject wrap = project_from_json(
+            std::string("{\"format\":\"spirula-render\",\"version\":1,")
+            + "\"background_heading\":-90}");
+        check(std::fabs(wrap.background_heading - 270.0f) < 1e-3,
+              "a negative heading wraps into 0..360");
+    }
     check(project_to_json(project_from_json(project_to_json(q))) == project_to_json(q),
           "and, once read, writes back byte for byte");
 
@@ -664,9 +741,11 @@ void test_auto_primitive() {
               resolve_primitive("", "3dgs", pin, 1920, 1080) == "3dgs" &&
               resolve_primitive("", "mip", pin, 1920, 1080) == "mip" &&
               resolve_primitive("", "3dgut", pin, 1920, 1080) == "3dgs" &&
-              resolve_primitive("mip", "3dgs", sphere, 1920, 960) == "mip",
-          "the automatic primitive: 3DGUT for the lens that needs it, else as trained; "
-          "a chosen one stays");
+              resolve_primitive("mip", "3dgs", sphere, 1920, 960) == "mip" &&
+              resolve_primitive("", "2dgs", folding, 1920, 1080) == "2dgs" &&
+              resolve_primitive("3dgs", "2dgs", pin, 1920, 1080) == "3dgs",
+          "the automatic primitive: 2DGS as trained, else 3DGUT for the lens that needs it, "
+          "else as trained; a chosen one stays");
 }
 
 // Who is on screen when, and how far each is through its way in or out.
@@ -1021,10 +1100,77 @@ void test_gif() {
 
 }  // namespace
 
+// Each choice of axes as rows; Spirula's two sky layouts of one sky must
+// sample the same direction at any up and heading.
+void test_panorama_axes() {
+    const double A[9] = {-1, 0, 0, 0, 0, 1, 0, -1, 0};  // equirect_dir's y_up, inverted
+    auto near9 = [](const double* a, const double* b) {
+        for (int i = 0; i < 9; i++)
+            if (std::fabs(a[i] - b[i]) > 1e-9) return false;
+        return true;
+    };
+    auto apply = [](const double* m, const double v[3], double o[3]) {
+        for (int r = 0; r < 3; r++) o[r] = m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2];
+    };
+    const double z[3] = {0, 0, 1}, I[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    const double At[9] = {A[0], A[3], A[6], A[1], A[4], A[7], A[2], A[5], A[8]};
+    double y2z[9], z2y[9], same[9];
+    panorama_rows(PanoramaAxes::YUpToZUp, z, 0.0, y2z);
+    panorama_rows(PanoramaAxes::ZUpToYUp, z, 0.0, z2y);
+    panorama_rows(PanoramaAxes::Unchanged, z, 0.0, same);
+    check(near9(y2z, A) && near9(z2y, At) && near9(same, I),
+          "on a Z-up scene the choices are Spirula's Y-up layout, its inverse and none");
+    const double ups[][3] = {{0, 0, 1}, {0, -1, 0}, {0.3, 0.2, 0.9}, {1, 0, 0}, {0, 0, -1}};
+    bool top_on_up = true, layouts_agree = true, heading_keeps_up = true;
+    for (const auto& up : ups)
+        for (double h : {0.0, 45.0, 200.0}) {
+            double a[9], b[9], t[3], u[3], pre[9];
+            panorama_rows(PanoramaAxes::YUpToZUp, up, h, a);
+            panorama_rows(PanoramaAxes::Unchanged, up, h, b);
+            const double n = std::sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]);
+            for (int k = 0; k < 3; k++) u[k] = up[k] / n;
+            apply(a, u, t);
+            top_on_up &= std::fabs(t[0]) < 1e-9 && std::fabs(t[1] - 1.0) < 1e-9 && std::fabs(t[2]) < 1e-9;
+            for (int r = 0; r < 3; r++)
+                for (int k = 0; k < 3; k++)
+                    pre[r * 3 + k] = At[r * 3] * a[k] + At[r * 3 + 1] * a[3 + k] + At[r * 3 + 2] * a[6 + k];
+            layouts_agree &= near9(pre, b);
+            double c[9], tc[3], t0[3];
+            panorama_rows(PanoramaAxes::ZUpToYUp, up, h, c);
+            panorama_rows(PanoramaAxes::ZUpToYUp, up, 0.0, pre);
+            apply(c, u, tc);
+            apply(pre, u, t0);
+            heading_keeps_up &= std::fabs(tc[0] - t0[0]) + std::fabs(tc[1] - t0[1]) +
+                                    std::fabs(tc[2] - t0[2]) < 1e-9;
+        }
+    check(top_on_up, "Y-up to Z-up puts the top row on any up");
+    check(layouts_agree, "a training-axes sky and its Y-up copy sample alike at any up and heading");
+    check(heading_keeps_up, "the heading turns about up");
+    check(detected_axes(ckpt::SkyImageFrame::Training) == PanoramaAxes::Unchanged &&
+              detected_axes(ckpt::SkyImageFrame::YUp) == PanoramaAxes::YUpToZUp &&
+              detected_axes(ckpt::SkyImageFrame::Other) == PanoramaAxes::YUpToZUp,
+          "a file's frame picks its axes");
+
+    RenderProject p;
+    p.background_image = "sky.webp";
+    check(project_from_json(project_to_json(p)).background_axes == -1,
+          "unset axes stay what the file names");
+    for (int a = 0; a < kNumPanoramaAxes; a++) {
+        p.background_axes = a;
+        check(project_from_json(project_to_json(p)).background_axes == a,
+              "a chosen axes survives the JSON round trip");
+    }
+    check(project_from_json("{\"format\":\"spirula-render\",\"version\":1,"
+                            "\"background_axes\":\"sideways\"}").background_axes == -1,
+          "an unknown axes name is what the file names");
+}
+
 int main() {
+    test_panorama_axes();
     test_keys_are_hit();
     test_constant_speed();
     test_aim_and_lens();
+    test_orthographic_lens();
     test_json_and_moves();
     test_dataset_lenses();
     test_spline_is_c2();

@@ -14,6 +14,7 @@
 // (try_get_result, GUI frame loop).
 
 #include "data/DatasetParser.h"
+#include "data/CameraWire.h"
 
 #include <array>
 #include <atomic>
@@ -42,6 +43,16 @@ struct ViewerRenderConfig {
     // Splat colours are stored in a linear and/or wide-gamut space, so the
     // render is converted to sRGB before display and `rgb_raw` is offered.
     bool  color_space_on = false;
+    // A transparency-suppression draw: `rgb` shows its grey mean, or the base
+    // background when background_base_view, and `rgb_raw` the draw itself.
+    bool  background_draw_on = false;
+    bool  background_base_view = false;
+    // The model's SH degree (< 0 unknown) and spherical-beta lobes: with
+    // neither, the view-dependent `sh` buffer would be black.
+    int   sh_degree = -1;
+    int   sb_lobes = 0;
+    // A training session's densify score; a file's view would be all black.
+    bool  refinement_score = false;
     // Viewer-client c2w remap into the training frame.
     float train_frame_scale = 1.0f;
     std::array<float, 16> train_to_normalized{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
@@ -57,6 +68,9 @@ struct ViewerRenderConfig {
     // is false over a file, which has none, so those modes are not offered.
     dsparse::CenterTable centers{};
     bool center_cameras = false;
+    bool orbit_navigation = true;
+    bool focus_pivot = false;   // orbit about the camera-focus centre
+    std::vector<dsparse::CameraWireSegment> held_out_cameras;
 };
 
 struct ViewerHooks {
@@ -72,6 +86,14 @@ struct ViewerHooks {
     // "Render desired" flag: called with true synchronously from the
     // submitting thread, with false from the worker once the queue drains.
     std::function<void(bool)> set_render_pending;
+};
+
+// An equirectangular picture, RGBA8 display sRGB, row 0 the zenith; `key` is
+// unique per load, so a slot can tell whether it already holds it.
+struct ViewerBackgroundPicture {
+    std::vector<uint32_t> rgba;
+    int w = 0, h = 0;
+    uint64_t key = 0;
 };
 
 // One interactive render request. c2w is a row-major 3x4 camera-to-world in
@@ -102,6 +124,13 @@ struct ViewRequest {
     // pixel (render resolution), read from the ray-depth channel the render
     // already downloads -- no extra VRAM or render pass.
     int pick_px = -1, pick_py = -1;
+    // A scene viewer's fill over the model's sky: 1 `bg_color` (display sRGB),
+    // 2 `bg_picture`, `bg_rot` taking this request's frame into its. 0 frees
+    // the slot's copy of the picture; -1 (the sky) leaves it for its owner.
+    int bg_mode = -1;
+    float bg_color[3] = {0.0f, 0.0f, 0.0f};
+    std::shared_ptr<const ViewerBackgroundPicture> bg_picture;
+    float bg_rot[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
 
     // ---- per-request overrides of the static config ----
     // A viewer looking at a finished model can legitimately want to see it
@@ -141,6 +170,9 @@ struct ViewResult {
     // across submit/try_get_result: a client that stops polling for a while
     // would otherwise charge its own absence to the render.
     double secs = 0.0;
+    // A stochastic render of a still view that more frames of the same request
+    // would refine.
+    bool refining = false;
 };
 
 class RenderWorker {
@@ -166,15 +198,19 @@ public:
     // training frame; null for none.
     void set_region_overlay(std::shared_ptr<const spirula::RegionOverlay> ov);
 
-    // Viewable buffer keys for this config (the Python /buffers set; the
-    // distortion buffers appear only when a distortion regularizer is
-    // configured -- they cost full-resolution VRAM to produce).
-    std::vector<std::string> buffer_keys() const;
+    // viewer_buffer_keys of this worker's config.
+    std::vector<std::string> buffer_keys(const std::string& primitive = "") const;
 
 private:
     struct Impl;
     std::unique_ptr<Impl> _impl;
 };
+
+// Viewable buffer keys for `cfg`, rendered as `primitive` ("" = the config's),
+// whichever renderer draws them. Distortion buffers need a distortion
+// regularizer: they cost full-resolution VRAM to produce.
+std::vector<std::string> viewer_buffer_keys(const ViewerRenderConfig& cfg,
+                                            const std::string& primitive = "");
 
 // One-shot upload of the post-split camera table for frustum annotation +
 // thumbnails. Call after engine_setup_data_manager, before rendering with
@@ -185,16 +221,11 @@ float viewer_upload_cameras(const PostSplitCameras& post);
 // frame), for renderers that draw frusta without the engine.
 float viewer_camera_size_heuristic(const PostSplitCameras& post);
 
-// Unit ray direction (CV convention: x right, y down, z forward) for a
-// viewer pixel, u = (px - cx)/fx, v = (py - cy)/fy. Host port of
-// projection_utils generate_ray for the distortion-free display models
-// 0 pinhole / 1 fisheye-equidistant / 2 equisolid / 3 equirectangular;
-// false when the pixel is outside the model's domain.
+// Unit CV direction for u = (px-cx)/fx, v = (py-cy)/fy.
+// Orthographic origins are (u,v,0); false outside the model's domain.
 bool viewer_pixel_ray(int camera_model, float u, float v, float dir[3]);
 
-// Its inverse: a camera-space direction (need not be unit) to the same
-// normalized coordinates, false behind the model's horizon. Selecting in the
-// viewport is this run over every element, so the two must stay one pair.
+// Camera-space point to normalized image coordinates; false behind the horizon.
 bool viewer_ray_pixel(int camera_model, const float dir[3], float& u, float& v);
 
 // One-shot upload of the axes/grid overlay (engine_viewer_set_grid). The

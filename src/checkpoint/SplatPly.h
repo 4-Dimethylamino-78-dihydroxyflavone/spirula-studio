@@ -12,6 +12,8 @@
 #include "core/ColorBasis.h"
 
 #include <cstdint>
+#include <functional>
+#include <iosfwd>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +26,8 @@ struct SplatCloud {
     int64_t num = 0;
     int sh_degree = 0;               // 0 when the file carries no f_rest
     int sb_lobes = 0;                // 0 when it carries no sb_params
+    std::string primitive;
+    std::string region_camera_hash;
     std::vector<float> means;        // [num, 3]
     std::vector<float> quats;        // [num, 4]  (w, x, y, z)
     std::vector<float> scales;       // [num, 3]  log
@@ -42,11 +46,23 @@ struct SplatCloud {
 // False for a plain point cloud, a mesh, or a file that is not a PLY at all --
 // it answers a question about the file, so it never throws.
 bool is_splat_ply(const std::string& path);
+// Whether the file is stored in SuperSplat's Y-up frame, which readers undo.
+bool splat_ply_y_up(const std::string& path);
 
 // Throws std::runtime_error naming the file and what was wrong with it.
 // `want_sh` false skips the f_rest and sb_params columns, which are most of
 // the file: the mesher only needs geometry and DC colour.
 SplatCloud read_splat_ply(const std::string& path, bool want_sh = true);
+SplatCloud read_splat_ply_sample(const std::string& path, int limit, bool want_sh = false,
+                                 const std::function<bool()>& cancelled = {});
+SplatCloud splat_ply_shape(const std::string& path);
+// The same file in runs of up to `chunk_rows` splats, front to back: `fn` gets
+// each run (num = its length, arrays reused between calls), its first splat's
+// index and the file's total. Host memory stays at one run.
+void read_splat_ply_chunks(
+    const std::string& path, int64_t chunk_rows,
+    const std::function<void(const SplatCloud& rows, int64_t first, int64_t total)>& fn,
+    bool want_sh = true);
 
 // The layout read_splat_ply expects. `keep` is a flag per splat; `moved` is
 // applied row by row, so baking a placement needs no second copy.
@@ -54,18 +70,26 @@ void write_splat_ply(const SplatCloud& c, const std::string& path,
                      const uint8_t* keep = nullptr,
                      const class SplatTransform* moved = nullptr);
 
+void write_splat_ply_rows(const SplatCloud& c, std::ostream& output, std::vector<float>& buffer,
+                           const uint8_t* keep = nullptr,
+                           const class SplatTransform* moved = nullptr);
+
+// A separate, bounded-memory export; geometry and view-dependent colour turn together.
+void transform_splat_ply(const std::string& source, const std::string& destination,
+                          const struct Sim3& transform);
+
 // The same layout for a writer that fills rows itself (EngineCheckpoint.cpp);
 // splat_ply_put_rest() turns a [basis.coeffs(), 3] colour row into the file
 // order that follows the DC.
-std::string splat_ply_header(int64_t vertices, const ColorBasis& basis);
+std::string splat_ply_header(int64_t vertices, const ColorBasis& basis,
+                             const std::string& primitive = "", bool y_up = false,
+                             const std::string& region_camera_hash = "");
 int splat_ply_row_floats(const ColorBasis& basis);
 void splat_ply_put_rest(const float* rest, const ColorBasis& basis, float* out);
 
-// Resolve what a user pointed at into (splat.ply, run directory): a .ply
-// directly, a step-*.ckpt / *.ckpt directory holding one, or a run directory
-// whose newest checkpoint has one. The run directory is where config.json is
-// looked for; it may not exist, and for a loose .ply it is a guess.
-// Throws when nothing under `path` is a splat.ply.
+// Resolve a PLY, TAR, checkpoint or run to (PLY, run directory), newest step
+// first. Legacy folders and unambiguous standalone PLY files remain readable.
+// Throws when no model is found.
 std::pair<std::string, std::string> find_splat_ply(const std::string& path);
 
 }  // namespace spirula

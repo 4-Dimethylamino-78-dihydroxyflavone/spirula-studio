@@ -104,6 +104,21 @@ SS_MSG(stage_loading,
     RU("загрузка"),
     TR("yükleme"));
 
+SS_MSG(stage_tsdf,
+    EN("tsdf"),
+    JA("TSDF"),
+    ZH_HANS("TSDF"),
+    ZH_HANT("TSDF"),
+    KO("TSDF"),
+    DE("TSDF"),
+    FR("TSDF"),
+    ES("TSDF"),
+    PT("TSDF"),
+    IT("TSDF"),
+    NL("TSDF"),
+    RU("TSDF"),
+    TR("TSDF"));
+
 SS_MSG(stage_point_cloud,
     EN("point cloud"),
     JA("点群"),
@@ -621,54 +636,19 @@ SS_MSG(no_tetrahedra,
     TR("üçgenlemeden hiç dörtyüzlü çıkmadı"));
 
 SS_MSG(too_many_gaussians,
-    EN("too many Gaussians to mesh: {0}. The tetrahedralization takes at most "
-       "{1} sample points, which is {2} Gaussians at 7 points each, and RAM "
-       "runs out well before that. Retrain with a lower --cap-max."),
-    JA("メッシュにするにはガウシアンが多すぎます: {0}。四面体分割が扱えるのは"
-       "最大 {1} 個のサンプル点、1 ガウシアンあたり 7 点なので {2} ガウシアン"
-       "までで、それより手前でメモリが尽きます。--cap-max を小さくして"
-       "学習し直してください。"),
-    ZH_HANS("高斯球太多，无法生成网格：{0}。四面体剖分最多接受 {1} "
-            "个采样点，即每个高斯球 7 个点时的 {2} 个高斯球，而内存远在这之前"
-            "就会耗尽。请调小 --cap-max 重新训练。"),
-    ZH_HANT("高斯球太多，無法產生網格：{0}。四面體剖分最多接受 {1} "
-            "個取樣點，即每個高斯球 7 個點時的 {2} 個高斯球，而記憶體遠在這之前"
-            "就會耗盡。請調小 --cap-max 重新訓練。"),
-    KO("메시로 만들기에 가우시안이 너무 많습니다: {0}. 사면체 분할이 받는 "
-       "표본점은 최대 {1}개, 가우시안당 7점이므로 {2}개 가우시안까지이고, "
-       "메모리는 그보다 훨씬 앞에서 바닥납니다. --cap-max 를 낮춰 다시 "
-       "학습하세요."),
-    DE("zu viele Gaußfunktionen für ein Netz: {0}. Die Tetraedrisierung nimmt "
-       "höchstens {1} Abtastpunkte, also {2} Gaußfunktionen bei 7 Punkten je "
-       "Stück, und der Arbeitsspeicher geht schon weit davor aus. Trainiere "
-       "mit kleinerem --cap-max neu."),
-    FR("trop de gaussiennes pour un maillage : {0}. La tétraédrisation accepte "
-       "au plus {1} points d'échantillonnage, soit {2} gaussiennes à 7 points "
-       "chacune, et la mémoire s'épuise bien avant. Réentraînez avec un "
-       "--cap-max plus bas."),
-    ES("demasiadas gaussianas para mallar: {0}. La tetraedrización acepta como "
-       "mucho {1} puntos de muestreo, es decir {2} gaussianas a 7 puntos cada "
-       "una, y la memoria se agota mucho antes. Reentrena con un --cap-max más "
-       "bajo."),
-    PT("gaussianas demais para gerar malha: {0}. A tetraedrização aceita no "
-       "máximo {1} pontos de amostragem, ou seja {2} gaussianas a 7 pontos "
-       "cada, e a memória acaba bem antes disso. Retreine com um --cap-max "
-       "menor."),
-    IT("troppe gaussiane per la mesh: {0}. La tetraedrizzazione accetta al "
-       "massimo {1} punti di campionamento, cioè {2} gaussiane a 7 punti "
-       "ciascuna, e la memoria finisce molto prima. Riaddestra con un "
-       "--cap-max più basso."),
-    NL("te veel gaussianen voor een mesh: {0}. De tetraëdrisatie neemt hoogstens "
-       "{1} steekproefpunten, oftewel {2} gaussianen bij 7 punten per stuk, en "
-       "het geheugen raakt daar ruim voor op. Train opnieuw met een lagere "
-       "--cap-max."),
-    RU("слишком много гауссиан для меша: {0}. Тетраэдризация принимает не "
-       "более {1} точек выборки, то есть {2} гауссиан по 7 точек каждая, а "
-       "память заканчивается намного раньше. Переобучите с меньшим --cap-max."),
-    TR("ağ oluşturmak için çok fazla gaussian var: {0}. Dörtyüzlüleme en fazla "
-       "{1} örnek nokta alır, yani her biri 7 nokta olan {2} gaussian, ve "
-       "bellek bundan çok önce tükenir. Daha düşük bir --cap-max ile yeniden "
-       "eğitin."));
+    EN("{0} Gaussians exceed meshing limits: {1} samples = {2} Gaussians at {3} samples each. Retrain with lower --cap-max."),
+    JA("ガウス数 {0} はメッシュ化の上限超過：{1} サンプル＝各{3}点で {2} 個。--cap-max を下げて再学習してください。"),
+    ZH_HANS("{0} 个高斯超过网格化上限：{1} 个样本＝每个 {3} 点时 {2} 个高斯。降低 --cap-max 后重训。"),
+    ZH_HANT("{0} 個高斯超過網格化上限：{1} 個樣本＝每個 {3} 點時 {2} 個高斯。降低 --cap-max 後重訓。"),
+    KO("가우스 {0}개는 메시 한도 초과: 샘플 {1}개 = 각 {3}점씩 가우스 {2}개. --cap-max를 낮춰 재학습하세요."),
+    DE("{0} Gauß-Verteilungen überschreiten das Mesh-Limit: {1} Samples = {2} bei je {3} Punkten. Mit kleinerem --cap-max neu trainieren."),
+    FR("{0} gaussiennes dépassent la limite : {1} échantillons = {2} à {3} points chacune. Réentraîner avec --cap-max réduit."),
+    ES("{0} gaussianas superan el límite: {1} muestras = {2} a {3} puntos cada una. Reentrena con menor --cap-max."),
+    PT("{0} gaussianas excedem o limite: {1} amostras = {2} a {3} pontos cada. Treine de novo com --cap-max menor."),
+    IT("{0} gaussiane superano il limite: {1} campioni = {2} con {3} punti ciascuna. Riaddestra con --cap-max inferiore."),
+    NL("{0} Gaussians overschrijden de grens: {1} samples = {2} bij {3} punten elk. Train opnieuw met lagere --cap-max."),
+    RU("{0} гауссиан превышают предел: {1} отсчётов = {2} по {3} точек на каждую. Переобучите с меньшим --cap-max."),
+    TR("{0} Gauss sınırı aşıyor: {1} örnek = her biri {3} noktadan {2} Gauss. Daha düşük --cap-max ile yeniden eğitin."));
 
 SS_MSG(occupancy_start,
     EN("evaluating the points (total: {0})..."),
@@ -699,6 +679,21 @@ SS_MSG(cut_edges_start,
     NL("tetraëders doorlopen (totaal: {0})..."),
     RU("просмотр тетраэдров (всего: {0})..."),
     TR("dörtyüzlüler taranıyor (toplam: {0})..."));
+
+SS_MSG(pockets_sealed,
+    EN("free vertices no camera connects to, made solid: {0} ({1}s)"),
+    JA("どのカメラにもつながらない空き頂点を充填: {0}（{1}秒）"),
+    ZH_HANS("与任何相机都不连通的空顶点，已填实：{0}（{1} 秒）"),
+    ZH_HANT("與任何相機都不連通的空頂點，已填實：{0}（{1} 秒）"),
+    KO("어느 카메라와도 이어지지 않아 채운 빈 정점: {0}({1}초)"),
+    DE("freie Ecken ohne Verbindung zu einer Kamera, gefüllt: {0} ({1} s)"),
+    FR("sommets libres reliés à aucune caméra, remplis : {0} ({1} s)"),
+    ES("vértices libres sin conexión con ninguna cámara, rellenados: {0} ({1} s)"),
+    PT("vértices livres sem ligação a nenhuma câmera, preenchidos: {0} ({1} s)"),
+    IT("vertici liberi non collegati ad alcuna camera, riempiti: {0} ({1} s)"),
+    NL("vrije hoekpunten zonder verbinding met een camera, gevuld: {0} ({1} s)"),
+    RU("свободные вершины без связи с камерами, заполнено: {0} ({1} с)"),
+    TR("hiçbir kameraya bağlanmayan boş köşeler dolduruldu: {0} ({1} sn)"));
 
 SS_MSG(cut_edges_done,
     EN("edges: {0} ({1}s)"),
@@ -759,6 +754,66 @@ SS_MSG(marching_done,
     NL("ruwe vlakken: {0} ({1} s)"),
     RU("необработанные грани: {0} ({1} с)"),
     TR("ham yüz: {0} ({1} sn)"));
+
+SS_MSG(tsdf_start,
+    EN("fusing {0} cameras' depth -- voxel {1}, truncation {2}"),
+    JA("{0} 台のカメラの深度を統合します -- ボクセル {1}、打ち切り {2}"),
+    ZH_HANS("融合 {0} 台相机的深度 -- 体素 {1}，截断 {2}"),
+    ZH_HANT("融合 {0} 台相機的深度 -- 體素 {1}，截斷 {2}"),
+    KO("카메라 {0}대의 깊이를 융합합니다 -- 복셀 {1}, 절단 {2}"),
+    DE("Tiefe von {0} Kameras wird fusioniert -- Voxel {1}, Kappung {2}"),
+    FR("fusion de la profondeur de {0} caméras -- voxel {1}, troncature {2}"),
+    ES("fusionando la profundidad de {0} cámaras -- vóxel {1}, truncamiento {2}"),
+    PT("fundindo a profundidade de {0} câmeras -- voxel {1}, truncamento {2}"),
+    IT("fusione della profondità di {0} camere -- voxel {1}, troncamento {2}"),
+    NL("diepte van {0} camera's samenvoegen -- voxel {1}, afkapping {2}"),
+    RU("слияние глубины {0} камер -- воксель {1}, усечение {2}"),
+    TR("{0} kameranın derinliği birleştiriliyor -- voksel {1}, kesme {2}"));
+
+SS_MSG(tsdf_fused,
+    EN("blocks: {0} ({1} MB, {2}s)"),
+    JA("ブロック: {0}（{1} MB、{2}秒）"),
+    ZH_HANS("块：{0}（{1} MB，{2} 秒）"),
+    ZH_HANT("區塊：{0}（{1} MB，{2} 秒）"),
+    KO("블록: {0}({1} MB, {2}초)"),
+    DE("Blöcke: {0} ({1} MB, {2} s)"),
+    FR("blocs : {0} ({1} Mo, {2} s)"),
+    ES("bloques: {0} ({1} MB, {2} s)"),
+    PT("blocos: {0} ({1} MB, {2} s)"),
+    IT("blocchi: {0} ({1} MB, {2} s)"),
+    NL("blokken: {0} ({1} MB, {2} s)"),
+    RU("блоки: {0} ({1} МБ, {2} с)"),
+    TR("blok: {0} ({1} MB, {2} sn)"));
+
+SS_MSG(tsdf_empty,
+    EN("the fused depth has no surface: no camera saw anything opaque"),
+    JA("統合した深度に面がありません。どのカメラにも不透明なものが写っていません"),
+    ZH_HANS("融合后的深度中没有表面：没有相机看到不透明的内容"),
+    ZH_HANT("融合後的深度中沒有表面：沒有相機看到不透明的內容"),
+    KO("융합한 깊이에 표면이 없습니다. 어느 카메라에도 불투명한 것이 보이지 않습니다"),
+    DE("Die fusionierte Tiefe hat keine Oberfläche: keine Kamera sah etwas Deckendes"),
+    FR("la profondeur fusionnée n'a aucune surface : aucune caméra n'a rien vu d'opaque"),
+    ES("la profundidad fusionada no tiene superficie: ninguna cámara vio nada opaco"),
+    PT("a profundidade fundida não tem superfície: nenhuma câmera viu nada opaco"),
+    IT("la profondità fusa non ha superfici: nessuna camera ha visto nulla di opaco"),
+    NL("de samengevoegde diepte heeft geen oppervlak: geen camera zag iets ondoorzichtigs"),
+    RU("в слитой глубине нет поверхности: ни одна камера не видела ничего непрозрачного"),
+    TR("birleştirilen derinlikte yüzey yok: hiçbir kamera opak bir şey görmedi"));
+
+SS_MSG(tsdf_needs_cameras,
+    EN("--method tsdf fuses camera depth and needs the dataset's cameras: pass --data <dataset_dir>"),
+    JA("--method tsdf はカメラの深度を統合するので、データセットのカメラが必要です。--data <dataset_dir> を渡してください"),
+    ZH_HANS("--method tsdf 要融合相机深度，需要数据集的相机：请加上 --data <dataset_dir>"),
+    ZH_HANT("--method tsdf 要融合相機深度，需要資料集的相機：請加上 --data <dataset_dir>"),
+    KO("--method tsdf는 카메라 깊이를 융합하므로 데이터셋의 카메라가 필요합니다. --data <dataset_dir>를 주세요"),
+    DE("--method tsdf fusioniert Kameratiefe und braucht die Kameras des Datensatzes: --data <dataset_dir> angeben"),
+    FR("--method tsdf fusionne la profondeur des caméras et a besoin des caméras du jeu de données : passez --data <dataset_dir>"),
+    ES("--method tsdf fusiona la profundidad de las cámaras y necesita las cámaras del conjunto de datos: pasa --data <dataset_dir>"),
+    PT("--method tsdf funde a profundidade das câmeras e precisa das câmeras do conjunto de dados: passe --data <dataset_dir>"),
+    IT("--method tsdf fonde la profondità delle camere e richiede le camere del dataset: passa --data <dataset_dir>"),
+    NL("--method tsdf voegt cameradiepte samen en heeft de camera's van de dataset nodig: geef --data <dataset_dir> op"),
+    RU("--method tsdf сливает глубину камер и требует камеры набора данных: укажите --data <dataset_dir>"),
+    TR("--method tsdf kamera derinliğini birleştirir ve veri kümesinin kameralarına ihtiyaç duyar: --data <dataset_dir> verin"));
 
 SS_MSG(merge_result,
     EN("collapses: {0} -- vertices: {1}, faces: {2}"),
@@ -840,6 +895,21 @@ SS_MSG(floaters_removed,
        "вершины: {2}, грани: {3}"),
     TR("yüzen parçalar -- kaldırılan yüz: {0}, kaldırılan köşe: {1}; köşe: {2}, "
        "yüz: {3}"));
+
+SS_MSG(defects_removed,
+    EN("faces cut out (crossing, sliver, folded): {0} -- vertices: {1}, faces: {2}"),
+    JA("切り取った面（交差・細長・折れ）: {0} -- 頂点: {1}、面: {2}"),
+    ZH_HANS("切除的面（相交、细长、折叠）：{0} —— 顶点：{1}，面：{2}"),
+    ZH_HANT("切除的面（相交、細長、摺疊）：{0} —— 頂點：{1}，面：{2}"),
+    KO("잘라 낸 면(교차, 가늘음, 접힘): {0} -- 정점: {1}, 면: {2}"),
+    DE("herausgeschnittene Flächen (schneidend, spitz, gefaltet): {0} -- Ecken: {1}, Flächen: {2}"),
+    FR("faces découpées (croisées, effilées, repliées) : {0} -- sommets : {1}, faces : {2}"),
+    ES("caras recortadas (cruzadas, astilla, plegadas): {0} -- vértices: {1}, caras: {2}"),
+    PT("faces cortadas (cruzadas, lasca, dobradas): {0} -- vértices: {1}, faces: {2}"),
+    IT("facce ritagliate (incrociate, scheggia, ripiegate): {0} -- vertici: {1}, facce: {2}"),
+    NL("uitgesneden vlakken (snijdend, splinter, gevouwen): {0} -- hoekpunten: {1}, vlakken: {2}"),
+    RU("вырезано граней (пересекающих, игольчатых, сложенных): {0} -- вершины: {1}, грани: {2}"),
+    TR("kesilip atılan yüzler (kesişen, kıymık, katlanmış): {0} -- köşe: {1}, yüz: {2}"));
 
 SS_MSG(holes_filled,
     EN("holes filled: {0} (smaller than {1} of their component, or at most {2} "
@@ -985,51 +1055,19 @@ SS_MSG(stats_empty,
     TR("ağ boş"));
 
 SS_MSG(stats_line,
-    EN("vertices: {0}, faces: {1}, components: {2}; edges -- boundary: {3}, "
-       "non-manifold: {4}, mis-oriented: {5}; duplicate faces: {6}; smallest "
-       "angle: {7} deg (faces under 5 deg: {8}, under 15 deg: {9})"),
-    JA("頂点: {0}、面: {1}、連結成分: {2}、辺 -- 境界: {3}、非多様体: {4}、"
-       "向き不整合: {5}、重複面: {6}、最小角: {7} 度（5 度未満の面: {8}、"
-       "15 度未満: {9}）"),
-    ZH_HANS("顶点：{0}，面：{1}，连通块：{2}；边 —— 边界：{3}，非流形：{4}，"
-            "朝向不一致：{5}；重复面：{6}；最小角：{7} 度（小于 5 度的面：{8}，"
-            "小于 15 度：{9}）"),
-    ZH_HANT("頂點：{0}，面：{1}，連通塊：{2}；邊 —— 邊界：{3}，非流形：{4}，"
-            "朝向不一致：{5}；重複面：{6}；最小角：{7} 度（小於 5 度的面：{8}，"
-            "小於 15 度：{9}）"),
-    KO("정점: {0}, 면: {1}, 연결 성분: {2}; 모서리 -- 경계: {3}, 비다양체: {4}, "
-       "방향 어긋남: {5}; 중복 면: {6}; 최소 각: {7}도(5도 미만 면: {8}, "
-       "15도 미만: {9})"),
-    DE("Ecken: {0}, Flächen: {1}, Komponenten: {2}; Kanten -- Rand: {3}, "
-       "nicht-mannigfaltig: {4}, falsch orientiert: {5}; doppelte Flächen: {6}; "
-       "kleinster Winkel: {7} Grad (Flächen unter 5 Grad: {8}, unter 15 "
-       "Grad: {9})"),
-    FR("sommets : {0}, faces : {1}, composantes : {2} ; arêtes -- bord : {3}, "
-       "non variétés : {4}, mal orientées : {5} ; faces en double : {6} ; plus "
-       "petit angle : {7} degrés (faces sous 5 degrés : {8}, sous 15 "
-       "degrés : {9})"),
-    ES("vértices: {0}, caras: {1}, componentes: {2}; aristas: de borde: {3}, "
-       "no variedad: {4}, mal orientadas: {5}; caras duplicadas: {6}; ángulo "
-       "menor: {7} grados (caras por debajo de 5 grados: {8}, por debajo de 15 "
-       "grados: {9})"),
-    PT("vértices: {0}, faces: {1}, componentes: {2}; arestas -- de borda: {3}, "
-       "não variedade: {4}, mal orientadas: {5}; faces duplicadas: {6}; menor "
-       "ângulo: {7} graus (faces abaixo de 5 graus: {8}, abaixo de 15 "
-       "graus: {9})"),
-    IT("vertici: {0}, facce: {1}, componenti: {2}; spigoli -- di bordo: {3}, "
-       "non-varietà: {4}, mal orientati: {5}; facce duplicate: {6}; angolo "
-       "minimo: {7} gradi (facce sotto 5 gradi: {8}, sotto 15 gradi: {9})"),
-    NL("hoekpunten: {0}, vlakken: {1}, componenten: {2}; randen -- rand: {3}, "
-       "niet-variëteit: {4}, verkeerd georiënteerd: {5}; dubbele vlakken: {6}; "
-       "kleinste hoek: {7} graden (vlakken onder 5 graden: {8}, onder 15 "
-       "graden: {9})"),
-    RU("вершины: {0}, грани: {1}, компоненты: {2}; рёбра -- граничные: {3}, "
-       "немногообразные: {4}, с неверной ориентацией: {5}; дублирующие "
-       "грани: {6}; наименьший угол: {7} градусов (грани меньше 5 градусов: {8}, "
-       "меньше 15 градусов: {9})"),
-    TR("köşe: {0}, yüz: {1}, bileşen: {2}; kenarlar -- sınır: {3}, çok-katmanlı "
-       "olmayan: {4}, yönü yanlış: {5}; yinelenen yüz: {6}; en küçük açı: {7} "
-       "derece (5 derecenin altındaki yüz: {8}, 15 derecenin altında: {9})"));
+    EN("- vertices: {0}, faces: {1}, components: {2}; edges -- boundary: {3}, non-manifold: {4}, mis-oriented: {5};\n- duplicate faces: {6}; smallest angle: {7} deg (faces under 5 deg: {8}, under 15 deg: {9})"),
+    JA("頂点: {0}、面: {1}、連結成分: {2}、辺 -- 境界: {3}、非多様体: {4}、向き不整合: {5}、重複面: {6}、最小角: {7} 度（5 度未満の面: {8}、15 度未満: {9}）"),
+    ZH_HANS("- 顶点：{0}，面：{1}，连通块：{2}； 边 —— 边界：{3}，非流形：{4}，朝向不一致：{5}； 重复面：{6}；\n- 最小角：{7} 度（小于 5 度的面：{8}，小于 15 度：{9}）"),
+    ZH_HANT("- 頂點：{0}，面：{1}，連通塊：{2}； 邊 —— 邊界：{3}，非流形：{4}，朝向不一致：{5}； 重複面：{6}；\n- 最小角：{7} 度（小於 5 度的面：{8}，小於 15 度：{9}）"),
+    KO("- 정점: {0}, 면: {1}, 연결 성분: {2}; 모서리 -- 경계: {3}, 비다양체: {4}, 방향 어긋남: {5}; 중복 면: {6};\n- 최소 각: {7}도(5도 미만 면: {8}, 15도 미만: {9})"),
+    DE("- Ecken: {0}, Flächen: {1}, Komponenten: {2};\n- Kanten -- Rand: {3}, nicht-mannigfaltig: {4}, falsch orientiert: {5}; doppelte Flächen: {6};\n- kleinster Winkel: {7} Grad (Flächen unter 5 Grad: {8}, unter 15 Grad: {9})"),
+    FR("- sommets : {0}, faces : {1}, composantes : {2} ; arêtes -- bord : {3}, non variétés : {4}, mal orientées : {5} ;\n- faces en double : {6} ; plus petit angle : {7} degrés (faces sous 5 degrés : {8}, sous 15 degrés : {9})"),
+    ES("- vértices: {0}, caras: {1}, componentes: {2}; aristas: de borde: {3}, no variedad: {4}, mal orientadas: {5};\n- caras duplicadas: {6}; ángulo menor: {7} grados (caras por debajo de 5 grados: {8}, por debajo de 15 grados: {9})"),
+    PT("- vértices: {0}, faces: {1}, componentes: {2}; arestas -- de borda: {3}, não variedade: {4}, mal orientadas: {5};\n- faces duplicadas: {6}; menor ângulo: {7} graus (faces abaixo de 5 graus: {8}, abaixo de 15 graus: {9})"),
+    IT("- vertici: {0}, facce: {1}, componenti: {2}; spigoli -- di bordo: {3}, non-varietà: {4}, mal orientati: {5};\n- facce duplicate: {6}; angolo minimo: {7} gradi (facce sotto 5 gradi: {8}, sotto 15 gradi: {9})"),
+    NL("- hoekpunten: {0}, vlakken: {1}, componenten: {2};\n- randen -- rand: {3}, niet-variëteit: {4}, verkeerd georiënteerd: {5}; dubbele vlakken: {6};\n- kleinste hoek: {7} graden (vlakken onder 5 graden: {8}, onder 15 graden: {9})"),
+    RU("- вершины: {0}, грани: {1}, компоненты: {2};\n- рёбра -- граничные: {3}, немногообразные: {4}, с неверной ориентацией: {5}; дублирующие грани: {6};\n- наименьший угол: {7} градусов (грани меньше 5 градусов: {8}, меньше 15 градусов: {9})"),
+    TR("- köşe: {0}, yüz: {1}, bileşen: {2}; kenarlar -- sınır: {3}, çok-katmanlı olmayan: {4}, yönü yanlış: {5};\n- yinelenen yüz: {6}; en küçük açı: {7} derece (5 derecenin altındaki yüz: {8}, 15 derecenin altında: {9})"));
 
 SS_MSG(done_summary,
     EN("vertices: {0}, faces: {1} (total {2}s)"),
@@ -1255,45 +1293,19 @@ SS_MSG(help_usage,
     TR("kullanım: {0} <checkpoint> [--flag value ...]"));
 
 SS_MSG(help_intro,
-    EN("Extract a surface mesh from a trained 3DGS model.\n"
-       "<checkpoint> is a run directory (config.json plus step-*.ckpt/), a\n"
-       "*.ckpt directory, or a splat.ply file."),
-    JA("学習済みの 3DGS モデルから表面メッシュを取り出します。\n"
-       "<checkpoint> は実行ディレクトリ（config.json と step-*.ckpt/）、\n"
-       "*.ckpt ディレクトリ、または splat.ply ファイルです。"),
-    ZH_HANS("从训练好的 3DGS 模型中提取表面网格。\n"
-            "<checkpoint> 可以是运行目录（含 config.json 与 step-*.ckpt/）、\n"
-            "*.ckpt 目录，或 splat.ply 文件。"),
-    ZH_HANT("從訓練好的 3DGS 模型中擷取表面網格。\n"
-            "<checkpoint> 可以是執行目錄（含 config.json 與 step-*.ckpt/）、\n"
-            "*.ckpt 目錄，或 splat.ply 檔案。"),
-    KO("학습을 마친 3DGS 모델에서 표면 메시를 뽑아냅니다.\n"
-       "<checkpoint> 는 실행 디렉터리(config.json 과 step-*.ckpt/), *.ckpt\n"
-       "디렉터리, 또는 splat.ply 파일입니다."),
-    DE("Ein Oberflächennetz aus einem trainierten 3DGS-Modell gewinnen.\n"
-       "<checkpoint> ist ein Laufverzeichnis (config.json und step-*.ckpt/),\n"
-       "ein *.ckpt-Verzeichnis oder eine splat.ply-Datei."),
-    FR("Extraire un maillage de surface d'un modèle 3DGS entraîné.\n"
-       "<checkpoint> est un dossier d'exécution (config.json et step-*.ckpt/),\n"
-       "un dossier *.ckpt, ou un fichier splat.ply."),
-    ES("Extrae una malla de superficie de un modelo 3DGS entrenado.\n"
-       "<checkpoint> es una carpeta de ejecución (config.json y step-*.ckpt/),\n"
-       "una carpeta *.ckpt, o un archivo splat.ply."),
-    PT("Extrai uma malha de superfície de um modelo 3DGS treinado.\n"
-       "<checkpoint> é uma pasta de execução (config.json e step-*.ckpt/),\n"
-       "uma pasta *.ckpt, ou um arquivo splat.ply."),
-    IT("Estrae una mesh di superficie da un modello 3DGS addestrato.\n"
-       "<checkpoint> è una cartella di esecuzione (config.json e step-*.ckpt/),\n"
-       "una cartella *.ckpt, o un file splat.ply."),
-    NL("Haal een oppervlaktemesh uit een getraind 3DGS-model.\n"
-       "<checkpoint> is een uitvoermap (config.json en step-*.ckpt/), een\n"
-       "*.ckpt-map, of een splat.ply-bestand."),
-    RU("Извлечь поверхностный меш из обученной модели 3DGS.\n"
-       "<checkpoint> -- это каталог запуска (config.json и step-*.ckpt/),\n"
-       "каталог *.ckpt или файл splat.ply."),
-    TR("Eğitilmiş bir 3DGS modelinden yüzey ağı çıkarır.\n"
-       "<checkpoint>, bir çalışma dizini (config.json ve step-*.ckpt/), bir\n"
-       "*.ckpt dizini veya bir splat.ply dosyasıdır."));
+    EN("Extract a surface mesh from 3DGS. <checkpoint>: run folder (config.json + step-*.ckpt/), *.ckpt folder or splat.ply."),
+    JA("3DGSから表面メッシュを抽出。<checkpoint>：実行フォルダ（config.json + step-*.ckpt/）、*.ckpt フォルダ、または splat.ply。"),
+    ZH_HANS("从 3DGS 提取表面网格。<checkpoint>：运行目录（config.json + step-*.ckpt/）、*.ckpt 目录或 splat.ply。"),
+    ZH_HANT("從 3DGS 擷取表面網格。<checkpoint>：執行目錄（config.json + step-*.ckpt/）、*.ckpt 目錄或 splat.ply。"),
+    KO("3DGS에서 표면 메시 추출. <checkpoint>: 실행 폴더(config.json + step-*.ckpt/), *.ckpt 폴더 또는 splat.ply."),
+    DE("Oberflächen-Mesh aus 3DGS extrahieren. <checkpoint>: Lauf-Ordner (config.json + step-*.ckpt/), *.ckpt-Ordner oder splat.ply."),
+    FR("Extraire un maillage de 3DGS. <checkpoint> : dossier d’exécution (config.json + step-*.ckpt/), dossier *.ckpt ou splat.ply."),
+    ES("Extrae una malla de 3DGS. <checkpoint>: carpeta de ejecución (config.json + step-*.ckpt/), carpeta *.ckpt o splat.ply."),
+    PT("Extrai uma malha de 3DGS. <checkpoint>: pasta de execução (config.json + step-*.ckpt/), pasta *.ckpt ou splat.ply."),
+    IT("Estrai una mesh da 3DGS. <checkpoint>: cartella di esecuzione (config.json + step-*.ckpt/), cartella *.ckpt o splat.ply."),
+    NL("Extraheer een oppervlakmesh uit 3DGS. <checkpoint>: run-map (config.json + step-*.ckpt/), *.ckpt-map of splat.ply."),
+    RU("Извлечь сетку из 3DGS. <checkpoint>: папка запуска (config.json + step-*.ckpt/), папка *.ckpt или splat.ply."),
+    TR("3DGS’den yüzey ağı çıkarır. <checkpoint>: çalışma klasörü (config.json + step-*.ckpt/), *.ckpt klasörü veya splat.ply."));
 
 SS_MSG(help_data,
     EN("dataset for camera-based occupancy and colors\n"
@@ -1354,32 +1366,19 @@ SS_MSG(help_data_format,
     TR("colmap|nerfstudio|metashape (varsayılan: kendi bulsun)"));
 
 SS_MSG(help_device,
-    EN("GPU to run on: an index, part of a name, `auto`, or\n"
-       "uuid:<32 hex digits> (default: the environment, then auto)"),
-    JA("使用する GPU: 番号、名前の一部、`auto`、\n"
-       "または uuid:<32 桁の 16 進数>（既定: 環境変数、次に自動）"),
-    ZH_HANS("要使用的 GPU：序号、名称的一部分、`auto`，\n"
-            "或 uuid:<32 位十六进制>（默认：环境变量，然后自动）"),
-    ZH_HANT("要使用的 GPU：序號、名稱的一部分、`auto`，\n"
-            "或 uuid:<32 位十六進位>（預設：環境變數，然後自動）"),
-    KO("사용할 GPU: 번호, 이름의 일부, `auto`, 또는\n"
-       "uuid:<32자리 16진수> (기본값: 환경 변수, 그다음 자동)"),
-    DE("GPU, auf der gerechnet wird: ein Index, ein Teil des Namens, `auto` "
-       "oder\nuuid:<32 Hexziffern> (Vorgabe: die Umgebung, dann automatisch)"),
-    FR("GPU à utiliser : un indice, une partie d'un nom, `auto`, ou\n"
-       "uuid:<32 chiffres hexadécimaux> (défaut : l'environnement, puis auto)"),
-    ES("GPU que se usará: un índice, parte de un nombre, `auto`, o\n"
-       "uuid:<32 dígitos hexadecimales> (por defecto: el entorno, luego auto)"),
-    PT("GPU a usar: um índice, parte de um nome, `auto`, ou\n"
-       "uuid:<32 dígitos hexadecimais> (padrão: o ambiente, depois auto)"),
-    IT("GPU da usare: un indice, parte di un nome, `auto`, o\n"
-       "uuid:<32 cifre esadecimali> (predefinito: l'ambiente, poi automatico)"),
-    NL("GPU om op te rekenen: een index, deel van een naam, `auto`, of\n"
-       "uuid:<32 hexcijfers> (standaard: de omgeving, dan automatisch)"),
-    RU("GPU для работы: номер, часть имени, `auto` или\n"
-       "uuid:<32 шестнадцатеричные цифры> (по умолчанию: окружение, затем авто)"),
-    TR("Üzerinde çalışılacak GPU: bir sıra, adın bir parçası, `auto` veya\n"
-       "uuid:<32 onaltılık basamak> (varsayılan: ortam, sonra otomatik)"));
+    EN("GPU to run on: an index, part of a name, `auto`, or uuid:<32 hex digits> (default: the environment, then auto)"),
+    JA("使用する GPU: 番号、名前の一部、`auto`、 または uuid:<32 桁の 16 進数>（既定: 環境変数、次に自動）"),
+    ZH_HANS("要使用的 GPU：序号、名称的一部分、`auto`， 或 uuid:<32 位十六进制>（默认：环境变量，然后自动）"),
+    ZH_HANT("要使用的 GPU：序號、名稱的一部分、`auto`， 或 uuid:<32 位十六進位>（預設：環境變數，然後自動）"),
+    KO("사용할 GPU: 번호, 이름의 일부, `auto`, 또는 uuid:<32자리 16진수> (기본값: 환경 변수, 그다음 자동)"),
+    DE("GPU, auf der gerechnet wird: ein Index, ein Teil des Namens, `auto` oder uuid:<32 Hexziffern> (Vorgabe: die Umgebung, dann automatisch)"),
+    FR("GPU à utiliser : un indice, une partie d'un nom, `auto`, ou uuid:<32 chiffres hexadécimaux> (défaut : l'environnement, puis auto)"),
+    ES("GPU que se usará: un índice, parte de un nombre, `auto`, o uuid:<32 dígitos hexadecimales> (por defecto: el entorno, luego auto)"),
+    PT("GPU a usar: um índice, parte de um nome, `auto`, ou uuid:<32 dígitos hexadecimais> (padrão: o ambiente, depois auto)"),
+    IT("GPU da usare: un indice, parte di un nome, `auto`, o uuid:<32 cifre esadecimali> (predefinito: l'ambiente, poi automatico)"),
+    NL("GPU om op te rekenen: een index, deel van een naam, `auto`, of uuid:<32 hexcijfers> (standaard: de omgeving, dan automatisch)"),
+    RU("GPU для работы: номер, часть имени, `auto` или uuid:<32 шестнадцатеричные цифры> (по умолчанию: окружение, затем авто)"),
+    TR("Üzerinde çalışılacak GPU: bir sıra, adın bir parçası, `auto` veya uuid:<32 onaltılık basamak> (varsayılan: ortam, sonra otomatik)"));
 SS_MSG(help_device_cuda,
     EN("CUDA device index to run on (default: the current CUDA device)"),
     JA("使用する CUDA デバイス番号（既定: 現在の CUDA デバイス）"),
@@ -1424,104 +1423,34 @@ SS_MSG(help_output,
        "bilinen bir uzantı kırpılır"));
 
 SS_MSG(help_format,
-    EN("comma-separated: ply,obj,gltf,glb,stl [{0}].\n"
-       "With --color texture a format may carry a texture\n"
-       "encoding: glb+png (default), glb+jpg (JPEG q95),\n"
-       "glb+jpeg75 (JPEG q75)"),
-    JA("カンマ区切り: ply,obj,gltf,glb,stl [{0}]。\n"
-       "--color texture のときは形式にテクスチャの符号化を\n"
-       "付けられます: glb+png（既定）、glb+jpg（JPEG q95）、\n"
-       "glb+jpeg75（JPEG q75）"),
-    ZH_HANS("逗号分隔：ply,obj,gltf,glb,stl [{0}]。\n"
-            "配合 --color texture 时，格式后可加纹理编码：\n"
-            "glb+png（默认）、glb+jpg（JPEG q95）、\n"
-            "glb+jpeg75（JPEG q75）"),
-    ZH_HANT("逗號分隔：ply,obj,gltf,glb,stl [{0}]。\n"
-            "搭配 --color texture 時，格式後可加紋理編碼：\n"
-            "glb+png（預設）、glb+jpg（JPEG q95）、\n"
-            "glb+jpeg75（JPEG q75）"),
-    KO("쉼표로 구분: ply,obj,gltf,glb,stl [{0}].\n"
-       "--color texture 일 때는 형식에 텍스처 부호화를 붙일 수\n"
-       "있습니다: glb+png(기본), glb+jpg(JPEG q95),\n"
-       "glb+jpeg75(JPEG q75)"),
-    DE("kommagetrennt: ply,obj,gltf,glb,stl [{0}].\n"
-       "Mit --color texture kann ein Format eine\n"
-       "Texturkodierung tragen: glb+png (Vorgabe),\n"
-       "glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
-    FR("séparés par des virgules : ply,obj,gltf,glb,stl [{0}].\n"
-       "Avec --color texture, un format peut porter un\n"
-       "encodage de texture : glb+png (défaut),\n"
-       "glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
-    ES("separados por comas: ply,obj,gltf,glb,stl [{0}].\n"
-       "Con --color texture, un formato puede llevar una\n"
-       "codificación de textura: glb+png (por defecto),\n"
-       "glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
-    PT("separados por vírgulas: ply,obj,gltf,glb,stl [{0}].\n"
-       "Com --color texture, um formato pode levar uma\n"
-       "codificação de textura: glb+png (padrão),\n"
-       "glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
-    IT("separati da virgole: ply,obj,gltf,glb,stl [{0}].\n"
-       "Con --color texture un formato può portare una\n"
-       "codifica di texture: glb+png (predefinito),\n"
-       "glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
-    NL("kommagescheiden: ply,obj,gltf,glb,stl [{0}].\n"
-       "Met --color texture kan een formaat een\n"
-       "textuurcodering dragen: glb+png (standaard),\n"
-       "glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
-    RU("через запятую: ply,obj,gltf,glb,stl [{0}].\n"
-       "С --color texture формат может нести кодировку\n"
-       "текстуры: glb+png (по умолчанию), glb+jpg (JPEG q95),\n"
-       "glb+jpeg75 (JPEG q75)"),
-    TR("virgülle ayrılmış: ply,obj,gltf,glb,stl [{0}].\n"
-       "--color texture ile bir biçim doku kodlaması\n"
-       "taşıyabilir: glb+png (varsayılan), glb+jpg (JPEG q95),\n"
-       "glb+jpeg75 (JPEG q75)"));
+    EN("comma-separated: ply,obj,gltf,glb,stl [{0}]. With --color texture a format may carry a texture encoding: glb+png (default), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
+    JA("カンマ区切り: ply,obj,gltf,glb,stl [{0}]。 --color texture のときは形式にテクスチャの符号化を 付けられます: glb+png（既定）、glb+jpg（JPEG q95）、 glb+jpeg75（JPEG q75）"),
+    ZH_HANS("逗号分隔：ply,obj,gltf,glb,stl [{0}]。 配合 --color texture 时，格式后可加纹理编码： glb+png（默认）、glb+jpg（JPEG q95）、 glb+jpeg75（JPEG q75）"),
+    ZH_HANT("逗號分隔：ply,obj,gltf,glb,stl [{0}]。 搭配 --color texture 時，格式後可加紋理編碼： glb+png（預設）、glb+jpg（JPEG q95）、 glb+jpeg75（JPEG q75）"),
+    KO("쉼표로 구분: ply,obj,gltf,glb,stl [{0}]. --color texture 일 때는 형식에 텍스처 부호화를 붙일 수 있습니다: glb+png(기본), glb+jpg(JPEG q95), glb+jpeg75(JPEG q75)"),
+    DE("kommagetrennt: ply,obj,gltf,glb,stl [{0}]. Mit --color texture kann ein Format eine Texturkodierung tragen: glb+png (Vorgabe), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
+    FR("Formats séparés par virgules : ply,obj,gltf,glb,stl [{0}].\n--color texture : glb+png (défaut), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)."),
+    ES("Formatos separados por comas: ply,obj,gltf,glb,stl [{0}].\n--color texture: glb+png (por defecto), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)."),
+    PT("Formatos separados por vírgulas: ply,obj,gltf,glb,stl [{0}].\n--color texture: glb+png (padrão), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)."),
+    IT("Formati separati da virgole: ply,obj,gltf,glb,stl [{0}].\n--color texture: glb+png (predefinito), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)."),
+    NL("kommagescheiden: ply,obj,gltf,glb,stl [{0}]. Met --color texture kan een formaat een textuurcodering dragen: glb+png (standaard), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
+    RU("через запятую: ply,obj,gltf,glb,stl [{0}]. С --color texture формат может нести кодировку текстуры: glb+png (по умолчанию), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"),
+    TR("virgülle ayrılmış: ply,obj,gltf,glb,stl [{0}]. --color texture ile bir biçim doku kodlaması taşıyabilir: glb+png (varsayılan), glb+jpg (JPEG q95), glb+jpeg75 (JPEG q75)"));
 
 SS_MSG(help_color,
-    EN("comma-separated: none,vertex,texture [{0}]\n"
-       "(one run may write several; a pair no format can\n"
-       "carry, such as PLY with a texture, is skipped)"),
-    JA("カンマ区切り: none,vertex,texture [{0}]\n"
-       "（1 回の実行で複数書けます。PLY にテクスチャのように\n"
-       "形式が持てない組み合わせは飛ばします）"),
-    ZH_HANS("逗号分隔：none,vertex,texture [{0}]\n"
-            "（一次运行可写多个；格式装不下的组合，\n"
-            "例如 PLY 配纹理，会跳过）"),
-    ZH_HANT("逗號分隔：none,vertex,texture [{0}]\n"
-            "（一次執行可寫多個；格式裝不下的組合，\n"
-            "例如 PLY 配紋理，會跳過）"),
-    KO("쉼표로 구분: none,vertex,texture [{0}]\n"
-       "(한 번의 실행으로 여러 개를 쓸 수 있으며, 텍스처를 붙인\n"
-       "PLY 처럼 형식이 담을 수 없는 조합은 건너뜁니다)"),
-    DE("kommagetrennt: none,vertex,texture [{0}]\n"
-       "(ein Lauf kann mehrere schreiben; ein Paar, das kein\n"
-       "Format tragen kann, etwa PLY mit Textur, wird\n"
-       "übersprungen)"),
-    FR("séparés par des virgules : none,vertex,texture [{0}]\n"
-       "(une exécution peut en écrire plusieurs ; une paire\n"
-       "qu'aucun format ne porte, comme PLY avec texture,\n"
-       "est ignorée)"),
-    ES("separados por comas: none,vertex,texture [{0}]\n"
-       "(una ejecución puede escribir varios; un par que\n"
-       "ningún formato admite, como PLY con textura, se omite)"),
-    PT("separados por vírgulas: none,vertex,texture [{0}]\n"
-       "(uma execução pode escrever vários; um par que nenhum\n"
-       "formato aceita, como PLY com textura, é ignorado)"),
-    IT("separati da virgole: none,vertex,texture [{0}]\n"
-       "(un'esecuzione può scriverne più di uno; una coppia che\n"
-       "nessun formato può portare, come PLY con texture,\n"
-       "viene saltata)"),
-    NL("kommagescheiden: none,vertex,texture [{0}]\n"
-       "(één run kan er meerdere schrijven; een paar dat geen\n"
-       "formaat kan dragen, zoals PLY met textuur, wordt\n"
-       "overgeslagen)"),
-    RU("через запятую: none,vertex,texture [{0}]\n"
-       "(за один запуск можно записать несколько; пара, которую\n"
-       "не несёт ни один формат, например PLY с текстурой,\n"
-       "пропускается)"),
-    TR("virgülle ayrılmış: none,vertex,texture [{0}]\n"
-       "(bir çalıştırma birkaçını yazabilir; hiçbir biçimin\n"
-       "taşıyamadığı bir çift, dokulu PLY gibi, atlanır)"));
+    EN("comma-separated: none,vertex,texture [{0}] (one run may write several; a pair no format can carry, such as PLY with a texture, is skipped)"),
+    JA("カンマ区切り: none,vertex,texture [{0}] （1 回の実行で複数書けます。PLY にテクスチャのように 形式が持てない組み合わせは飛ばします）"),
+    ZH_HANS("逗号分隔：none,vertex,texture [{0}] （一次运行可写多个；格式装不下的组合， 例如 PLY 配纹理，会跳过）"),
+    ZH_HANT("逗號分隔：none,vertex,texture [{0}] （一次執行可寫多個；格式裝不下的組合， 例如 PLY 配紋理，會跳過）"),
+    KO("쉼표로 구분: none,vertex,texture [{0}] (한 번의 실행으로 여러 개를 쓸 수 있으며, 텍스처를 붙인 PLY 처럼 형식이 담을 수 없는 조합은 건너뜁니다)"),
+    DE("kommagetrennt: none,vertex,texture [{0}] (ein Lauf kann mehrere schreiben; ein Paar, das kein Format tragen kann, etwa PLY mit Textur, wird übersprungen)"),
+    FR("séparés par des virgules : none,vertex,texture [{0}] (une exécution peut en écrire plusieurs ; une paire qu'aucun format ne porte, comme PLY avec texture, est ignorée)"),
+    ES("separados por comas: none,vertex,texture [{0}] (una ejecución puede escribir varios; un par que ningún formato admite, como PLY con textura, se omite)"),
+    PT("separados por vírgulas: none,vertex,texture [{0}] (uma execução pode escrever vários; um par que nenhum formato aceita, como PLY com textura, é ignorado)"),
+    IT("Separati da virgole: none,vertex,texture [{0}]. Un’esecuzione può usarne più di uno; combinazioni incompatibili come PLY con texture sono saltate."),
+    NL("kommagescheiden: none,vertex,texture [{0}] (één run kan er meerdere schrijven; een paar dat geen formaat kan dragen, zoals PLY met textuur, wordt overgeslagen)"),
+    RU("через запятую: none,vertex,texture [{0}] (за один запуск можно записать несколько; пара, которую не несёт ни один формат, например PLY с текстурой, пропускается)"),
+    TR("virgülle ayrılmış: none,vertex,texture [{0}] (bir çalıştırma birkaçını yazabilir; hiçbir biçimin taşıyamadığı bir çift, dokulu PLY gibi, atlanır)"));
 
 SS_MSG(help_texture_size,
     EN("texture atlas resolution; 0 takes it from the\n"
@@ -1579,6 +1508,66 @@ SS_MSG(help_chart_angle,
     RU("наибольшее отклонение нормали внутри одной UV-карты [{0}]"),
     TR("bir UV parçası içindeki en büyük normal sapması [{0}]"));
 
+SS_MSG(help_method,
+    EN("opacity: the opacity field; tsdf: fused per-camera depth, as 2DGS meshes (needs cameras) [{0}]"),
+    JA("opacity: 不透明度の場、tsdf: カメラごとの深度を統合（2DGS と同じ。カメラが必要）[{0}]"),
+    ZH_HANS("opacity：不透明度场；tsdf：融合各相机的深度，同 2DGS（需要相机）[{0}]"),
+    ZH_HANT("opacity：不透明度場；tsdf：融合各相機的深度，同 2DGS（需要相機）[{0}]"),
+    KO("opacity: 불투명도 장, tsdf: 카메라별 깊이 융합, 2DGS와 같음(카메라 필요) [{0}]"),
+    DE("opacity: das Opazitätsfeld; tsdf: fusionierte Tiefe je Kamera, wie bei 2DGS (braucht Kameras) [{0}]"),
+    FR("opacity : le champ d'opacité ; tsdf : profondeur fusionnée par caméra, comme 2DGS (caméras requises) [{0}]"),
+    ES("opacity: el campo de opacidad; tsdf: profundidad fusionada por cámara, como 2DGS (necesita cámaras) [{0}]"),
+    PT("opacity: o campo de opacidade; tsdf: profundidade fundida por câmera, como no 2DGS (precisa de câmeras) [{0}]"),
+    IT("opacity: il campo di opacità; tsdf: profondità fusa per camera, come 2DGS (servono le camere) [{0}]"),
+    NL("opacity: het opaciteitsveld; tsdf: samengevoegde diepte per camera, zoals 2DGS (camera's nodig) [{0}]"),
+    RU("opacity: поле непрозрачности; tsdf: слитая глубина по камерам, как в 2DGS (нужны камеры) [{0}]"),
+    TR("opacity: opaklık alanı; tsdf: kamera başına birleştirilmiş derinlik, 2DGS'deki gibi (kamera gerekir) [{0}]"));
+
+SS_MSG(help_tsdf_voxel,
+    EN("TSDF voxel size of a uniform grid; 0 follows the Gaussians instead [{0}]"),
+    JA("均一グリッドの TSDF ボクセルの大きさ。0 でガウシアンの密度に合わせます [{0}]"),
+    ZH_HANS("均匀网格的 TSDF 体素大小；0 表示随高斯的疏密自适应 [{0}]"),
+    ZH_HANT("均勻網格的 TSDF 體素大小；0 表示隨高斯的疏密自適應 [{0}]"),
+    KO("균일 격자의 TSDF 복셀 크기. 0이면 가우시안 밀도를 따릅니다 [{0}]"),
+    DE("TSDF-Voxelgröße eines gleichmäßigen Gitters; 0 folgt den Gaussians [{0}]"),
+    FR("taille des voxels TSDF d'une grille uniforme ; 0 suit les gaussiennes [{0}]"),
+    ES("tamaño del vóxel TSDF de una rejilla uniforme; 0 sigue a las gaussianas [{0}]"),
+    PT("tamanho do voxel TSDF de uma grade uniforme; 0 segue as gaussianas [{0}]"),
+    IT("dimensione dei voxel TSDF di una griglia uniforme; 0 segue le gaussiane [{0}]"),
+    NL("TSDF-voxelgrootte van een uniform raster; 0 volgt de gaussians [{0}]"),
+    RU("размер вокселя TSDF равномерной сетки; 0 — по плотности гауссиан [{0}]"),
+    TR("düzgün ızgaranın TSDF voksel boyutu; 0 Gauss'ları izler [{0}]"));
+
+SS_MSG(help_tsdf_trunc,
+    EN("TSDF truncation band, in voxels; in pixels without a grid [{0}]"),
+    JA("TSDF の打ち切り幅（ボクセル単位。グリッドなしではピクセル単位）[{0}]"),
+    ZH_HANS("TSDF 截断带宽，以体素计；无网格时以像素计 [{0}]"),
+    ZH_HANT("TSDF 截斷帶寬，以體素計；無網格時以像素計 [{0}]"),
+    KO("TSDF 절단 폭(복셀 단위, 격자가 없으면 픽셀 단위) [{0}]"),
+    DE("TSDF-Kappungsband in Voxeln; ohne Gitter in Pixeln [{0}]"),
+    FR("bande de troncature TSDF, en voxels ; en pixels sans grille [{0}]"),
+    ES("banda de truncamiento TSDF, en vóxeles; en píxeles sin rejilla [{0}]"),
+    PT("faixa de truncamento TSDF, em voxels; em pixels sem grade [{0}]"),
+    IT("banda di troncamento TSDF, in voxel; in pixel senza griglia [{0}]"),
+    NL("TSDF-afkapband, in voxels; in pixels zonder raster [{0}]"),
+    RU("полоса усечения TSDF, в вокселях; без сетки — в пикселях [{0}]"),
+    TR("voksel cinsinden TSDF kesme bandı; ızgarasız piksel cinsinden [{0}]"));
+
+SS_MSG(help_tsdf_max_depth,
+    EN("ignore depth beyond this distance in scene units; 0 keeps all [{0}]"),
+    JA("この距離（シーンの単位）より遠い深度を無視します。0 ですべて使います [{0}]"),
+    ZH_HANS("忽略超过此距离（场景单位）的深度；0 表示全部保留 [{0}]"),
+    ZH_HANT("忽略超過此距離（場景單位）的深度；0 表示全部保留 [{0}]"),
+    KO("이 거리(장면 단위)보다 먼 깊이를 무시합니다. 0이면 모두 씁니다 [{0}]"),
+    DE("Tiefe jenseits dieser Entfernung in Szeneneinheiten ignorieren; 0 behält alles [{0}]"),
+    FR("ignorer la profondeur au-delà de cette distance, en unités de la scène ; 0 garde tout [{0}]"),
+    ES("ignorar la profundidad más allá de esta distancia, en unidades de la escena; 0 lo conserva todo [{0}]"),
+    PT("ignorar a profundidade além desta distância, em unidades da cena; 0 mantém tudo [{0}]"),
+    IT("ignora la profondità oltre questa distanza, in unità della scena; 0 tiene tutto [{0}]"),
+    NL("diepte voorbij deze afstand negeren, in scène-eenheden; 0 houdt alles [{0}]"),
+    RU("не учитывать глубину дальше этого расстояния в единицах сцены; 0 — учитывать всё [{0}]"),
+    TR("sahne biriminde bu uzaklığın ötesindeki derinliği yok say; 0 hepsini tutar [{0}]"));
+
 SS_MSG(help_iso,
     EN("isosurface level [0.5 with cameras, 0.2 without]"),
     JA("等値面のしきい値 [カメラありで 0.5、なしで 0.2]"),
@@ -1595,19 +1584,79 @@ SS_MSG(help_iso,
     TR("eş yüzey düzeyi [kameralarla 0.5, kamerasız 0.2]"));
 
 SS_MSG(help_merge_factor,
-    EN("short-edge merge threshold multiplier [{0}]"),
-    JA("短い辺を統合するしきい値の倍率 [{0}]"),
-    ZH_HANS("短边合并阈值的倍数 [{0}]"),
-    ZH_HANT("短邊合併閾值的倍數 [{0}]"),
-    KO("짧은 모서리 병합 기준의 배수 [{0}]"),
-    DE("Faktor der Schwelle für das Zusammenführen kurzer Kanten [{0}]"),
-    FR("multiplicateur du seuil de fusion des arêtes courtes [{0}]"),
-    ES("multiplicador del umbral de fusión de aristas cortas [{0}]"),
-    PT("multiplicador do limiar de fusão de arestas curtas [{0}]"),
-    IT("moltiplicatore della soglia di fusione degli spigoli corti [{0}]"),
-    NL("vermenigvuldiger van de drempel voor korte randen [{0}]"),
-    RU("множитель порога слияния коротких рёбер [{0}]"),
-    TR("kısa kenar birleştirme eşiğinin çarpanı [{0}]"));
+    EN("scale on every merge limit; 0 turns merging off [{0}]"),
+    JA("統合の各上限にかける倍率。0 で統合しない [{0}]"),
+    ZH_HANS("所有合并上限的倍数；0 表示不合并 [{0}]"),
+    ZH_HANT("所有合併上限的倍數；0 表示不合併 [{0}]"),
+    KO("모든 병합 한도에 곱하는 배수. 0이면 병합하지 않습니다 [{0}]"),
+    DE("Faktor für alle Merge-Grenzen; 0 schaltet das Zusammenführen ab [{0}]"),
+    FR("facteur de toutes les limites de fusion ; 0 désactive la fusion [{0}]"),
+    ES("factor de todos los límites de fusión; 0 desactiva la fusión [{0}]"),
+    PT("fator de todos os limites de fusão; 0 desativa a fusão [{0}]"),
+    IT("fattore di tutti i limiti di fusione; 0 disattiva la fusione [{0}]"),
+    NL("factor op alle samenvoeggrenzen; 0 zet samenvoegen uit [{0}]"),
+    RU("множитель всех пределов слияния; 0 отключает слияние [{0}]"),
+    TR("tüm birleştirme sınırlarının çarpanı; 0 birleştirmeyi kapatır [{0}]"));
+
+SS_MSG(help_merge_flat_px,
+    EN("flatten bumps under this many pixels of the closest view [{0}]"),
+    JA("最も近い視点でこのピクセル数未満の凹凸を平らにする [{0}]"),
+    ZH_HANS("把最近视角下小于此像素数的起伏压平 [{0}]"),
+    ZH_HANT("把最近視角下小於此像素數的起伏壓平 [{0}]"),
+    KO("가장 가까운 시점에서 이 픽셀 수보다 작은 요철을 평평하게 합니다 [{0}]"),
+    DE("Unebenheiten unter so vielen Pixeln der nächsten Ansicht glätten [{0}]"),
+    FR("aplanir les bosses de moins de ce nombre de pixels de la vue la plus proche [{0}]"),
+    ES("aplanar los relieves de menos de estos píxeles en la vista más cercana [{0}]"),
+    PT("achatar relevos menores que estes pixels na vista mais próxima [{0}]"),
+    IT("appiattire i rilievi sotto questi pixel della vista più vicina [{0}]"),
+    NL("bulten kleiner dan zoveel pixels van het dichtste beeld vlakmaken [{0}]"),
+    RU("сглаживать неровности меньше стольких пикселей ближайшего вида [{0}]"),
+    TR("en yakın görünümde bu kadar pikselden küçük tümsekleri düzleştir [{0}]"));
+
+SS_MSG(help_merge_thin,
+    EN("thin parts move at most this share of their thickness [{0}]"),
+    JA("薄い部分は厚みのこの割合までしか動かさない [{0}]"),
+    ZH_HANS("薄的部分最多移动其厚度的这个比例 [{0}]"),
+    ZH_HANT("薄的部分最多移動其厚度的這個比例 [{0}]"),
+    KO("얇은 부분은 두께의 이 비율까지만 움직입니다 [{0}]"),
+    DE("dünne Teile bewegen sich höchstens um diesen Anteil ihrer Dicke [{0}]"),
+    FR("les parties fines bougent d'au plus cette part de leur épaisseur [{0}]"),
+    ES("las partes finas se mueven como mucho esta fracción de su grosor [{0}]"),
+    PT("as partes finas movem no máximo esta fração da espessura [{0}]"),
+    IT("le parti sottili si spostano al massimo di questa quota dello spessore [{0}]"),
+    NL("dunne delen schuiven hoogstens dit deel van hun dikte [{0}]"),
+    RU("тонкие части сдвигаются не больше этой доли их толщины [{0}]"),
+    TR("ince parçalar en fazla kalınlıklarının bu oranı kadar kayar [{0}]"));
+
+SS_MSG(help_merge_max_edge_px,
+    EN("longest edge a merge may leave, in pixels [{0}]"),
+    JA("統合で残せる辺の最大長(ピクセル) [{0}]"),
+    ZH_HANS("合并后允许的最长边（像素） [{0}]"),
+    ZH_HANT("合併後允許的最長邊（像素） [{0}]"),
+    KO("병합이 남길 수 있는 가장 긴 변(픽셀) [{0}]"),
+    DE("längste Kante, die ein Merge hinterlassen darf, in Pixeln [{0}]"),
+    FR("plus longue arête qu'une fusion peut laisser, en pixels [{0}]"),
+    ES("arista más larga que puede dejar una fusión, en píxeles [{0}]"),
+    PT("aresta mais longa que uma fusão pode deixar, em pixels [{0}]"),
+    IT("spigolo più lungo che una fusione può lasciare, in pixel [{0}]"),
+    NL("langste rand die samenvoegen mag achterlaten, in pixels [{0}]"),
+    RU("самое длинное ребро после слияния, в пикселях [{0}]"),
+    TR("birleştirmenin bırakabileceği en uzun kenar, piksel olarak [{0}]"));
+
+SS_MSG(help_merge_color,
+    EN("keep vertices whose merged colours differ by more than this, 0-1; 0 ignores colour [{0}]"),
+    JA("統合する色の差がこれを超える頂点は残す(0〜1、0 で色を無視) [{0}]"),
+    ZH_HANS("合并后颜色差超过此值的顶点保留（0–1，0 表示不看颜色） [{0}]"),
+    ZH_HANT("合併後顏色差超過此值的頂點保留（0–1，0 表示不看顏色） [{0}]"),
+    KO("합칠 색의 차이가 이보다 크면 정점을 남깁니다(0–1, 0이면 색 무시) [{0}]"),
+    DE("Punkte behalten, deren zusammengeführte Farben stärker abweichen, 0–1; 0 ignoriert Farbe [{0}]"),
+    FR("garder les sommets dont les couleurs fusionnées diffèrent plus que ceci, 0-1 ; 0 ignore la couleur [{0}]"),
+    ES("conservar los vértices cuyos colores fusionados difieren más que esto, 0-1; 0 ignora el color [{0}]"),
+    PT("manter os vértices cujas cores fundidas diferem mais que isto, 0-1; 0 ignora a cor [{0}]"),
+    IT("mantenere i vertici i cui colori fusi differiscono più di così, 0-1; 0 ignora il colore [{0}]"),
+    NL("punten houden waarvan de samengevoegde kleuren meer verschillen, 0-1; 0 negeert kleur [{0}]"),
+    RU("сохранять вершины, чьи сливаемые цвета различаются сильнее, 0–1; 0 не учитывает цвет [{0}]"),
+    TR("birleşen renkleri bundan fazla farklı olan köşeleri koru, 0-1; 0 rengi yok sayar [{0}]"));
 
 SS_MSG(help_bisection_iters,
     EN("bisection steps per cut edge [{0}]"),
@@ -1623,6 +1672,21 @@ SS_MSG(help_bisection_iters,
     NL("bisectiestappen per snijrand [{0}]"),
     RU("шагов деления пополам на рассечённое ребро [{0}]"),
     TR("kesişen kenar başına ikiye bölme adımı [{0}]"));
+
+SS_MSG(help_samples_per_gaussian,
+    EN("samples per Gaussian: 7 (center + axes) or 1 (center only) [{0}]"),
+    JA("ガウシアンごとの点の数: 7（中心＋軸）または 1（中心のみ）[{0}]"),
+    ZH_HANS("每个高斯球的采样点数：7（中心＋轴）或 1（仅中心）[{0}]"),
+    ZH_HANT("每個高斯球的取樣點數：7（中心＋軸）或 1（僅中心）[{0}]"),
+    KO("가우스당 점 수: 7(중심+축) 또는 1(중심만) [{0}]"),
+    DE("Punkte pro Gauß-Verteilung: 7 (Mitte + Achsen) oder 1 (nur Mitte) [{0}]"),
+    FR("points par gaussienne : 7 (centre + axes) ou 1 (centre seul) [{0}]"),
+    ES("puntos por gaussiana: 7 (centro + ejes) o 1 (solo centro) [{0}]"),
+    PT("pontos por gaussiana: 7 (centro + eixos) ou 1 (apenas centro) [{0}]"),
+    IT("punti per gaussiana: 7 (centro + assi) o 1 (solo centro) [{0}]"),
+    NL("punten per Gaussian: 7 (midden + assen) of 1 (alleen midden) [{0}]"),
+    RU("точек на гауссиану: 7 (центр + оси) или 1 (только центр) [{0}]"),
+    TR("Gauss başına nokta: 7 (merkez + eksen) veya 1 (yalnızca merkez) [{0}]"));
 
 SS_MSG(help_max_cameras,
     EN("cap on the cameras used, -1 for all of them [{0}]"),
@@ -1683,21 +1747,6 @@ SS_MSG(help_num_threads,
     NL("0 gebruikt elke hardwarethread [{0}]"),
     RU("0 задействует все аппаратные потоки [{0}]"),
     TR("0, tüm donanım iş parçacıklarını kullanır [{0}]"));
-
-SS_MSG(help_carve_k,
-    EN("k-th smallest occupancy over the cameras [{0}]"),
-    JA("カメラ全体で k 番目に小さい占有度 [{0}]"),
-    ZH_HANS("在所有相机中取第 k 小的占据值 [{0}]"),
-    ZH_HANT("在所有相機中取第 k 小的佔據值 [{0}]"),
-    KO("카메라 전체에서 k 번째로 작은 점유도 [{0}]"),
-    DE("k-kleinste Belegung über die Kameras [{0}]"),
-    FR("k-ième plus petite occupation sur les caméras [{0}]"),
-    ES("k-ésima ocupación más pequeña entre las cámaras [{0}]"),
-    PT("k-ésima menor ocupação entre as câmeras [{0}]"),
-    IT("k-esima occupazione più piccola tra le camere [{0}]"),
-    NL("k-kleinste bezetting over de camera's [{0}]"),
-    RU("k-я наименьшая заполненность по камерам [{0}]"),
-    TR("kameralar arasında k'ıncı en küçük doluluk [{0}]"));
 
 SS_MSG(help_cull_unseen,
     EN("drop mesh vertices no camera saw [{0}]"),
@@ -1803,6 +1852,21 @@ SS_MSG(help_quality_iters,
     NL("iteraties van valentie-omklap en tangentiële relaxatie [{0}]"),
     RU("итерации перекладывания по валентности и касательной релаксации [{0}]"),
     TR("değerlik çevirme ve teğetsel gevşetme yinelemeleri [{0}]"));
+
+SS_MSG(help_check,
+    EN("check the mesh for defects and exit 1 on any: 1 the result, 2 also after every stage; a mesh file is only checked [{0}]"),
+    JA("メッシュの欠陥を検査し、あれば終了コード 1: 1 は結果、2 は各段階の後も。メッシュファイルは検査のみ [{0}]"),
+    ZH_HANS("检查网格缺陷，有则以 1 退出：1 检查结果，2 每个阶段后也检查；网格文件只检查 [{0}]"),
+    ZH_HANT("檢查網格缺陷，有則以 1 結束：1 檢查結果，2 每個階段後也檢查；網格檔只檢查 [{0}]"),
+    KO("메시 결함을 검사하고 있으면 1로 종료: 1은 결과, 2는 단계마다도; 메시 파일은 검사만 [{0}]"),
+    DE("Netz auf Fehler prüfen, bei einem mit 1 beenden: 1 das Ergebnis, 2 auch nach jeder Stufe; eine Netzdatei wird nur geprüft [{0}]"),
+    FR("vérifier les défauts du maillage, quitter avec 1 s'il y en a : 1 le résultat, 2 aussi après chaque étape ; un fichier de maillage est seulement vérifié [{0}]"),
+    ES("revisar defectos de la malla y salir con 1 si hay: 1 el resultado, 2 también tras cada etapa; un archivo de malla solo se revisa [{0}]"),
+    PT("verificar defeitos da malha e sair com 1 se houver: 1 o resultado, 2 também após cada etapa; um ficheiro de malha só é verificado [{0}]"),
+    IT("controllare i difetti della mesh e uscire con 1 se ce ne sono: 1 il risultato, 2 anche dopo ogni fase; un file mesh viene solo controllato [{0}]"),
+    NL("mesh op gebreken controleren en met 1 stoppen als er zijn: 1 het resultaat, 2 ook na elke stap; een meshbestand wordt alleen gecontroleerd [{0}]"),
+    RU("проверить меш на дефекты и выйти с кодом 1, если есть: 1 результат, 2 ещё и после каждого этапа; файл меша только проверяется [{0}]"),
+    TR("ağı kusurlara karşı denetle, varsa 1 ile çık: 1 sonuç, 2 her aşamadan sonra da; ağ dosyası yalnızca denetlenir [{0}]"));
 
 SS_MSG(help_progress_dir,
     EN("write how far the run is and the memory it expects into <dir>/memory.json while it goes, for a front end that is watching"),

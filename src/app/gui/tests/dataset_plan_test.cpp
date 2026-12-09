@@ -3,8 +3,10 @@
 // the way a run writes them.
 
 #include "app/LidarDataset.h"
+#include "app/gui/ColmapRunner.h"
 #include "app/gui/DatasetPlan.h"
 #include "app/gui/SfmRunner.h"
+#include "data/Json.h"
 #include "sfm/core/Resume.h"
 #include "dense/Artifact.h"
 #include "data/JsonWrite.h"
@@ -39,6 +41,12 @@ void touch(const fs::path& p) {
     std::ofstream(p) << "x";
 }
 
+void write_cloud(const fs::path& p) {
+    fs::create_directories(p.parent_path());
+    std::ofstream(p) << "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\n"
+                        "property float z\nend_header\n0 0 0\n";
+}
+
 // A dual-fisheye clip, the way the panel hands it over once probed.
 PrepInput insv() {
     PrepInput in;
@@ -62,7 +70,6 @@ SfmJob video_job(const fs::path& ws) {
     j.prep.mask_detector_path = "/cache/gdino.onnx";
     j.camera_model = "thin-prism-fisheye";
     j.camera_mode = 1;
-    j.data_type = 1;
     return j;
 }
 
@@ -73,7 +80,6 @@ void build(const fs::path& ws, const SfmJob& job, const StepFields* masks = null
         for (const char* f : {"00010.jpg", "00020.jpg", "00030.jpg"}) {
             touch(ws / "images" / cam / f);
             touch(ws / "masks" / cam / (std::string(f) + ".png"));
-            touch(ws / "feature_masks" / cam / (std::string(f) + ".png"));
         }
     touch(ws / "sparse" / "0" / "cameras.bin");
     StepRecorder rec(ws.string(), DatasetRecord{});
@@ -126,6 +132,82 @@ int main() {
     const fs::path ws = fs::temp_directory_path() / "spirula_dataset_plan_test";
     const SfmJob made = video_job(ws);
 
+    {
+        SfmJob workers = made;
+        expect(workers.prep.inference_devices.empty() &&
+                   workers.geometry.worker_devices.empty(),
+               "worker scheduling defaults to serial before GPU selection");
+        workers.prep.inference_devices = "uuid:00112233445566778899aabbccddeeff";
+        workers.geometry.worker_devices = workers.prep.inference_devices;
+        expect(frames_fields(made.prep) == frames_fields(workers.prep) &&
+                   masks_fields(made.prep) == masks_fields(workers.prep) &&
+                   geometry_fields(made.geometry) == geometry_fields(workers.geometry),
+               "GPU routing does not change output recipes");
+    }
+
+    {
+        SfmJob color_job = made;
+        auto& inputs = color_job.prep.inputs;
+        inputs[0].subdir = "cam";
+        inputs.push_back(inputs[0]);
+        inputs[1].path += "2";
+        inputs[1].subdir = "cam2";
+        color_job.prep.image_gamut = "Rec.709";
+        color_job.prep.image_is_linear = true;
+        const auto before = plan_job(color_job);
+        const auto frames = frames_fields(color_job.prep);
+        const auto masks = masks_fields(color_job.prep);
+        inputs[0].color = spirula::ImageColor{"Rec.2020", false};
+        inputs[1].color = spirula::ImageColor{};
+        const auto now = plan_job(color_job);
+        expect(frames == frames_fields(color_job.prep) &&
+                   masks != masks_fields(color_job.prep) && before.model != now.model &&
+                   geometry_fields(before.geometry) != geometry_fields(now.geometry) &&
+                   dense_fields(before.dense) != dense_fields(now.dense),
+               "source color changes analysis without changing frame extraction");
+
+        const auto saved = encode_record_inputs({inputs, {}}, ws.string());
+        DatasetRecord rec;
+        rec.inputs = json_parse(saved);
+        inputs[0].color.reset();
+        inputs[1].color.reset();
+        restore_record_inputs(rec, color_job.prep, color_job.camera_model);
+        expect(inputs[0].color && inputs[0].color->gamut == "Rec.2020" &&
+                   inputs[0].color->linear == false && inputs[1].color &&
+                   inputs[1].color->gamut.empty() && !inputs[1].color->linear,
+               "source colors preserve display overrides and file defaults across restore");
+
+        auto colors = spirula::read_image_colors(json_parse(
+            spirula::write_image_colors(source_colors(color_job.prep))));
+        const auto* nested = spirula::image_color_for(colors, "cam/lens/frame.jpg");
+        const auto* separate = spirula::image_color_for(colors, "cam2/frame.jpg");
+        expect(nested && nested->gamut == "Rec.2020" && nested->linear == false &&
+                   separate && separate->gamut.empty() && !separate->linear &&
+                   !spirula::image_color_for(colors, "camera/frame.jpg"),
+               "folder colors match nested images and respect directory boundaries");
+    }
+
+    {
+        SfmJob job = made;
+        PrepInput video = insv();
+        video.color = spirula::ImageColor{"Rec.2020", true};
+        PrepInput photos;
+        photos.path = "photos";
+        photos.detected_color = {"Rec.2020", true};
+        job.prep.inputs = {video, photos};
+        auto point = resolve_point_color(job, job.prep.inputs);
+        expect(point.gamut == "Rec.2020" && point.linear == true,
+               "automatic point color uses shared source settings, including metadata");
+        job.prep.inputs[1].color = spirula::ImageColor{"ACEScg", true};
+        point = resolve_point_color(job, job.prep.inputs);
+        expect(point.gamut == "Rec.709" && point.linear == true,
+               "automatic point color falls back only for fields that disagree");
+        job.point_color = {"DCI-P3", false};
+        point = resolve_point_color(job, job.prep.inputs);
+        expect(point.gamut == "DCI-P3" && point.linear == false,
+               "manual point settings override both automatic fields");
+    }
+
     // ---- which LUT a row's frames go through ---------------------------------
     {
         std::vector<PrepInput> rows(5);
@@ -168,6 +250,24 @@ int main() {
         b.prep.mask_prompt = "person; car";
         expect(frames_fields(a.prep) == frames_fields(b.prep),
                "a mask prompt is not part of the frames");
+        {
+            // A MAX 2 at 8K read with one lens or two: other frames, whichever said so.
+            SfmJob cube = made, one = made;
+            PrepInput& in = cube.prep.inputs[0];
+            in.path = "/captures/max2.360";
+            in.pano360.track_w = 5952;
+            in.pano360.track_h = in.pano360.face = 1920;
+            in.pano360.strip = 96;
+            cube.prep.pano.mode = app::Pano360Mode::Faces;
+            one.prep = cube.prep;
+            one.prep.inputs[0].pano360.lenses = 1;
+            expect(!(frames_fields(cube.prep) == frames_fields(one.prep)),
+                   "the lenses read are part of the frames");
+            SfmJob asked = cube;
+            asked.prep.pano.read = app::Pano360Read::Eac;
+            expect(frames_fields(cube.prep) == frames_fields(asked.prep),
+                   "... not whether they were asked for");
+        }
         PrepJob photos;
         photos.workspace = ws.string();
         PrepInput p;
@@ -321,6 +421,33 @@ int main() {
         fs::remove_all(w);
     }
     {
+        const fs::path w = ws.string() + "_source_identity";
+        const fs::path source = ws.string() + "_source.mp4";
+        touch(source);
+        SfmJob j = video_job(w);
+        j.prep.inputs[0].path = source.string();
+        std::string error;
+        expect(snapshot_frame_sources(j.prep, error), "source identity: snapshot the video");
+        build(w, j);
+        expect(plan(j)[Step::Frames].act == Act::Reuse, "identified unchanged source reuses frames");
+        const auto stamp = fs::last_write_time(source);
+        std::ofstream(source) << "y";
+        fs::last_write_time(source, stamp);
+        expect(snapshot_frame_sources(j.prep, error), "source identity: snapshot replacement");
+        PlanRequest keep;
+        keep.keep_built = true;
+        const DatasetPlan changed = plan(j, keep);
+        expect(changed[Step::Frames].act == Act::Redo && !changed[Step::Frames].can_keep &&
+                   changed.ask() && makes(changed[Step::Masks].act) &&
+                   makes(changed[Step::Model].act),
+               "same-size same-time source replacement invalidates frames and their dependents");
+        PlanRequest redo;
+        redo.redo_frames = true;
+        expect(!plan(j, redo).ask(), "explicit extraction authorizes source invalidation");
+        fs::remove_all(w);
+        fs::remove(source);
+    }
+    {
         SfmJob scans = made;
         scans.lidar.clouds = {"/scan.e57"};
         scans.lidar.scanner_only = true;
@@ -377,7 +504,6 @@ int main() {
         for (const char* cam : {"a/cam0", "a/cam1", "b"}) {
             touch(two / "images" / cam / "00010.jpg");
             touch(two / "masks" / cam / "00010.png");
-            touch(two / "feature_masks" / cam / "00010.png");
         }
         touch(two / "sparse" / "0" / "cameras.bin");
         StepRecorder rec(two.string(), DatasetRecord{});
@@ -523,10 +649,110 @@ int main() {
         StepRecorder rec(ws.string(), read_dataset_record(ws.string()));
         rec.begin(Step::Frames, frames_fields(made.prep));
         const DatasetPlan p = plan(made);
-        expect(p[Step::Frames].act == Act::Redo && p[Step::Frames].why == Why::Unrecorded,
+        expect(p[Step::Frames].act == Act::Redo && p[Step::Frames].why == Why::Resume &&
+                   !p[Step::Frames].can_keep,
                "interrupted video frames without timing are extracted again");
+        expect(!p.ask(), "... without asking: nothing finished is lost with them");
         expect(p[Step::Model].act == Act::Redo,
                "... and the model built from the frames before them is not trusted");
+    }
+
+    // ---- a record from before the capture type and automatic pairing went ------
+    build(ws, made);
+    {
+        DatasetRecord rec = read_dataset_record(ws.string());
+        StepRecord old = rec.step(Step::Model);
+        for (StepField& f : old.fields)
+            if (f.key == "pairs") f.value = "auto";
+        old.fields.push_back({"data_type", "", "video"});
+        old.fields.push_back({"overlap", "", "10"});
+        write_step_record(ws.string(), Step::Model, old);
+        const DatasetPlan p = plan(made);
+        expect(p[Step::Model].act == Act::Reuse && p[Step::Model].changes.empty(),
+               "a model recorded with a capture type and automatic pairing is still current");
+        SfmJob every = made;
+        every.pairs = kPairsExhaustive;
+        expect(plan(every)[Step::Model].act == Act::Redo, "... and another pairing still is not");
+    }
+
+    // ---- frames from while the frame cap was on by default ---------------------
+    build(ws, made);
+    {
+        StepRecord old = read_dataset_record(ws.string()).step(Step::Frames);
+        old.fields.push_back({"max_frames", "", "100000"});
+        write_step_record(ws.string(), Step::Frames, old);
+        expect(read_plan_record(ws.string(), made.prep).step(Step::Frames).fields ==
+                   frames_fields(made.prep),
+               "frames cut under the old default cap read as uncapped");
+        SfmJob capped = made;
+        capped.prep.max_frames = 500;
+        expect(plan(capped)[Step::Frames].changes.size() == 1, "... and a cap set now is a change");
+    }
+
+    // ---- sequential-only settings under pair selection -------------------------
+    build(ws, made);
+    {
+        SfmJob j = made;
+        j.loop_closure = false;
+        j.overlap = 20;
+        expect(plan(j)[Step::Model].act == Act::Reuse,
+               "loop closure and overlap change nothing under pair selection");
+        DatasetRecord rec = read_dataset_record(ws.string());
+        StepRecord old = rec.step(Step::Model);
+        old.fields.push_back({"loop_closure", "", "on"});
+        old.fields.push_back({"prefilter_sequential", "", "off"});
+        write_step_record(ws.string(), Step::Model, old);
+        const DatasetPlan p = plan(made);
+        expect(p[Step::Model].act == Act::Reuse && p[Step::Model].changes.empty(),
+               "... nor does a record that still lists them");
+        SfmJob seq = made;
+        seq.pairs = kPairsSequential;
+        const StepFields f = model_fields(seq);
+        expect(std::count_if(f.begin(), f.end(), [](const StepField& x) {
+                   return x.key == "overlap" || x.key == "loop_closure";
+               }) == 2,
+               "... while sequential pairing records both");
+    }
+
+    // ---- "one shared camera" over several folders ------------------------------
+    {
+        auto mode_of = [](const SfmJob& j) {
+            for (const StepField& x : model_fields(j))
+                if (x.key == "camera_mode") return x.value;
+            return std::string();
+        };
+        SfmJob flights = made;
+        flights.camera_mode = 0;
+        PrepInput photos;
+        photos.path = "/captures/flights";
+        for (const char* rel : {"DJI_0101", "DJI_0106"}) {
+            SubCamera sc;
+            sc.rel = rel;
+            photos.subcameras.push_back(sc);
+        }
+        flights.prep.inputs = {photos};
+        expect(mode_of(flights) == "single", "flight folders keep one shared camera");
+        ColmapJob colmap;
+        colmap.camera_mode = 0;
+        std::string colmap_mode;
+        for (const StepField& x : model_fields(colmap, flights.prep))
+            if (x.key == "camera_mode") colmap_mode = x.value;
+        expect(colmap_mode == "1", "... COLMAP, with no EXIF groups, still one per folder");
+        SfmJob dual = made;
+        dual.camera_mode = 0;
+        expect(mode_of(dual) == "folder", "... a dual-lens file's lenses do not");
+    }
+
+    // ---- an option the panel edits off the table --------------------------------
+    build(ws, made);
+    {
+        SfmJob j = made;
+        j.options["prefilter-neighbors"] = "64";
+        const StepFields f = model_fields(j);
+        expect(std::any_of(f.begin(), f.end(), [](const StepField& x) {
+                   return x.key == "prefilter_neighbors" && x.value == "64";
+               }), "an option is a model field under its flag's name");
+        expect(plan(j)[Step::Model].act == Act::Redo, "... so changing it rebuilds");
     }
 
     // ---- the reconstruction's own stages ---------------------------------------
@@ -561,6 +787,16 @@ int main() {
             << "features=sift\n" << sfm::resume::kSignedImages << (ws / "images").string() << "\n";
         expect(plan(made, redo)[ModelPart::Features].act == Act::Reuse,
                "... and ones from these images are not");
+        std::ofstream(ws / sfm::resume::kDir / sfm::resume::kExtractSig)
+            << "features=sift\n" << sfm::resume::kSignedImages << "images\n";
+        expect(plan(made, redo)[ModelPart::Features].act == Act::Reuse,
+               "... and workspace-relative images=images is also reused");
+        std::ofstream(ws / sfm::resume::kDir / sfm::resume::kExtractSig)
+            << "features=sift\n" << sfm::resume::kSignedImages << "../other/images\n";
+        expect(plan(made, redo)[ModelPart::Features].why == Why::Moved,
+               "... while a different workspace-relative images folder is treated as moved");
+        std::ofstream(ws / sfm::resume::kDir / sfm::resume::kExtractSig)
+            << "features=sift\n" << sfm::resume::kSignedImages << "images\n";
 
         SfmJob j = made;
         j.features = (int)std::size(kSfmFeatures) - 1;
@@ -571,12 +807,12 @@ int main() {
                    p[ModelPart::Mapping].why == Why::Matches,
                "another frontend extracts again, and the stages after it follow");
         j = made;
-        j.loop_closure = false;
+        j.pairs = kPairsExhaustive;
         p = plan(j);
         expect(p[ModelPart::Features].act == Act::Reuse &&
                    p[ModelPart::Matching].act == Act::Redo &&
                    p[ModelPart::Matching].changes.size() == 1 &&
-                   p[ModelPart::Matching].changes[0].key == "loop_closure" &&
+                   p[ModelPart::Matching].changes[0].key == "pairs" &&
                    p[ModelPart::Features].changes.empty(),
                "a pairing setting keeps the features and matches again, naming itself");
         j = made;
@@ -651,7 +887,7 @@ int main() {
                    p[ModelPart::Features].lock == Lock::Frontend,
                "feature points of another type are not kept");
         j = made;
-        j.max_features = 1000;
+        j.options["max-features"] = "1000";
         p = plan(j, keep_features);
         expect(p[ModelPart::Features].act == Act::Keep &&
                    p[ModelPart::Matching].act == Act::Reuse,
@@ -732,7 +968,7 @@ int main() {
         expect(plan(j)[Step::Dense].act == Act::None, "old settings keep dense processing disabled");
         j.dense.enable = true;
         expect(plan(j)[Step::Dense].act == Act::Run, "enabling dense starts its own step");
-        touch(ws / "dense" / "roma.ply");
+        write_cloud(ws / "dense" / "roma.ply");
         expect(spirula::dense::is_dense_seed(ws.string(), (ws / "dense" / "roma.ply").string()) &&
                spirula::dense::is_dense_seed(ws.string(), "dense/roma.ply") &&
                !spirula::dense::is_dense_seed(ws.string(), "other.ply"), "dense seed mask mode recognizes absolute and dataset-relative paths");
@@ -740,7 +976,7 @@ int main() {
         touch(source);
         const std::vector<std::string> watched{source.string()};
         auto write_manifest = [&](int revision = spirula::dense::reconstruction_revision) {
-            JsonWriter manifest; manifest.object().field("complete", true).field("cloud_sha256", spirula::sha256_file((ws / "dense" / "roma.ply").string()));
+            JsonWriter manifest; manifest.object().field("complete", true);
             manifest.field("reconstruction_revision",revision);
             manifest.field("cloud_bytes", 1).field("input_stamp", spirula::dense::input_stamp(watched));
             manifest.field("input_content_stamp",spirula::dense::input_content_stamp(watched));
@@ -780,7 +1016,10 @@ int main() {
         }
         std::atomic<bool> verification_cancel{false};
         auto verified = plan(j); verify_dense_reuse(verified,ws.string(),verification_cancel);
-        expect(verified[Step::Dense].act == Act::Reuse,"dense reuse verifies source contents and cloud checksum");
+        expect(verified[Step::Dense].act == Act::Reuse,"dense reuse verifies source contents without checking output hashes");
+        { std::ofstream edited(ws / "dense" / "roma.ply", std::ios::app); edited << "external edit"; }
+        verified = plan(j); verify_dense_reuse(verified,ws.string(),verification_cancel);
+        expect(verified[Step::Dense].act == Act::Reuse,"external cloud edits with stale byte counts remain reusable");
         write_manifest(spirula::dense::reconstruction_revision - 1);
         expect(spirula::dense::artifact_complete(ws.string()) && plan(j)[Step::Dense].act == Act::Run,
                "an older reconstruction remains loadable but is regenerated by processing");
@@ -810,8 +1049,8 @@ int main() {
         expect(plan(j)[Step::Dense].act == Act::Run, "external input changes invalidate the dense artifact");
         write_manifest();
         std::ofstream(ws / "dense" / "roma.ply", std::ios::app) << "truncated replacement";
-        expect(plan(j)[Step::Dense].act == Act::Run, "an output with a mismatched size is regenerated");
-        touch(ws / "dense" / "roma.ply");
+        expect(plan(j)[Step::Dense].act == Act::Reuse, "a changed output size does not discard external cloud edits");
+        write_cloud(ws / "dense" / "roma.ply");
         j.dense.use_for_training = false;
         j.dense.config.image_cache_bytes = 123456789;
         expect(plan(j)[Step::Dense].act == Act::Reuse, "training selection and cache budget do not invalidate dense output");
@@ -826,6 +1065,41 @@ int main() {
                "dense-only redo leaves the camera reconstruction reusable");
         j.dense.enable = false;
         expect(plan(j)[Step::Dense].act == Act::None, "disabling dense keeps its artifact without running it");
+    }
+
+    // ---- a rebuild cut short: only the stages it finished are the record's ------
+    build(ws, made);
+    {
+        touch(ws / "features" / "cam0" / "00010.jpg.bin");
+        touch(ws / "matches.bin");
+        touch(ws / sfm::resume::kDir / sfm::resume::kExtractSig);
+        touch(ws / sfm::resume::kDir / sfm::resume::kMatchSig);
+        SfmJob j = made;
+        j.pairs = kPairsExhaustive;
+        StepRecorder rec(ws.string(), read_dataset_record(ws.string()));
+        rec.begin(Step::Model, model_fields(j));
+        DatasetPlan p = plan(j);
+        expect(p[Step::Model].act == Act::Run && p[Step::Model].why == Why::Resume &&
+                   p[ModelPart::Features].act == Act::Run &&
+                   p[ModelPart::Matching].act == Act::Redo,
+               "cut short before a stage finished, nothing on disk is the new settings'");
+        rec.note(Step::Model, kMadeFeatures);
+        p = plan(j);
+        expect(p[ModelPart::Features].act == Act::Reuse &&
+                   p[ModelPart::Matching].act == Act::Run &&
+                   p[ModelPart::Matching].why == Why::Resume && !p.ask(),
+               "cut short while matching: the matches on disk are the last run's, "
+               "so matching is finished rather than reused");
+        PlanRequest keep;
+        keep.parts[(int)ModelPart::Matching] = PartChoice::Keep;
+        expect(plan(j, keep)[ModelPart::Matching].act == Act::Keep,
+               "... unless the user keeps them");
+        rec.note(Step::Model, kMadeMatches);
+        p = plan(j);
+        expect(p[ModelPart::Features].act == Act::Reuse &&
+                   p[ModelPart::Matching].act == Act::Reuse &&
+                   p[ModelPart::Mapping].act == Act::Run,
+               "cut short while mapping: both are the new settings' and only mapping is left");
     }
 
     // ---- depth and normals ---------------------------------------------------
@@ -921,6 +1195,54 @@ int main() {
         fs::remove_all(w);
     }
 
+    {
+        // A scan's drawn areas: the plan before the run has no input for its
+        // photographs yet, the run has; both must record the same.
+        PrepJob before = video_job(ws).prep;
+        before.scan_stencils["/scans/hall.e57"].mask.shapes.resize(1);
+        PrepJob during = before;
+        PrepInput photos;
+        photos.path = (ws / "lidar" / "photos" / "scan_hall").string();
+        photos.subdir = "scan_hall";
+        photos.scan = "/scans/hall.e57";
+        photos.stencil = before.scan_stencils.begin()->second;
+        during.inputs.push_back(photos);
+        expect(masks_fields(before) == masks_fields(during),
+               "a scan's drawn areas are recorded under the scan, before and during the run");
+        PrepJob changed = before;
+        changed.scan_stencils.begin()->second.mask.shapes.resize(2);
+        expect(!(masks_fields(changed) == masks_fields(before)),
+               "... and drawing on them again is a masks setting changed");
+
+        SfmJob plain = video_job(ws), scanned = video_job(ws);
+        scanned.lidar.clouds = scanned.lidar.with_photos = {"/scans/hall.e57"};
+        SfmJob running = scanned;
+        photos.camera_model = "equirectangular";
+        photos.sequential = true;
+        running.prep.inputs.push_back(photos);
+        expect(model_fields(scanned) == model_fields(running),
+               "the model records a scan's photographs by scan, before and during the run");
+        expect(!(model_fields(plain) == model_fields(scanned)),
+               "... and a scan's photographs joining is a model change");
+    }
+
+    {
+        // Two clips' lenses fitting one circle: who shares is a masks setting.
+        PrepJob own = video_job(ws).prep;
+        own.inputs.push_back(own.inputs[0]);
+        own.inputs[0].subdir = "a";
+        own.inputs[1].subdir = "b";
+        for (PrepInput& in : own.inputs) in.stencil.detect_border = true;
+        PrepJob shared = own;
+        for (PrepInput& in : shared.inputs) in.stencil_follow[""].share = 1;
+        expect(!(masks_fields(shared) == masks_fields(own)),
+               "lenses sharing their border circle is a masks setting changed");
+        PrepJob renumbered = shared;
+        for (PrepInput& in : renumbered.inputs) in.stencil_follow[""].share = 7;
+        expect(masks_fields(renumbered) == masks_fields(shared),
+               "... recorded by who shares, not by the share's number");
+    }
+
     // ---- and what the old stamps still say, back on the panel --------------
     {
         std::ofstream(ws / ".spirula-recon")
@@ -934,9 +1256,9 @@ int main() {
         SfmJob j;
         bool colmap = true;
         const DatasetRecord old = read_legacy_settings(ws.string(), j, colmap);
-        expect(old.present && !colmap && j.quality == 3 && j.data_type == 1 &&
+        expect(old.present && !colmap && j.quality == 3 && sfm_pairs(j.pairs) == kPairsPrefilter &&
                    j.camera_model == "thin-prism-fisheye" && j.metric_gps == 1 &&
-                   !j.prefilter_sequential && j.mask_features && j.prep.video_fps == 2.0f,
+                   j.mask_features && j.prep.video_fps == 2.0f,
                "the old stamps give back the settings they recorded");
         SfmJob d = dropped_images(ws, made);
         restore_record_inputs(old, d.prep, d.camera_model);
@@ -1012,8 +1334,286 @@ int main() {
         expect(every_frame(j, j.inputs[1]) && !every_frame(j, j.inputs[0]) &&
                    fps_group(j.inputs, 1) == 1,
                "a row set to every frame opens a group of its own");
+        // Two clips at one rate, each adapting to its own motion (issue 404).
+        j.inputs[0].fps = 0.0f;
+        j.inputs[1].fps = 2.0f;
+        j.adaptive_fps = true;
+        PrepJob shared = j;
+        shared.inputs[1].fps = 0.0f;
+        expect(fps_group(j.inputs, 1) == 1 && fps_group(shared.inputs, 1) == 0 &&
+                   input_fps(j.inputs, j.video_fps, 1) == 2.0f,
+               "a row stating the rate above is its own adaptive group at that rate");
+        expect(!(frames_fields(j) == frames_fields(shared)),
+               "... which makes other frames than sharing the budget");
+        j.adaptive_fps = shared.adaptive_fps = false;
+        expect(frames_fields(j) == frames_fields(shared),
+               "... and the same ones when the rate is not adaptive");
     }
 
+    {
+        PrepInput in = insv();
+        expect(is_dual_lens(in), "dual-fisheye clip defaults to dual lens");
+        expect(lens_dirs(PrepJob{}, in).size() == 2, "dual-fisheye clip has two lens dirs");
+        in.active_lens = 1;
+        expect(!is_dual_lens(in), "selecting single track is not dual lens");
+        expect(lens_dirs(PrepJob{}, in) == std::vector<std::string>{"cam1"},
+               "a single track keeps its own lens folder, where its calibration is looked up");
+        expect(has_fisheye_lens(in), "single active track retains fisheye lens model");
+        in.stencil.cameras["cam0"].mask.shapes.resize(1);
+        in.stencil.cameras["cam1"].mask.shapes.resize(2);
+        expect(stencil_cameras(PrepJob{}, in) == std::vector<std::string>{"cam1"},
+               "the fixed areas list the extracted lens only");
+        expect(lens_setup(in).empty(), "one lens of a dual file has no setup to share");
+        in.active_lens = -1;
+        in.path = "/captures/VID_1.INSV";
+        expect(lens_setup(in, 2880, 2880) == ".insv 2880x2880",
+               "a dual file's type and frame size name its setup");
+        in.path = "/captures/VID_1.osv";
+        expect(lens_setup(in, 2880, 2880) != ".insv 2880x2880", "another type is another setup");
+        in.path = "/captures/VID_1.insv";
+        const LensCamera x5{"Insta360 X5 SN1", 0.80484}, a1{"Antigravity A1 SN2", 0.80484};
+        expect(lens_setup(in, 1920, 1920, x5) == lens_setup(in, 2880, 2880, x5),
+               "one camera's lens mode at two sizes is one setup");
+        expect(lens_setup(in, 3840, 3840, x5) != lens_setup(in, 3840, 3840, a1),
+               "two cameras of one frame size are two setups");
+        expect(lens_setup(in, 2880, 2880, x5) !=
+                   lens_setup(in, 2880, 2880, LensCamera{x5.name, 0.8148}),
+               "a mode that crops the sensor is another setup");
+        expect(lens_setup(in, 1920, 1920, LensCamera{x5.name, 0}) !=
+                   lens_setup(in, 2880, 2880, LensCamera{x5.name, 0}),
+               "with no calibration, the frame size tells the modes apart");
+        PrepInput phone = insv();
+        phone.path = "/captures/phone.mp4";
+        expect(lens_setup(phone).empty(), "a phone clip has none");
+    }
+    {
+        PrepInput in = insv();
+        in.path = "/captures/walk.prx";
+        in.video_tracks = 1;
+        in.packed_lenses = 2;
+        expect(is_dual_lens(in) && lens_dirs(PrepJob{}, in).size() == 2, "a packed clip is two lenses");
+        in.active_lens = 1;
+        expect(!is_dual_lens(in), "one lens of a packed clip is not a dual-lens input");
+        expect(lens_dirs(PrepJob{}, in) == std::vector<std::string>{"cam1"},
+               "one packed lens keeps its own folder");
+        expect(kept_track(in) == -1, "a packed lens is cut from the clip's one track");
+        PrepInput tracks = insv();
+        tracks.active_lens = 1;
+        expect(kept_track(tracks) == 1, "a lens with a track of its own is decoded alone");
+        PrepInput photos;
+        photos.path = "/captures/shots";
+        photos.packed_lenses = 2;
+        photos.active_lens = 0;
+        expect(lens_dirs(PrepJob{}, photos) == std::vector<std::string>{"cam0"},
+               "one lens of packed photographs keeps its own folder");
+    }
+    {
+        const fs::path w = ws.string() + "_track";
+        SfmJob both = video_job(w), one = video_job(w);
+        one.prep.inputs[0].active_lens = 1;
+        bool named = false;
+        for (const StepField& f : frames_fields(one.prep))
+            named = named || (f.key == "active_lens" && f.value == "cam1");
+        expect(named && !(frames_fields(both.prep) == frames_fields(one.prep)),
+               "the lens extracted is a frames setting of its own");
+        build(w, one);
+        SfmJob back = video_job(w);
+        restore_record_inputs(read_dataset_record(w.string()), back.prep, back.camera_model);
+        expect(back.prep.inputs[0].active_lens == 1, "the lens extracted comes back from the record");
+        expect(plan(back)[Step::Frames].act == Act::Reuse, "... and its frames are reused");
+        const DatasetPlan p = plan(both);
+        expect(p[Step::Frames].act == Act::Redo && p[Step::Frames].can_keep,
+               "both lenses again is a setting changed, not a source that went stale");
+        fs::remove_all(w);
+    }
+
+    // ---- moved dataset input rows and missing-absolute fallback --------------
+    {
+        const fs::path old_parent = ws.string() + "_move_old";
+        const fs::path old_ws = old_parent / "dataset";
+        const fs::path new_parent = ws.string() + "_move_new";
+        const fs::path new_ws = new_parent / "dataset";
+        fs::remove_all(old_parent);
+        fs::remove_all(new_parent);
+        fs::create_directories(old_ws);
+        const fs::path old_video = old_parent / "clip.OSV";
+        touch(old_video);
+
+        PrepInput row = insv();
+        row.path = old_video.string();
+        row.focal_factor = 0.75f;
+        MaskClick clk;
+        clk.x = 12.0f;
+        clk.y = 34.0f;
+        clk.source = old_video.string();
+        const std::string encoded = encode_record_inputs({{row}, {clk}}, old_ws.string());
+        const JsonValue parsed = json_parse(encoded);
+        expect(parsed.find("rows")->arr[0].find("path")->as_string() == "../clip.OSV" &&
+                   parsed.find("clicks")->arr[0].find("source")->as_string() == "../clip.OSV",
+               "record inputs encode sibling video relative to workspace");
+
+        const bool all[kNumSteps] = {true, true, true, true};
+        write_record_settings(old_ws.string(), "{}", encoded, all);
+        fs::rename(old_parent, new_parent);
+        const fs::path moved_video = new_parent / "clip.OSV";
+
+        const RecordInputs dec =
+            decode_record_inputs(read_dataset_record(new_ws.string()).inputs, new_ws.string());
+        expect(dec.rows.size() == 1 &&
+                   fs::equivalent(fs::u8path(dec.rows[0].path), moved_video) &&
+                   dec.clicks.size() == 1 &&
+                   fs::equivalent(fs::u8path(dec.clicks[0].source), moved_video),
+               "moved record inputs resolve relative path to moved video");
+
+        // Legacy absolute path missing after move falls back to sibling filename.
+        PrepInput legacy_row = row;
+        legacy_row.path = "/missing/dir/clip.OSV";
+        MaskClick legacy_clk = clk;
+        legacy_clk.source = "/missing/dir/clip.OSV";
+        write_record_settings(new_ws.string(), "{}",
+                              encode_record_inputs({{legacy_row}, {legacy_clk}}), all);
+        SfmJob restore_job = video_job(new_ws);
+        restore_job.prep.inputs[0].path = moved_video.string();
+        restore_job.prep.inputs[0].focal_factor = 0.0f;
+        restore_record_inputs(read_dataset_record(new_ws.string()), restore_job.prep,
+                              restore_job.camera_model);
+        expect(restore_job.prep.inputs[0].focal_factor == 0.75f &&
+                   restore_job.prep.mask_clicks.size() == 1 &&
+                   restore_job.prep.mask_clicks[0].source == moved_video.string(),
+               "missing absolute record path falls back to sibling filename and restores row + clicks");
+        fs::remove_all(new_parent);
+    }
+
+    {
+        // The lens table: a row per lens folder, "^" and automatic values.
+        SfmJob j = video_job(ws);
+        const std::vector<LensRow> rows = lens_rows(j.prep, j.camera_model);
+        expect(rows.size() == 2 && rows[0].prefix == "cam0" && rows[1].prefix == "cam1" &&
+                   rows[0].track == 0 && rows[1].track == 1,
+               "a dual-fisheye clip has a lens row per track");
+        auto resolve = [&](const SfmJob& job, const FactoryLookup& factory = {}) {
+            return resolve_lens_rows(lens_rows(job.prep, job.camera_model), job.prep.inputs,
+                                     first_lens_prior(job), factory, {});
+        };
+        j.init_focal_px = 1000.0f;
+        std::vector<LensResolved> r = resolve(j);
+        expect(r[0].focal_px == 1000.0 && !r[0].focal.automatic && r[1].focal.shown == "^" &&
+                   r[1].focal.automatic && r[1].focal_px == 1000.0,
+               "a lens of the same model and no calibration follows the row above");
+        expect(r[0].coeffs.size() == 8 && r[0].distortion.shown == "0" && r[1].distortion.shown == "^",
+               "distortion starts at zero, then follows");
+        j.prep.inputs[0].lens_priors["cam1"].focal = "0";
+        r = resolve(j);
+        expect(r[1].focal_px == 0.0 && !r[1].focal.automatic, "a typed 0 stops following");
+        j.init_focal_exact = true;
+        j.prep.inputs[0].lens_priors["cam1"].focal = "^";
+        r = resolve(j);
+        expect(r[0].exact && r[1].exact, "a copied focal copies Exact");
+        j.init_distortion = "0.1,0.2";
+        r = resolve(j);
+        expect(!r[0].distortion.error.empty() &&
+                   r[0].distortion.error.find("8") != std::string::npos &&
+                   r[0].distortion.error.find("sy1") != std::string::npos,
+               "a wrong coefficient count names the model's count and order");
+        j.init_distortion = "0";
+        j.init_centre = "^";
+        r = resolve(j);
+        expect(r[0].distortion.error.empty() && !r[0].centre.error.empty(),
+               "0 is no distortion; the first row has nothing above to copy");
+        j.init_centre = "1.5,-2";
+        r = resolve(j);
+        expect(r[0].dx == 1.5 && r[0].dy == -2.0 && r[1].centre.shown == "^" && r[1].dx == 1.5,
+               "a centre offset reads as dx,dy");
+
+        // Factory calibrations fill what is not typed, and "^" where they agree.
+        SfmJob f = video_job(ws);
+        FactoryFit a, b;
+        a.width = b.width = 3840;
+        a.height = b.height = 3840;
+        a.fx = a.fy = 1000.0;
+        a.cx = a.cy = 1921.0;
+        a.distortion.assign(8, 0.01);
+        b = a;
+        const FactoryLookup same = [&](const PrepInput&, const LensRow& row) -> const FactoryFit* {
+            return row.track == 0 ? &a : &b;
+        };
+        r = resolve(f, same);
+        expect(r[0].focal.factory && r[0].focal_px == 1000.0 && r[0].dx == 1.0 &&
+                   r[1].focal.shown == "^" && r[1].distortion.shown == "^",
+               "an identical calibration below reads as ^");
+        b.fx = b.fy = 1010.0;
+        r = resolve(f, same);
+        expect(r[1].focal.factory && r[1].focal_px == 1010.0 && r[1].focal_ref_w == 3840,
+               "a lens with its own calibration shows it");
+        f.init_focal_px = 990.0f;
+        r = resolve(f, same);
+        expect(r[0].focal_px == 990.0 && r[0].focal_ref_w == 0 && r[0].distortion.factory,
+               "a typed focal replaces the calibration's, and only that");
+        f.init_focal_px = 0.0f;
+        r = resolve(f, same);
+        expect(r[0].exact && r[1].exact, "a factory calibration starts held");
+        b.max_px = 8.5;
+        r = resolve(f, same);
+        expect(r[0].exact && r[1].exact, "... however loosely this model holds it");
+
+        // A photo folder the run splits: a row per group, its EXIF focal automatic.
+        SfmJob ph = video_job(ws);
+        ph.camera_model = "opencv";
+        ph.prep.inputs = {PrepInput{}};
+        ph.prep.inputs[0].path = "/photos/hall";
+        PhotoScan scan;
+        PhotoGroup land, port;
+        land.width = port.height = 5616;
+        land.height = port.width = 3744;
+        land.exif_camera = port.exif_camera = "Canon-Canon EOS 5D Mark II";
+        land.focal = port.focal = 3637;
+        land.focal_lo = port.focal_lo = 3637;
+        land.focal_hi = port.focal_hi = 3788;
+        land.images = 1083;
+        port.images = 190;
+        scan.groups = {land, port};
+        const PhotoGroupLookup look = [&](const PrepInput&, int, const std::string&) { return &scan; };
+        std::vector<LensRow> pr = lens_rows(ph.prep.inputs, ph.prep.pano, ph.camera_model, look);
+        expect(pr.size() == 2 && pr[0].split && pr[1].split && pr[0].group.width == 5616 &&
+                   pr[1].lens == "@" + port.key() && pr[0].prefix == pr[1].prefix,
+               "a folder of two frame sizes is a row per size");
+        expect(lens_rows(ph.prep.inputs, ph.prep.pano, ph.camera_model, look, true).size() == 1,
+               "... but one when every photo gets its own camera");
+        scan.collection = true;
+        expect(lens_rows(ph.prep.inputs, ph.prep.pano, ph.camera_model, look).size() == 1,
+               "... and when the run would give them one anyway");
+        scan.collection = false;
+        std::vector<LensResolved> prr =
+            resolve_lens_rows(pr, ph.prep.inputs, first_lens_prior(ph), {}, {});
+        expect(prr[0].focal.exif && prr[0].focal_px == 3637 && !prr[0].exact && prr[1].focal.exif &&
+                   prr[1].focal_ref_w == 3744,
+               "each group starts at its EXIF focal, not held");
+        SfmJob ph2 = ph;
+        ph2.prep.inputs[0].lens_priors["@" + port.key()].focal = "3900";
+        expect(!(model_fields(ph) == model_fields(ph2)),
+               "a group's typed box is part of the model, read or not");
+
+        // Flights of one drone: every row keeps the factory focal, not every other one.
+        std::vector<LensRow> fl(3, pr[0]);
+        for (LensRow& row : fl) row.split = false;
+        const FactoryLookup one = [&](const PrepInput&, const LensRow&) { return &a; };
+        const std::vector<LensResolved> flr =
+            resolve_lens_rows(fl, ph.prep.inputs, first_lens_prior(ph), one, {});
+        expect(flr[0].focal.factory && flr[0].exact && flr[1].focal.shown == "^" &&
+                   flr[1].focal.factory && flr[1].exact && !flr[1].focal.exif &&
+                   flr[2].focal.factory && flr[2].exact && flr[2].focal_px == 1000.0,
+               "a factory focal shared with the row above is copied, not swapped for EXIF");
+
+        // What is typed is part of the model; what is automatic is not.
+        SfmJob g = video_job(ws), h = g;
+        h.prep.inputs[0].lens_priors["cam1"].distortion = "0";
+        expect(!(model_fields(g) == model_fields(h)), "a typed lens box is part of the model");
+        const RecordInputs back = decode_record_inputs(
+            json_parse(encode_record_inputs({h.prep.inputs, {}})));
+        expect(back.rows.size() == 1 && back.rows[0].lens_priors.count("cam1") &&
+                   back.rows[0].lens_priors.at("cam1").distortion == "0",
+               "the record keeps the lens table's rows");
+    }
     fs::remove_all(ws);
     std::printf(g_failures ? "\nFAILED: %d\n" : "\nall passed\n", g_failures);
     return g_failures ? 1 : 0;

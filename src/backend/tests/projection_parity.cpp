@@ -6,10 +6,9 @@
 //   Vulkan build: ./projection_parity compare ref.bin   (per device)
 //
 // Deterministic inputs; the configs are {3DGS, MIP, 3DGUT} x 4 camera models
-// x SH degree {0, 3} x the distortion tiers compiled for that model.
+// x SH degree {0, 3} x the compiled distortion tiers, then rows with lobes.
 // Comparison is tolerance-based (fast-math exp/sqrt chains differ across
-// compilers) with a small allowance for borderline-cull flips, which change
-// entire rows.
+// compilers) with a small allowance for borderline-cull flips.
 
 #include <backend/tests/DistortionFixture.h>
 #include <kernels/projection/ProjectionFwd.cuh>
@@ -21,6 +20,7 @@
 #include <fstream>
 #include <random>
 #include <vector>
+#include "backend/tests/LobeRows.h"
 #include "backend/tests/ScreenRows.h"
 
 using backend::MemcpyKind;
@@ -96,6 +96,15 @@ int main(int argc, char** argv) {
     }
     for (auto& v : sh) v = uf(-0.3f, 0.3f);
 
+    for (int i = 0; i < 4; i++) {
+        means[3*i] = 0.1f;
+        means[3*i+1] = 0.2f;
+        means[3*i+2] = i < 2 ? float(i * 10) : -4.0f - float(i - 2);
+        for (int k = 0; k < 4; k++) quats[4*i+k] = k == 0 ? 1.0f : 0.0f;
+        for (int k = 0; k < 3; k++) scales[3*i+k] = -3.0f;
+        opac[i] = 2.0f;
+    }
+
     // Cameras: identity+z-offset and a mild y-rotation. Row-major [R|t].
     const float cy_ = std::cos(0.2f), sy_ = std::sin(0.2f);
     std::vector<float> vm = {
@@ -127,8 +136,8 @@ int main(int argc, char** argv) {
     };
     DeviceVector<float> radii(ttv(d_radii, {N, 1}));
 
-    const char* cams[4] = {"PINHOLE", "FISHEYE", "EQUISOLID",
-                           "EQUIRECTANGULAR"};
+    const char* cams[5] = {"PINHOLE", "FISHEYE", "EQUISOLID",
+                           "EQUIRECTANGULAR", "ORTHOGRAPHIC"};
 
     auto dist_tv = [&](int tier) {
         return ttv(d_dist + dist_fixture::row_offset(tier, C),
@@ -136,8 +145,9 @@ int main(int argc, char** argv) {
     };
 
     std::vector<float> acc;
-    for (int prim = 0; prim < 3; prim++)
-        for (int ci = 0; ci < 4; ci++)
+    // prim: 0 = 3dgs, 1 = mip, 2 = 3dgut, 3 = 2dgs
+    for (int prim = 0; prim < 4; prim++)
+        for (int ci = 0; ci < 5; ci++)
             for (int shd = 0; shd <= 3; shd += 3)
                 // The tier is orthogonal to SH degree: sweep the compiled
                 // tiers at degree 3 and keep degree 0 on the NONE fast path,
@@ -148,7 +158,8 @@ int main(int argc, char** argv) {
                     backend::memset_sync(d_radii, 0, N * sizeof(float));
                     auto fn = prim == 0   ? projection_3dgs_forward
                               : prim == 1 ? projection_mip_forward
-                                          : projection_3dgut_forward;
+                              : prim == 2 ? projection_3dgut_forward
+                                          : projection_2dgs_forward;
                     auto out = fn(
                         N, ColorBasis{shd, 0}, in_splats, ttv(d_vm, {C, 16}),
                         ttv(d_intr, {C, 4}), W, H, cams[ci],
@@ -164,10 +175,32 @@ int main(int argc, char** argv) {
                     auto& aabb = std::get<0>(out);
                     auto& depths = std::get<1>(out);
                     auto& screen = std::get<2>(out);
+                    if (ci == 4) {
+                        uint2 boxes[4];
+                        backend::memcpy_sync(boxes, aabb.data_ptr(), sizeof boxes,
+                                             MemcpyKind::DeviceToHost);
+                        if (boxes[0].x != boxes[1].x || boxes[0].y != boxes[1].y ||
+                            boxes[2].x || boxes[2].y || boxes[3].x || boxes[3].y) {
+                            std::fprintf(stderr, "orthographic footprint/culling failed\n");
+                            return 1;
+                        }
+                        if (prim < 2) {
+                            float rows[2 * SCR2_STRIDE];
+                            backend::memcpy_sync(rows, screen[0].data_ptr(), sizeof rows,
+                                                 MemcpyKind::DeviceToHost);
+                            if (std::abs(rows[SCR2_XY] - 460.0f) > 1e-3f ||
+                                std::abs(rows[SCR2_XY+1] - 422.0f) > 1e-3f ||
+                                std::abs(rows[SCR2_DEPTH] - 4.0f) > 1e-5f ||
+                                std::abs(rows[SCR2_STRIDE+SCR2_DEPTH] - 14.0f) > 1e-5f) {
+                                std::fprintf(stderr, "orthographic coordinates/depth failed\n");
+                                return 1;
+                            }
+                        }
+                    }
                     readback_aabb(acc, aabb.data_ptr(), (int64_t)C * N);
                     readback(acc, depths.data_ptr(), C * N);
                     readback(acc, d_radii, N);
-                    if (prim == 2)
+                    if (prim >= 2)
                         readback_screen(acc, screen[0], SCRG_STRIDE,
                                         SCREEN_ROWS_GUT_COMPS);
                     else
@@ -252,7 +285,7 @@ int main(int argc, char** argv) {
             }
 
     // --- packed projection: nnz-compacted outputs (ids exact via float) ---
-    for (int prim = 0; prim < 3; prim++)
+    for (int prim = 0; prim < 4; prim++)
         for (int ci = 0; ci < 4; ci += 3) {  // PINHOLE + EQUIRECTANGULAR
             // PINHOLE alternates its two distorted tiers across the
             // primitives; EQUIRECTANGULAR has no lens distortion.
@@ -260,7 +293,8 @@ int main(int argc, char** argv) {
             backend::memset_sync(d_radii, 0, N * sizeof(float));
             auto fn = prim == 0   ? projection_3dgs_packed_forward
                       : prim == 1 ? projection_mip_packed_forward
-                                  : projection_3dgut_packed_forward;
+                      : prim == 2 ? projection_3dgut_packed_forward
+                                  : projection_2dgs_packed_forward;
             auto out = fn(N, ColorBasis{3, 0}, in_splats, ttv(d_vm, {C, 16}),
                           ttv(d_intr, {C, 4}), W, H, cams[ci],
                           dist_fixture::kTierNames[tier], dist_tv(tier),
@@ -286,7 +320,7 @@ int main(int argc, char** argv) {
             readback_aabb(acc, aabb.data_ptr(), nnz);
             readback(acc, depths.data_ptr(), nnz);
             readback(acc, d_radii, N);
-            if (prim == 2)
+            if (prim >= 2)
                 readback_screen(acc, screen[0], SCRG_STRIDE,
                                 SCREEN_ROWS_GUT_COMPS);
             else
@@ -337,6 +371,96 @@ int main(int argc, char** argv) {
         else
             readback_screen(acc, screen[0], SCR2_STRIDE,
                             SCREEN_ROWS_2D_COMPS);
+    }
+
+    // --- spherical-beta lobes: rows of SH 3 + 2 lobes ---
+    {
+        constexpr int kLobes = 2, K = NUM_SH + 2 * kLobes;
+        std::vector<DeviceTensorFloatND> sb_splats = in_splats;
+        sb_splats[5] = DeviceTensorFloatND(ttv(
+            upload(lobe_rows::append(sh, N, NUM_SH, kLobes, 7001u)), {N, K * 3, 1}));
+        std::vector<DeviceTensorFloatND> sb_splats_q = sb_splats;
+        sb_splats_q[5] = DeviceTensorFloatND(ttv(nullptr, {N, K * 3, 1}));
+        const int64_t sb_cells = sh_fpbo_cells(N, K);
+        const lobe_rows::Codec cell = lobe_rows::random_codec(sb_cells, 256, 7002u);
+        const lobe_rows::Codec blk = lobe_rows::random_codec(
+            sb_cells, sh_quant_addr(K, 0).bounds_stride, 7003u);
+        struct SbCfg {
+            int prim;        // 0 = 3dgs, 1 = mip, 2 = 3dgut, 3 = 2dgs
+            bool packed;
+            int cam, tier;
+            int sh_degree;   // below 3: the SH warmup
+            int bits;        // 32, or the value codec's
+            bool fpbo;       // codec bounds layout
+        };
+        const SbCfg sb_cfgs[] = {
+            {0, false, 0, 1, 3, 32, false}, {1, false, 1, 2, 3, 32, false},
+            {2, false, 0, 0, 3, 32, false}, {3, false, 2, 1, 3, 32, false},
+            {2, false, 1, 0, 1, 32, false}, {0, false, 0, 2, 0, 8, false},
+            {1, false, 3, 0, 3, 16, true},  {0, true, 0, 1, 3, 32, false},
+            {3, true, 3, 0, 2, 32, false},  {2, true, 1, 2, 3, 16, true},
+        };
+        auto read_screen = [&](const DeviceTensorFloatND& t, bool gut) {
+            if (gut)
+                readback_screen(acc, t, SCRG_STRIDE, SCREEN_ROWS_GUT_COMPS);
+            else
+                readback_screen(acc, t, SCR2_STRIDE, SCREEN_ROWS_2D_COMPS);
+        };
+        for (const SbCfg& c : sb_cfgs) {
+            const bool q = c.bits != 32;
+            const lobe_rows::Codec& codec = c.fpbo ? blk : cell;
+            std::optional<TorchTensorView> vp, vb;
+            if (q) {
+                vp = ttv(c.bits == 8 ? upload(codec.q8) : (void*)upload(codec.q16),
+                         {sb_cells, 1});
+                vb = ttv(upload(codec.bounds), {(int64_t)codec.bounds.size() / 2, 2});
+            }
+            const ColorBasis basis{c.sh_degree, kLobes};
+            const auto& splats = q ? sb_splats_q : sb_splats;
+            backend::memset_sync(d_radii, 0, N * sizeof(float));
+            const bool gut = c.prim >= 2;
+            if (c.packed) {
+                auto fn = c.prim == 0   ? projection_3dgs_packed_forward
+                          : c.prim == 1 ? projection_mip_packed_forward
+                          : c.prim == 2 ? projection_3dgut_packed_forward
+                                        : projection_2dgs_packed_forward;
+                auto out = fn(N, basis, splats, ttv(d_vm, {C, 16}), ttv(d_intr, {C, 4}),
+                              W, H, cams[c.cam], dist_fixture::kTierNames[c.tier],
+                              dist_tv(c.tier), radii, vp, vb, (uint32_t)K, c.bits,
+                              c.fpbo ? 0 : 256);
+                backend::device_synchronize();
+                const int64_t nnz = std::get<0>(out).size();
+                acc.push_back((float)nnz);
+                std::vector<int32_t> ids(2 * nnz);
+                backend::memcpy_sync(ids.data(), std::get<0>(out).data_ptr(), nnz * 4,
+                                     MemcpyKind::DeviceToHost);
+                backend::memcpy_sync(ids.data() + nnz, std::get<1>(out).data_ptr(),
+                                     nnz * 4, MemcpyKind::DeviceToHost);
+                for (int32_t v : ids) acc.push_back((float)v);
+                readback_aabb(acc, std::get<2>(out).data_ptr(), nnz);
+                readback(acc, std::get<3>(out).data_ptr(), nnz);
+                readback(acc, d_radii, N);
+                read_screen(std::get<4>(out)[0], gut);
+            } else {
+                auto fn = c.prim == 0   ? projection_3dgs_forward
+                          : c.prim == 1 ? projection_mip_forward
+                          : c.prim == 2 ? projection_3dgut_forward
+                                        : projection_2dgs_forward;
+                auto out = fn(N, basis, splats, ttv(d_vm, {C, 16}), ttv(d_intr, {C, 4}),
+                              W, H, cams[c.cam], dist_fixture::kTierNames[c.tier],
+                              dist_tv(c.tier), radii, vp, vb, (uint32_t)K, c.bits,
+                              c.fpbo ? 0 : 256);
+                backend::device_synchronize();
+                readback_aabb(acc, std::get<0>(out).data_ptr(), (int64_t)C * N);
+                readback(acc, std::get<1>(out).data_ptr(), C * N);
+                readback(acc, d_radii, N);
+                read_screen(std::get<2>(out)[0], gut);
+            }
+            if (const char* err = backend::last_error()) {
+                std::fprintf(stderr, "backend error (lobes): %s\n", err);
+                return 1;
+            }
+        }
     }
 
     if (dumping) {

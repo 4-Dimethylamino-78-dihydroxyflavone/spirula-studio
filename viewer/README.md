@@ -35,7 +35,17 @@ plain C++17 with no CUDA dependency (see `csrc/CameraModel.h`).
   buffering, so multi-GB hosted models load). If the GPU runs out of memory
   on the SH textures, the viewer drops one SH degree at a time and retries
   instead of failing.
-  - Primitive select: **3DGS**, **Mip** (antialiased), **3DGUT** (unscented
+  - **Compressed formats**: PlayCanvas's compressed PLY, SPZ (v1-v4), GLB
+    with `KHR_gaussian_splatting`, and SOG (a `.sog`, or a `meta.json` dropped
+    or linked with its WebPs). The desktop app's decoders
+    (`src/checkpoint/Splat*.cpp`) are compiled in place and fed from MEMFS by
+    `src/splat_bridge.cpp`, so these files load whole rather than streamed;
+    they are a tenth of a PLY's size or less, except GLB. A GLB marked linear
+    turns on **Linear Color**. See
+    [splat formats](../docs/notes/splat-formats.md).
+  - Primitive select: **Auto** follows the model's tag: Mip for antialiased,
+    2DGS for surfels, 3DGS when untagged. Override it with **3DGS**, **Mip**
+    (antialiased), **2DGS**, or **3DGUT** (unscented
     transform projection; fragments evaluate the 3D Gaussian along per-pixel
     rays, "eval3d"). 3DGS/Mip use analytic projection Jacobians with the
     conventional out-of-bounds Jacobian clipping.
@@ -55,6 +65,14 @@ plain C++17 with no CUDA dependency (see `csrc/CameraModel.h`).
   - GPU-friendly: attributes live in `TEXTURE_2D_ARRAY`s laid out so arbitrarily
     large models render **even under a small `MAX_TEXTURE_SIZE`** (tiles into
     array layers).
+
+  - Supports a spherical background image (proposed mod): 
+    a spherical image provides the 'color of last resort' for splat or
+    mesh renders. It can be loaded from a file, filled with a fixed color or 
+    generated from spherical harmonics. User background control can select
+    the source or fill color. Model loader can recognize and load fill
+    colors and background images in certain contexts.
+
 - **Meshes** (`.ply`, `.obj`, `.gltf`, `.glb`, `.stl`) as produced by the meshing code:
   vertex colors or a base-color texture atlas, shading toggles (shaded /
   unshaded, flat / interpolated normals, color on/off) with a view-following
@@ -112,28 +130,34 @@ plain C++17 with no CUDA dependency (see `csrc/CameraModel.h`).
   camera model.
 - The **Center** menu (Scene section, next to the up-axis toggle) picks what
   the view orbits about and fits to: the model's origin, the point cloud's
-  geometric median or mean, or over a dataset the camera positions' median or
-  mean or the point the cameras look at. Camera position median is the
-  default; over a splat or mesh file, which has no cameras, the camera entries
-  are disabled and the point statistics stand in. The same six modes are the
+  geometric median or mean, or the camera positions' median or mean or the
+  point the cameras look at. Camera entries are disabled without camera poses,
+  including point-only datasets; the point statistics stand in. The same six modes are the
   trainer's `--scene-center` and the native GUI viewport's menu
   (`src/data/SceneCenter.h` is the one implementation).
 - One model at a time — dropping another replaces it and frees the previous GPU
   buffers. Replacing keeps the current viewpoint (the camera is only fitted for
   the first model; refresh the page to start over).
+  A rejected import clears model buffers and file statistics and restores the
+  import control. A valid retry dismisses the previous error and fits the new model.
+  Use **Browse files** with the pointer or keyboard. Selecting the same file again
+  starts a fresh import, including after a failed drop.
 
 ## Telemetry viewer — `telemetry.html`
 
 A second, independent page in the same directory: drop videos, photos or whole
-folders and see the **IMU and GPS** they carry. It reuses the trainer's reader
+folders and see the **IMU, GPS and exposure** they carry. It reuses the trainer's reader
 (`src/sfm/core/Telemetry.cpp`, compiled in place into its own WASM module) so
 the browser sees exactly what the reconstruction pipeline sees —
 `docs/notes/imu-gps-for-sfm.md` is what that is for.
 
 - **Detection is by content, not extension.** A GoPro `gpmd` track (GPMF), the
   Insta360 trailer that follows the MP4, a DJI `djmd` protobuf track, a Google
-  **CAMM** track, or **EXIF GPS** in a JPEG. Anything else is skipped silently,
-  so a folder of a few thousand mixed files is a reasonable thing to drop.
+  **CAMM** track, a Kandao `kvar` box, a DJI drone's **`.SRT`** flight log, or
+  **EXIF GPS or exposure** in a JPEG. Each file is read on its own: drop the
+  `.SRT` to see a drone's track, not just its MP4.
+  Anything else is skipped silently, so a folder of a few thousand mixed files
+  is a reasonable thing to drop.
 - **Files stay on the machine and are never buffered whole.** The scan worker
   answers the parser's reads with `FileReaderSync` over a `File` slice behind a
   1 MB block cache, so a 4 GB capture is read in place — tested end to end on
@@ -157,6 +181,12 @@ the browser sees exactly what the reconstruction pipeline sees —
   Each channel keeps a min/max pyramid, each level 8× coarser than the one
   below, so a 400 000-sample gyro redraws in the cost of the canvas width
   rather than the capture length.
+- **Exposure** -- shutter, ISO and aperture as a camera logged them per frame,
+  or as each photo's EXIF records them -- is a plot in stops about the clip's
+  mean (the sum the trainer's `--ppisp-exposure-from-exif` compares within one
+  source, with the factors that move beside it), plus shutter / ISO / aperture rows on log axes
+  off by default. The track can be coloured by it, and the readout gives the
+  values at the playhead.
 - **Screenshot-safe mode** (one toggle, also in the header) hides the basemap,
   latitude/longitude, absolute altitude, wall-clock times and file names, and
   redacts the fix line from the report — shapes, distances and every IMU
@@ -185,6 +215,21 @@ rebuilds only that page. This produces `js/ssv_wasm.{js,wasm}` and
 `js/ssv_telemetry.{js,wasm}` (committed so the site is directly hostable
 without a build step).
 
+## Browser checks
+
+From the repository root:
+
+```bash
+npm ci --prefix viewer/tests
+npm exec --prefix viewer/tests -- playwright install chromium --only-shell
+npm test --prefix viewer/tests
+```
+
+The tests use the committed WASM, synthetic SH3 splats and a loopback server.
+They check shaders, depth picking, import replacement, failure recovery, pointer
+and keyboard browsing, same-file retries and restored model controls.
+Set `SS_VIEWER_EVIDENCE` to save the results and screenshots to a chosen folder.
+
 ## Run
 
 Serve the directory over HTTP (ES modules + WASM require it — `file://` will not
@@ -198,6 +243,18 @@ Drag a model or a dataset folder onto the canvas, or click to browse (the
 picker takes multiple files; folder drops walk the directory tree). You can
 also deep-link a hosted model: `index.html?model=<url>` (external
 `.bin`/`.mtl`/image siblings are fetched automatically).
+
+A `background.webp` beside the model (the sky Spirula trained with it) is
+loaded as the background sphere, from a `?model=` URL's folder or from a
+dropped folder or file set. `&background=<url>` names an equirectangular
+image instead; `&bgframe=upright|model|supersplat` overrides its orientation.
+By default a WebP carrying Spirula's `SPRL` sky tag is upright as SuperSplat
+shows the Y-up PLY (`supersplat`), an untagged `background.webp` is in the
+model's training axes (`model`), and anything else is upright with +X at the
+centre. The two Spirula frames follow a Y-up PLY's turned axes, so the sky
+lines up with either export. The Show Image switch flips between the image and
+the background colour without unloading either; loading an image turns it
+on, picking a colour turns it off.
 
 `telemetry.html` is the IMU/GPS page. Its basemap fetches tiles from a public
 provider at view time, so that page needs network access and the provider's
@@ -218,7 +275,7 @@ test/run.sh metashape  # one case; see test/test_ds.html for the list
 ```
 
 The telemetry page's parser is covered by the trainer's `sfm_telemetry_test`
-(synthetic GPMF / Insta360 / DJI / CAMM fixtures). `test/telemetry_probe.mjs`
+(synthetic GPMF / Insta360 / DJI / CAMM / SRT fixtures). `test/telemetry_probe.mjs`
 checks the page itself — WASM boot, the worker's `File` reads, the clip
 model — against captures of your own, which is the only way to exercise the
 multi-GB path:
@@ -256,10 +313,12 @@ js/
     geo.js           Mercator frame, per-clip model, derived series
   ssv_telemetry.{js,wasm}  built telemetry WASM module
 src/viewer.cpp       parsers (PLY/OBJ), depth sort, histograms
+src/splat_bridge.cpp  compressed splat formats over MEMFS (the trainer's decoders)
+src/splat_store.h    how the bridge fills viewer.cpp's splat store
 src/dataset_bridge.cpp  dataset C ABI over MEMFS (drives the trainer's parsers)
 src/telemetry_bridge.cpp  telemetry C ABI (drives the trainer's Telemetry.cpp)
 test/                end-to-end harness (headless Chrome) + data generators
-CMakeLists.txt       Emscripten build (also compiles ../src/data/ parsers)
+CMakeLists.txt       Emscripten build (also compiles ../src/data/ parsers and splat decoders)
 ```
 
 Frustum lines use the same seam handling as meshes: fragments whose

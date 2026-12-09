@@ -1,5 +1,6 @@
 // FilmReel.cpp -- see FilmReel.h.
 
+#include "data/ImageDiscovery.h"
 #include "app/gui/FilmReel.h"
 
 #include <algorithm>
@@ -40,8 +41,7 @@ std::vector<KeyPoint2D> FilmReel::thin(const KeyPoint2D* pts, size_t count,
 }
 
 void FilmReel::add(const FilmFrame& f, const uint8_t* rgb, int w, int h,
-                   const uint8_t* mask, FramePoints points,
-                   const uint8_t* feature_mask) {
+                   const uint8_t* mask, FramePoints points) {
     Picture pic;
     std::vector<KeyPoint2D> pts;
     if (rgb) {
@@ -50,7 +50,7 @@ void FilmReel::add(const FilmFrame& f, const uint8_t* rgb, int w, int h,
             std::lock_guard<std::mutex> lk(_mu);
             target = _target;
         }
-        make_picture(rgb, w, h, mask, target, pic, feature_mask);
+        make_picture(rgb, w, h, mask, target, pic);
         pts = thin(points.pts, points.count, w, h);
     }
     append(f, std::move(pic), std::move(pts));
@@ -58,7 +58,7 @@ void FilmReel::add(const FilmFrame& f, const uint8_t* rgb, int w, int h,
 
 static void read_picture(const FilmFrame& f, int target, Picture& pic) {
     if (!f.panels.empty()) load_picture_row(f.panels, target, pic);
-    else load_picture(f.image_path, f.mask_path, target, pic, false, f.feature_mask_path);
+    else load_picture(f.image_path, f.mask_path, target, pic);
 }
 
 void FilmReel::add_loaded(const FilmFrame& f) {
@@ -223,8 +223,7 @@ void FilmReel::loader_loop() {
         try {
             if (!f.panels.empty()) {
                 load_picture_row(f.panels, target, pic);
-            } else if (load_picture(f.image_path, f.mask_path, target, pic, false,
-                                    f.feature_mask_path) &&
+            } else if (load_picture(f.image_path, f.mask_path, target, pic) &&
                        !f.points_path.empty()) {
                 std::vector<KeyPoint2D> kp;
                 if (read_keypoints_file(f.points_path, pic.src_w, pic.src_h, kp))
@@ -253,8 +252,8 @@ void FilmReel::loader_loop() {
 // ---------------------------------------------------------------------------
 
 OutputWatch::OutputWatch(FilmReel* reel, fs::path dir, fs::path images,
-                         fs::path depths, bool fresh_only)
-    : _reel(reel), _dir(std::move(dir)), _images(std::move(images)),
+                         fs::path depths, bool fresh_only, bool atomic_outputs)
+    : _reel(reel), _atomic_outputs(atomic_outputs), _dir(std::move(dir)), _images(std::move(images)),
       _depths(std::move(depths)) {
     if (!_reel || !fresh_only) return;
     for (const std::string& f : listing()) {
@@ -268,8 +267,14 @@ std::vector<std::string> OutputWatch::listing() const {
     std::error_code ec;
     for (fs::recursive_directory_iterator
              it(_dir, fs::directory_options::skip_permission_denied, ec), end;
-         !ec && it != end; it.increment(ec))
-        if (it->is_regular_file(ec)) out.push_back(it->path().string());
+         !ec && it != end; it.increment(ec)) {
+        if (image_discovery::skip_cache(it)) continue;
+        if (it->is_regular_file(ec)) {
+            const auto extension = it->path().extension().string();
+            if (extension == ".png" || extension == ".jpg" || extension == ".jpeg")
+                out.push_back(it->path().string());
+        }
+    }
     return out;
 }
 
@@ -292,7 +297,7 @@ void OutputWatch::poll(bool flush) {
     }
     std::sort(found.begin(), found.end());
 
-    if (!flush) {
+    if (!flush && !_atomic_outputs) {
         _ripe = std::move(found);
         return;
     }

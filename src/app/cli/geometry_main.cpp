@@ -8,6 +8,9 @@
 
 #include "app/Tools.h"
 
+#include "app/AppPaths.h"
+#include "app/InferenceWorker.h"
+#include "app/InferenceWorkerDevices.h"
 #include "app/DepthPng.h"
 #include "app/FrameLook.h"
 #include "app/GeometryModel.h"
@@ -16,7 +19,9 @@
 #include "app/cli/LicenseCli.h"
 #include "data/CameraMath.h"
 #include "data/DatasetParser.h"
+#include "data/ImageColors.h"
 #include "data/ImageProbe.h"
+#include "data/JsonWrite.h"
 #include "core/VulkanDeviceSelection.h"
 #include "i18n/Locale.h"
 #include "i18n/TimeFormat.h"
@@ -24,14 +29,20 @@
 #include "nn/Device.h"
 #include "nn/core/Error.h"
 #include "nn/core/Log.h"
+#include "nn/core/Parallel.h"
 #include "nn/io/Image.h"
 
 #include <algorithm>
+#include <atomic>
+#include <limits>
+#include <set>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <map>
 #include <optional>
@@ -75,7 +86,12 @@ struct Options {
     Tri  split = Tri::Auto;
     app::FaceRes face_res = app::FaceRes::Output;
     bool overwrite = false;
+    bool worker = false;
+    std::string worker_devices;
+    uint64_t worker_memory = app::default_worker_memory_bytes();
+    unsigned worker_threads = 1;
     // The dataset's colour space; frames convert to sRGB before inference.
+    spirula::ImageColors image_colors;
     std::string image_gamut;
     std::optional<bool> image_is_linear;   // unset: the file's own declaration
     colorspace::Exposure image_exposure;
@@ -122,6 +138,8 @@ void usage() {
     // prints is a table of numerical errors, read by whoever changed the warp.
     std::fprintf(stderr, "    --check                   "
                          "run the camera round-trip self-test and exit\n");
+    help_row("--worker-devices <uuid,...>", G::opt_worker_devices);
+    help_row("--worker-memory-mb <n>", G::opt_worker_memory);
     std::fprintf(stderr, "\n%s --device <index|name|uuid>  --lang <code>\n",
                  G::label_common.get());
     std::fprintf(stderr, "%s SS_NN_LOG=0..3  SS_VK_DEVICE  SS_PROFILE=1\n",
@@ -167,7 +185,197 @@ float depth_scale(const std::vector<float>& depth) {
 // that merely looks plausible.
 // ---------------------------------------------------------------------------
 
+bool geometry_serial_fallback(bool explicit_memory, uint64_t model_bytes,
+                              uint64_t memory, size_t children) {
+    return !explicit_memory && children != 0 && model_bytes > memory / children;
+}
+
+bool pair_fits(uint64_t first, uint64_t second, uint64_t task_budget, size_t children) {
+    const uint64_t share = task_budget / children;
+    return first <= share && second <= share - first;
+}
+bool request_flags_match(bool normal, bool depth, bool want_normal, bool want_depth) {
+    return (normal || depth) && (!normal || want_normal) && (!depth || want_depth);
+}
+
+bool geometry_map_complete(bool worker, bool requested, bool enabled,
+                           const fs::path& path, const std::string& key) {
+    return !(worker ? requested : enabled) || app::geometry_output_complete(path, key);
+}
+
+int output_self_check() {
+    const fs::path root = fs::temp_directory_path() / ("spirula-geometry-check-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(root);
+    struct Cleanup {
+        fs::path root;
+        ~Cleanup() { std::error_code ec; fs::remove_all(root, ec); }
+    } cleanup{root};
+    int failures = 0;
+    auto check = [&](bool good, const char* what) {
+        std::printf("  %s geometry resume: %s\n", good ? "ok  " : "FAIL", what);
+        if (!good) ++failures;
+    };
+    check(geometry_serial_fallback(false, 11, 20, 2) &&
+          !geometry_serial_fallback(false, 10, 20, 2),
+          "default worker memory falls back only above the per-worker share");
+    check(!geometry_serial_fallback(true, 11, 20, 2) &&
+          !geometry_serial_fallback(false, 11, 20, 0),
+          "explicit memory and serial runs never use the worker fallback");
+    check(!pair_fits(6, 6, 20, 2), "pairing leaves a fair share for another worker");
+    check(pair_fits(5, 5, 20, 2) && !pair_fits(11, 0, 20, 2),
+          "pairing accepts the share boundary without unsigned underflow");
+    check(!pair_fits(UINT64_MAX, 1, UINT64_MAX, 1),
+          "pairing rejects an overflowing sum");
+    check(request_flags_match(true, false, true, true) &&
+          request_flags_match(false, true, true, true) &&
+          request_flags_match(true, true, true, true),
+          "workers accept missing siblings from a partially completed family");
+    check(!request_flags_match(false, false, true, true) &&
+          !request_flags_match(true, false, false, true) &&
+          !request_flags_match(false, true, true, false),
+          "workers reject empty work and maps disabled by the CLI flags");
+    const std::string normal_key = "synthetic-source|six-faces|normal|png";
+    const std::string depth_key = "synthetic-source|six-faces|depth";
+    const auto normal = root / "normal.png";
+    const auto depth = root / "depth.png";
+    { std::ofstream placeholder(normal, std::ios::binary); }
+    check(!app::geometry_output_complete(normal, normal_key),
+          "zero-byte sharding placeholder is not completed work");
+    nn::Image image;
+    image.width = 4; image.height = 3; image.channels = 3;
+    image.data.assign(36, 127);
+    check(nn::save_image(image, normal.string(), -1), "create legacy fixture");
+    const auto legacy_hash = spirula::sha256_file(normal.string());
+    check(!app::geometry_output_complete(normal, normal_key),
+          "decodable unmarked legacy map cannot prove all faces completed");
+    check(!app::publish_geometry_output(normal, normal_key, [](const std::string& part) {
+              std::ofstream out(part, std::ios::binary); out << "partial";
+              return false;
+          }) && spirula::sha256_file(normal.string()) == legacy_hash,
+          "interrupted encoder preserves the old map and does not publish success");
+    bool refused_legacy = false;
+    try {
+        app::publish_geometry_output(normal, normal_key, [&](const std::string& part) {
+            return nn::save_image(image, part, -1);
+        });
+    } catch (const std::exception&) { refused_legacy = true; }
+    check(refused_legacy && spirula::sha256_file(normal.string()) == legacy_hash,
+          "unmarked nonempty output requires explicit overwrite and stays unchanged");
+    {
+        app::WriterPool writers(1);
+        for (const char* format : {"png", "jpg"}) {
+            app::WriteJob job;
+            job.image = image;
+            job.path = (root / (std::string("normal.") + format)).string();
+            job.quality = std::string(format) == "jpg" ? 95 : -1;
+            job.geometry_key = std::string(format) == "png" ? normal_key : normal_key + "|jpg";
+            job.geometry_overwrite = true;
+            writers.submit(std::move(job));
+        }
+        app::WriteJob job;
+        job.path = depth.string();
+        job.depth_w = 4; job.depth_h = 3;
+        job.depth.assign(12, 1234);
+        job.geometry_key = depth_key;
+        writers.submit(std::move(job));
+        writers.finish();
+        check(writers.failures() == 0, "checked writers finish all requested formats");
+    }
+    check(app::geometry_output_complete(normal, normal_key) &&
+          app::geometry_output_complete(root / "normal.jpg", normal_key + "|jpg") &&
+          app::geometry_output_complete(depth, depth_key),
+          "PNG/JPEG normals and 16-bit depth resume only after publication");
+    check(geometry_map_complete(true, true, true, normal, normal_key) &&
+          geometry_map_complete(true, false, true, {}, depth_key),
+          "normal-only worker completion ignores an unstaged depth sibling");
+    check(geometry_map_complete(true, false, true, {}, normal_key) &&
+          geometry_map_complete(true, true, true, depth, depth_key),
+          "depth-only worker completion ignores an unstaged normal sibling");
+    check(!geometry_map_complete(false, false, true, {}, depth_key) &&
+          !geometry_map_complete(false, false, true, {}, normal_key),
+          "parent and serial completion still require enabled siblings");
+    check(!geometry_map_complete(true, true, true, {}, normal_key) &&
+          !geometry_map_complete(true, true, true, {}, depth_key),
+          "worker completion rejects a missing requested map");
+    check(!app::geometry_output_complete(normal, normal_key + "|different-faces") &&
+          !app::geometry_output_complete(normal, depth_key),
+          "completion is bound to the requested faces and output family");
+    const fs::path staged_normal = root / "staged-normal.png";
+    const fs::path staged_depth = root / "staged-depth.png";
+    const fs::path family_normal = root / "family-normal.png";
+    const fs::path family_depth = root / "family-depth.png";
+    auto stage_copy = [&](const fs::path& source, const fs::path& target) {
+        fs::copy_file(source, target, fs::copy_options::overwrite_existing);
+        fs::copy_file(app::geometry_completion_path(source),
+                      app::geometry_completion_path(target), fs::copy_options::overwrite_existing);
+    };
+    stage_copy(normal, staged_normal);
+    check(nn::save_image(image, family_normal.string(), -1), "create legacy family fixture");
+    const auto family_hash = spirula::sha256_file(family_normal.string());
+    const std::vector<app::GeometryStagedOutput> family = {
+        {staged_normal, family_normal, normal_key}, {staged_depth, family_depth, depth_key}};
+    bool refused_family = false;
+    try { app::publish_geometry_family(family, true); }
+    catch (const std::exception&) { refused_family = true; }
+    check(refused_family && spirula::sha256_file(family_normal.string()) == family_hash &&
+          !fs::exists(family_depth) && fs::exists(staged_normal),
+          "missing worker sibling cannot mutate or complete the final family");
+    stage_copy(depth, staged_depth);
+    refused_family = false;
+    try { app::publish_geometry_family(family, false); }
+    catch (const std::exception&) { refused_family = true; }
+    check(refused_family && spirula::sha256_file(family_normal.string()) == family_hash &&
+          fs::exists(staged_normal) && fs::exists(staged_depth),
+          "worker publication preserves legacy overwrite policy for the entire family");
+    app::publish_geometry_family(family, true);
+    check(app::geometry_output_complete(family_normal, normal_key) &&
+          app::geometry_output_complete(family_depth, depth_key) &&
+          !fs::exists(staged_normal) && !fs::exists(staged_depth),
+          "worker family completes only after every staged map has moved");
+    stage_copy(normal, staged_normal);
+    stage_copy(depth, staged_depth);
+    const auto blocker = root / "blocked";
+    { std::ofstream out(blocker); out << "not a directory"; }
+    refused_family = false;
+    try {
+        app::publish_geometry_family({{staged_normal, family_normal, normal_key},
+                                     {staged_depth, blocker / "depth.png", depth_key}}, true);
+    } catch (const std::exception&) { refused_family = true; }
+    check(refused_family && !app::geometry_output_complete(family_normal, normal_key) &&
+          !app::geometry_output_requires_overwrite(family_normal) &&
+          !fs::exists(app::geometry_completion_path(blocker / "depth.png")),
+          "interrupted multi-map publication leaves no new family completion");
+    fs::remove(app::geometry_completion_path(depth));
+    check(app::geometry_output_complete(normal, normal_key) &&
+          !app::geometry_output_complete(depth, depth_key),
+          "missing sibling publication cannot skip the incomplete map");
+    fs::create_directory(root / "directory.png");
+    check(!app::geometry_output_complete(root / "directory.png", normal_key),
+          "a directory at an output path is not completed work");
+    {
+        std::fstream output(normal, std::ios::binary | std::ios::in | std::ios::out);
+        output.put('x');
+    }
+    check(!app::geometry_output_complete(normal, normal_key),
+          "same-size output damage invalidates the completion checksum");
+    {
+        app::WriterPool writers(1);
+        app::WriteJob job;
+        job.image = image;
+        job.path = (root / "missing" / "normal.png").string();
+        job.geometry_key = normal_key;
+        const std::string path = job.path;
+        writers.submit(std::move(job));
+        writers.finish();
+        check(writers.failures() == 1 && !app::geometry_output_complete(path, normal_key),
+              "failed asynchronous writes report failure without completion");
+    }
+    return failures;
+}
+
 int self_check() {
+    const int output_failures = output_self_check();
     struct Case {
         const char* name;
         int model, tier;
@@ -546,11 +754,9 @@ int self_check() {
     }
 
     std::printf("\n%s\n", failures ? "FAILURES" : "camera round trip is exact");
-    return failures ? 1 : 0;
+    return failures || output_failures ? 1 : 0;
 }
 
-// Every image whose camera is byte-identical shares one warp plan; a dataset
-// usually has one camera and always has few.
 std::string camera_key(const ParsedDataset& ds, int64_t i) {
     std::string k;
     k.reserve(96);
@@ -618,6 +824,7 @@ int spirula_geometry_main(int argc, char** argv) {
     // An explicit --device, including an empty one: `--device ""` is the
     // caller's Auto, which must beat SS_VK_DEVICE the way a chosen index does.
     bool device_set = false;
+    bool worker_memory_set = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -650,6 +857,32 @@ int spirula_geometry_main(int argc, char** argv) {
             else { usage(); return 2; }
         }
         else if (a == "--overwrite") o.overwrite = true;
+        else if (a == "--worker") o.worker = true;
+        else if (a == "--worker-threads") o.worker_threads = std::max(1, std::atoi(next()));
+        else if (a == "--worker-devices") o.worker_devices = next();
+        else if (a == "--worker-memory-mb") {
+            const std::string value = next();
+            try {
+                size_t end = 0;
+                const auto mb = std::stoull(value, &end);
+                if (value.empty() || value[0] == '-' || end != value.size() || mb == 0 ||
+                    mb > std::numeric_limits<uint64_t>::max() / (1024 * 1024))
+                    throw std::invalid_argument("range");
+                o.worker_memory = mb * 1024 * 1024;
+                worker_memory_set = true;
+            } catch (...) {
+                std::fprintf(stderr, "--worker-memory-mb needs a positive integer\n");
+                return 2;
+            }
+        }
+        else if (a == "--image-colors") {
+            try {
+                o.image_colors = spirula::read_image_colors(json_parse(next()));
+            } catch (const std::exception& e) {
+                std::fprintf(stderr, "--image-colors: %s\n", e.what());
+                return 2;
+            }
+        }
         else if (a == "--image-gamut") o.image_gamut = next();
         else if (a == "--image-linear") o.image_is_linear = true;
         else if (a == "--no-image-linear") o.image_is_linear = false;
@@ -678,6 +911,8 @@ int spirula_geometry_main(int argc, char** argv) {
         return 2;
     }
     if (!o.want_depth && !o.want_normal) return 0;
+    if (o.worker && (!o.worker_devices.empty() || !app::worker_begin())) return 2;
+    if (o.worker) nn::set_parallel_threads(o.worker_threads);
     // Resolve once before weights load; all later stages inherit the UUID.
     // Explicit --device beats SS_VK_DEVICE, then Auto.
     const spirula::vkselect::Request req =
@@ -693,6 +928,10 @@ int spirula_geometry_main(int argc, char** argv) {
     const std::string selector = nn::configured_device_selector();
 
     try {
+        const unsigned copies = o.worker ? 1 : app::workers_per_gpu();
+        if (copies > 1 && o.worker_devices.empty()) o.worker_devices = selector;
+        auto worker_devices = app::expand_worker_devices(
+            app::parse_worker_devices(o.worker_devices), copies);
         // ---- the dataset --------------------------------------------------
         DatasetParserConfig cfg;
         cfg.require_image_files = false;   // the point cloud is not our business
@@ -702,10 +941,10 @@ int spirula_geometry_main(int argc, char** argv) {
         const int64_t N = ds.num_cameras;
         NN_CHECK(N > 0, "'%s' holds no images", o.dataset.c_str());
 
-        std::vector<std::string> keys((size_t)N);
-        std::vector<int> group((size_t)N, 0);
-        std::vector<int64_t> group_first;
-        {
+        std::vector<std::string> keys(o.worker ? 0 : (size_t)N);
+        std::vector<int> group(o.worker ? 0 : (size_t)N, 0);
+        std::vector<int64_t> group_first(o.worker ? 2 : 0);
+        if (!o.worker) {
             std::vector<std::string> seen;
             for (int64_t i = 0; i < N; ++i) {
                 keys[(size_t)i] = camera_key(ds, i);
@@ -719,7 +958,7 @@ int spirula_geometry_main(int argc, char** argv) {
                 }
             }
         }
-        std::printf("%s\n", format(G::log_dataset,
+        if (!o.worker) std::printf("%s\n", format(G::log_dataset,
                                    {fs::path(o.dataset).filename().string(),
                                     (long long)N, (long long)group_first.size()})
                                 .c_str());
@@ -742,13 +981,29 @@ int spirula_geometry_main(int argc, char** argv) {
             if (const int rc = install_model(o.model, o.want_depth, o.want_normal)) return rc;
         }
 
+        uint64_t model_host_bytes = 0;
+        int patch = 0;
+        if (!worker_devices.empty()) {
+            patch = app::geometry_model_preflight(
+                o.model, o.want_depth, o.want_normal, model_host_bytes);
+            const size_t children = std::min(worker_devices.size(), (size_t)N);
+            if (geometry_serial_fallback(worker_memory_set, model_host_bytes,
+                                         o.worker_memory, children)) {
+                NN_LOG_WARN("%s\n", format(G::warn_serial_memory,
+                    {o.model, gb(model_host_bytes), gb(o.worker_memory)}).c_str());
+                o.worker_devices.clear();
+                worker_devices.clear();
+            }
+        }
         app::GeometryModel pred;
-        pred.load(o.model, selector, o.want_depth, o.want_normal);
+        if (o.worker_devices.empty()) {
+            pred.load(o.model, selector, o.want_depth, o.want_normal);
+            patch = pred.sizeGranularity();
+        }
 
-        // ---- one warp plan per camera --------------------------------------
-        const int patch = pred.sizeGranularity();
-        std::vector<app::GeometryWarp> warps(group_first.size());
-        for (size_t g = 0; g < group_first.size(); ++g) {
+        // ---- camera plans --------------------------------------------------
+        auto make_warp = [&](size_t g) {
+            app::GeometryWarp warp;
             const int64_t i = group_first[g];
             app::GeometryCamera cam;
             cam.model = ds.camera_models[(size_t)i];
@@ -766,8 +1021,6 @@ int spirula_geometry_main(int argc, char** argv) {
                 std::copy(std::begin(ds.redistort[(size_t)i].params),
                           std::end(ds.redistort[(size_t)i].params),
                           std::begin(cam.source_params));
-                NN_LOG_WARN("%s\n",
-                            format(G::warn_fitted_camera, {(long long)g}).c_str());
             }
 
             // The output resolution: the source frame under the longest-side
@@ -783,30 +1036,59 @@ int spirula_geometry_main(int argc, char** argv) {
                     ? camhost::splits_to_pinhole_faces(cam.model, cam.width,
                                                        cam.height, cam.fx, cam.fy)
                     : o.split == Tri::Yes;
-            warps[g].plan(cam, ow, oh, split, patch, o.max_size, o.face_res,
-                          app::GeometryModel::minFacePixels());
+            warp.plan(cam, ow, oh, split, patch, o.max_size, o.face_res,
+                      app::GeometryModel::minFacePixels());
 
-            const char* model_name = camera_model_to_string(
-                (CameraModelType)cam.model);
-            // The faces differ in size; the largest is the one the cost is.
-            int fw = 0, fh = 0;
-            for (int k = 0; k < warps[g].faces(); ++k)
-                if ((int64_t)warps[g].faceWidth(k) * warps[g].faceHeight(k) >
-                    (int64_t)fw * fh) {
-                    fw = warps[g].faceWidth(k);
-                    fh = warps[g].faceHeight(k);
+            return warp;
+        };
+        struct WarpInfo {
+            int out_w, out_h, sample_w, sample_h, faces;
+            uint64_t pixels;
+        };
+        // Prefetch and resume checks need dimensions, not resident pixel maps.
+        std::vector<WarpInfo> warps(group_first.size());
+        auto warp_info = [](const app::GeometryWarp& warp) {
+            uint64_t pixels = 0;
+            for (int k = 0; k < warp.faces(); ++k)
+                pixels += (uint64_t)warp.faceWidth(k) * warp.faceHeight(k);
+            return WarpInfo{warp.outWidth(), warp.outHeight(), warp.sampleWidth(),
+                            warp.sampleHeight(), warp.faces(), pixels};
+        };
+        std::vector<uint64_t> warp_bytes(group_first.size());
+        std::vector<std::string> camera_logs(group_first.size());
+        // Two resident planning maps at most; hashing below caps 16 MiB buffers at eight.
+        if (!o.worker) nn::parallel_for(std::min<size_t>(2, group_first.size()),
+            [&](int64_t lo, int64_t hi) {
+                const size_t lanes = std::min<size_t>(2, group_first.size());
+                for (size_t lane = (size_t)lo; lane < (size_t)hi; ++lane)
+                for (size_t g = lane; g < group_first.size(); g += lanes) {
+                    const auto warp = make_warp(g);
+                    warps[g] = warp_info(warp);
+                    warp_bytes[g] = warp.bytes();
+                    const size_t i = (size_t)group_first[g];
+                    const char* model_name = camera_model_to_string(
+                        (CameraModelType)ds.camera_models[i]);
+                    int fw = 0, fh = 0;
+                    for (int k = 0; k < warp.faces(); ++k)
+                        if ((int64_t)warp.faceWidth(k) * warp.faceHeight(k) >
+                            (int64_t)fw * fh) {
+                            fw = warp.faceWidth(k);
+                            fh = warp.faceHeight(k);
+                        }
+                    camera_logs[g] = warp.split()
+                        ? format(G::log_camera_split, {(long long)g, model_name,
+                            (long long)warp.faces(), (long long)fw, (long long)fh})
+                        : format(G::log_camera_single, {(long long)g, model_name,
+                            (long long)fw, (long long)fh});
                 }
-            if (warps[g].split())
-                std::printf("  %s\n", format(G::log_camera_split,
-                                             {(long long)g, model_name,
-                                              (long long)warps[g].faces(),
-                                              (long long)fw, (long long)fh})
-                                          .c_str());
-            else
-                std::printf("  %s\n", format(G::log_camera_single,
-                                             {(long long)g, model_name,
-                                              (long long)fw, (long long)fh})
-                                          .c_str());
+            });
+        uint64_t max_warp_bytes = 0;
+        if (!o.worker) for (size_t g = 0; g < group_first.size(); ++g) {
+            max_warp_bytes = std::max(max_warp_bytes, warp_bytes[g]);
+            const size_t i = (size_t)group_first[g];
+            if (!ds.redistort.empty() && ds.redistort[i].source_model >= 0)
+                NN_LOG_WARN("%s\n", format(G::warn_fitted_camera, {(long long)g}).c_str());
+            std::printf("  %s\n", camera_logs[g].c_str());
         }
 
         // ---- where the output goes -----------------------------------------
@@ -815,8 +1097,8 @@ int spirula_geometry_main(int argc, char** argv) {
         const fs::path normal_dir = root / cfg.normal_dir;
         const fs::path depth_dir = root / cfg.depth_dir;
         std::error_code ec;
-        if (o.want_normal) fs::create_directories(normal_dir, ec);
-        if (o.want_depth) fs::create_directories(depth_dir, ec);
+        if (!o.worker && o.want_normal) fs::create_directories(normal_dir, ec);
+        if (!o.worker && o.want_depth) fs::create_directories(depth_dir, ec);
 
         // The output mirrors whatever shape `images/` has, subdirectories and
         // all -- a multi-camera capture is `images/cam0/...`, and a writer
@@ -832,46 +1114,123 @@ int spirula_geometry_main(int argc, char** argv) {
             return out;
         };
 
-        app::WriterPool writers;
         const double t_start = nn::now_ms();
-        int64_t written = 0, skipped = 0, unreadable = 0, modeled = 0;
+        int64_t written = 0, skipped = 0, modeled = 0;
         double model_ms = 0;
 
         // Settled before any frame is read, so the next one can be decoded
         // while the network runs on this one.
         struct Todo {
             int64_t i = 0;
+            size_t g = 0;
             fs::path np, dp;
             bool normal = false, depth = false;
+            std::string key;
         };
         std::vector<Todo> todo;
-        for (int64_t i = 0; i < N; ++i) {
+        std::vector<Todo> retained;
+        std::set<fs::path> owned;
+        std::vector<std::string> source_hashes(o.worker ? 0 : (size_t)N);
+        if (!o.worker) nn::parallel_for(std::min<int64_t>(8, N),
+            [&](int64_t lo, int64_t hi) {
+                const int64_t lanes = std::min<int64_t>(8, N);
+                for (int64_t lane = lo; lane < hi; ++lane)
+                for (int64_t i = lane; i < N; i += lanes) {
+                    auto& hash = source_hashes[(size_t)i];
+                    hash = spirula::sha256_file(ds.image_filenames[(size_t)i]);
+                    NN_CHECK(!hash.empty(), "cannot hash geometry source %s",
+                             ds.image_filenames[(size_t)i].c_str());
+                }
+            });
+        auto color_for = [&](size_t i) {
+            return o.image_colors.empty() ? nullptr : spirula::image_color_for(
+                o.image_colors, fs::path(ds.image_filenames[i]).lexically_relative(image_root));
+        };
+        auto input_key = [&](const std::string& source,
+                             const std::string& camera, const WarpInfo& warp,
+                             const spirula::ImageColor* color) {
+            const auto linear = color ? color->linear : o.image_is_linear;
+            return source + "|" + camera + "|" +
+                o.model + "|" + std::to_string(warp.out_w) + "," +
+                std::to_string(warp.out_h) + "," + std::to_string(warp.faces) + "|" +
+                std::to_string(o.max_size) + "," + std::to_string(o.num_tokens) + "," +
+                std::to_string(o.refine_steps) + "," + std::to_string((int)o.split) + "," +
+                std::to_string((int)o.face_res) + "," + std::to_string((int)o.ray_depth) + "," +
+                std::to_string(o.depth_mm) + "|" + (color ? color->gamut : o.image_gamut) + "|" +
+                (linear ? (*linear ? "linear" : "srgb") : "auto") + "|" +
+                std::to_string(o.image_exposure.automatic) + "," +
+                std::to_string(o.image_exposure.stops);
+        };
+        if (!o.worker) for (int64_t i = 0; i < N; ++i) {
             // out_path creates the folder it names, so a map that was not asked
             // for must not have its path built: it would leave an empty depths/
             // in the dataset for a normals-only run.
             Todo t;
             t.i = i;
+            t.g = (size_t)group[(size_t)i];
             if (o.want_normal)
                 t.np = out_path(normal_dir, i, o.normal_format == "jpg" ? ".jpg" : ".png");
             if (o.want_depth) t.dp = out_path(depth_dir, i, ".png");
-            t.normal = o.want_normal && (o.overwrite || !fs::exists(t.np, ec));
-            t.depth = o.want_depth && (o.overwrite || !fs::exists(t.dp, ec));
-            if (!t.normal && !t.depth) { ++skipped; continue; }
+            if (!o.worker_devices.empty()) {
+                for (const auto& path : {t.np, t.dp}) {
+                    if (path.empty()) continue;
+                    auto canonical = fs::weakly_canonical(path).generic_string();
+#ifdef _WIN32
+                    std::transform(canonical.begin(), canonical.end(), canonical.begin(),
+                        [](unsigned char c) { return (char)std::tolower(c); });
+#endif
+                    NN_CHECK(owned.insert(canonical).second,
+                             "multiple images own geometry output %s", path.string().c_str());
+                }
+            }
+            t.key = input_key(source_hashes[(size_t)i], keys[(size_t)i], warps[t.g], color_for((size_t)i));
+            const std::string normal_key = t.key + "|normal|" + o.normal_format + "|" +
+                                           std::to_string(o.jpeg_quality);
+            t.normal = o.want_normal && (o.overwrite ||
+                !app::geometry_output_complete(t.np, normal_key));
+            t.depth = o.want_depth && (o.overwrite ||
+                !app::geometry_output_complete(t.dp, t.key + "|depth"));
+            if (!o.overwrite) {
+                for (const auto& path : {t.np, t.dp}) {
+                    if (!path.empty() && app::geometry_output_requires_overwrite(path))
+                        throw std::runtime_error("unmarked geometry output " + path.string() +
+                            " is preserved; use --overwrite to replace it");
+                }
+            }
+            if (!t.normal && !t.depth) {
+                ++skipped;
+                retained.push_back(std::move(t));
+                continue;
+            }
             todo.push_back(std::move(t));
         }
+
+        auto normal_key = [&](const Todo& t) {
+            return t.key + "|normal|" + o.normal_format + "|" + std::to_string(o.jpeg_quality);
+        };
+        auto complete = [&](const Todo& t) {
+            return geometry_map_complete(o.worker, t.normal, o.want_normal, t.np, normal_key(t)) &&
+                   geometry_map_complete(o.worker, t.depth, o.want_depth, t.dp, t.key + "|depth");
+        };
+        std::optional<app::GeometryWarp> current_warp;
+        size_t current_group = group_first.size();
+        auto process = [&](const std::vector<Todo>& todo) {
+        app::WriterPool writers(o.worker ? (int)o.worker_threads : 0);
 
         // Empty when the file does not decode.
         auto read_at = [&](size_t j) {
             const int64_t i = todo[j].i;
-            return std::async(std::launch::async, [&, i] {
-                const app::GeometryWarp& warp = warps[(size_t)group[(size_t)i]];
-                const nn::Image img =
-                    nn::load_image(ds.image_filenames[(size_t)i], o.image_gamut,
-                                   o.image_is_linear, o.image_exposure);
+            const size_t g = todo[j].g;
+            return std::async(std::launch::async, [&, i, g] {
+                const WarpInfo& warp = warps[g];
+                const auto* color = color_for((size_t)i);
+                const nn::Image img = nn::load_image(ds.image_filenames[(size_t)i],
+                    color ? color->gamut : o.image_gamut,
+                    color ? color->linear : o.image_is_linear, o.image_exposure);
                 if (img.empty()) return std::vector<float>();
                 return app::resize_area(img.data.data(), img.width, img.height,
-                                        img.channels, warp.sampleWidth(),
-                                        warp.sampleHeight());
+                                        img.channels, warp.sample_w,
+                                        warp.sample_h);
             });
         };
 
@@ -886,16 +1245,22 @@ int spirula_geometry_main(int argc, char** argv) {
         };
 
         for (size_t j0 = 0; j0 < todo.size();) {
-            const size_t g = (size_t)group[(size_t)todo[j0].i];
-            const app::GeometryWarp& warp = warps[g];
-            const size_t per = std::max<size_t>(
+            const size_t g = todo[j0].g;
+            if (g != current_group) {
+                // Release the previous maps before allocating the next camera's maps.
+                current_warp.reset();
+                current_warp.emplace(make_warp(g));
+                current_group = g;
+            }
+            const app::GeometryWarp& warp = *current_warp;
+            const size_t per = o.worker ? 1 : std::max<size_t>(
                 1, (size_t)pred.batchCapacity(app::face_request(warp, 0, o.num_tokens)) /
                        (size_t)std::max(1, warp.faces()));
             size_t j1 = j0 + 1;
-            while (j1 < todo.size() && j1 - j0 < per && (size_t)group[(size_t)todo[j1].i] == g &&
+            while (j1 < todo.size() && j1 - j0 < per && todo[j1].g == g &&
                    todo[j1].normal == todo[j0].normal && todo[j1].depth == todo[j0].depth)
                 ++j1;
-            read_until(j1 + per);
+            read_until(j1 + (o.worker ? 1 : per));
 
             struct Frame {
                 size_t j = 0;
@@ -909,11 +1274,8 @@ int spirula_geometry_main(int argc, char** argv) {
                 const int64_t i = todo[j].i;
                 const std::vector<float> src = ahead[j].get();
                 ahead.erase(j);
-                if (src.empty()) {
-                    NN_LOG_WARN("skipping %s\n", ds.image_filenames[(size_t)i].c_str());
-                    ++unreadable;
-                    continue;
-                }
+                NN_CHECK(!src.empty(), "cannot decode geometry source %s",
+                         ds.image_filenames[(size_t)i].c_str());
                 // The network was trained upright, and a face cut from a photo
                 // stored sideways is sideways. Turned for the forward pass and
                 // back before the blend, so the maps stay in the stored frame.
@@ -939,6 +1301,8 @@ int spirula_geometry_main(int argc, char** argv) {
             std::vector<app::GeometryPrediction> preds =
                 faces.empty() ? std::vector<app::GeometryPrediction>()
                               : pred.predictBatch(faces, reqs);
+            NN_CHECK(preds.size() == reqs.size(), "the network returned %zu of %zu faces",
+                     preds.size(), reqs.size());
             model_ms += nn::now_ms() - t0;
             modeled += (int64_t)frames.size();
 
@@ -956,6 +1320,11 @@ int spirula_geometry_main(int argc, char** argv) {
                     NN_CHECK(p.width == rq.width && p.height == rq.height,
                              "the network returned %dx%d for a %dx%d face", p.width,
                              p.height, rq.width, rq.height);
+                    const size_t pixels = (size_t)p.width * p.height;
+                    NN_CHECK((!need_depth || p.depth.size() == pixels) &&
+                             (!need_normal || p.normal.size() == pixels * 3) &&
+                             (p.mask.empty() || p.mask.size() == pixels),
+                             "the network returned incomplete geometry for face %d", k);
                     int dw = p.width, dh = p.height;
                     app::turn_pixels(back, 1, p.depth, dw, dh);
                     dw = p.width;
@@ -980,10 +1349,16 @@ int spirula_geometry_main(int argc, char** argv) {
                 std::vector<float> depth, normal;
                 warp.gather(face_depth, face_normal, face_mask, ray,
                             need_depth ? &depth : nullptr, need_normal ? &normal : nullptr);
+                NN_CHECK((!need_depth || depth.size() == (size_t)warp.outWidth() * warp.outHeight()) &&
+                         (!need_normal || normal.size() == (size_t)warp.outWidth() * warp.outHeight() * 3),
+                         "the gathered geometry is incomplete");
 
                 if (need_normal) {
                     app::WriteJob job;
                     job.path = np.string();
+                    job.geometry_key = todo[j].key + "|normal|" + o.normal_format + "|" +
+                                       std::to_string(o.jpeg_quality);
+                    job.geometry_overwrite = o.overwrite;
                     // A quality INSIDE 0..100 is what selects JPEG; the extension
                     // is not consulted (nn/io/Image.h). 100 wrote a JPEG called
                     // .png, which is lossy right where the mask edge is.
@@ -1014,6 +1389,8 @@ int spirula_geometry_main(int argc, char** argv) {
                     const float inv = o.depth_mm ? 1.0f : 1.0f / depth_scale(depth);
                     app::WriteJob job;
                     job.path = dp.string();
+                    job.geometry_key = todo[j].key + "|depth";
+                    job.geometry_overwrite = o.overwrite;
                     job.depth_w = warp.outWidth();
                     job.depth_h = warp.outHeight();
                     job.depth.resize(depth.size());
@@ -1026,12 +1403,10 @@ int spirula_geometry_main(int argc, char** argv) {
                     writers.submit(std::move(job));
                 }
 
-                // Every image, not every tenth: the GUI drives its bar and its
-                // preview reel off these lines.
                 ++written;
-                {
+                if (!o.worker) {
                     const double each = model_ms / (double)std::max<int64_t>(modeled, 1);
-                    std::printf("\r%s   ",
+                    std::printf("%s\n",
                                 format(G::log_progress,
                                        {(long long)(written + skipped), (long long)N,
                                         (long long)std::lround(each),
@@ -1044,21 +1419,220 @@ int spirula_geometry_main(int argc, char** argv) {
             j0 = j1;
         }
         writers.finish();
+        NN_CHECK(writers.failures() == 0, "geometry writers failed");
+        for (const auto& t : todo)
+            NN_CHECK(complete(t), "incomplete geometry for image %lld", (long long)t.i);
+        };
+        if (o.worker) {
+            std::set<int64_t> assigned;
+            std::string worker_camera;
+            std::string frame;
+            while (app::worker_read_frame(frame)) {
+                const auto batch = json_parse(frame);
+                const auto* next = batch.find("next");
+                std::vector<std::string> requests{frame};
+                if (next) requests.push_back(next->as_string());
+                std::vector<Todo> pending;
+                pending.reserve(requests.size());
+                std::string cameras[2];
+                size_t camera_count = 0;
+                for (const auto& item : requests) {
+                    const JsonValue request = json_parse(item);
+                    const auto* image = request.find("i");
+                    const auto* key = request.find("key");
+                    const auto* stage = request.find("stage");
+                    const auto* normal = request.find("normal");
+                    const auto* depth = request.find("depth");
+                    NN_CHECK(image && image->type == JsonValue::Type::Number &&
+                             std::isfinite(image->num) && image->num >= 0 && image->num < N &&
+                             std::floor(image->num) == image->num &&
+                             key && key->type == JsonValue::Type::String &&
+                             stage && stage->type == JsonValue::Type::String && !stage->str.empty() &&
+                             normal && normal->type == JsonValue::Type::Bool &&
+                             depth && depth->type == JsonValue::Type::Bool,
+                             "invalid geometry worker request");
+                    const int64_t i = image->as_int();
+                    NN_CHECK(assigned.insert(i).second && !key->str.empty() &&
+                             request_flags_match(normal->b, depth->b, o.want_normal, o.want_depth),
+                             "geometry worker request does not match frozen flags");
+                    const std::string camera = camera_key(ds, i);
+                    const size_t g = camera_count && camera != cameras[0] ? 1 : 0;
+                    if (g == camera_count) {
+                        cameras[g] = camera;
+                        group_first[g] = i;
+                        ++camera_count;
+                    }
+                    Todo task;
+                    task.i = i;
+                    task.g = g;
+                    task.key = key->str;
+                    task.normal = normal->b;
+                    task.depth = depth->b;
+                    const fs::path folder(stage->str);
+                    if (task.normal)
+                        task.np = folder / (o.normal_format == "jpg" ? "normal.jpg" : "normal.png");
+                    if (task.depth) task.dp = folder / "depth.png";
+                    pending.push_back(std::move(task));
+                }
+                bool known[2] = {};
+                for (size_t g = 0; g < camera_count; ++g) {
+                    if (current_warp && cameras[g] == worker_camera) {
+                        warps[g] = warp_info(*current_warp);
+                        current_group = g;
+                        known[g] = true;
+                    }
+                }
+                // Plan the second camera first so the first map can stay resident for inference.
+                for (size_t g = camera_count; g-- > 0;) {
+                    if (known[g]) continue;
+                    current_warp.reset();
+                    current_warp.emplace(make_warp(g));
+                    current_group = g;
+                    warps[g] = warp_info(*current_warp);
+                }
+                for (const auto& task : pending) {
+                    const auto hash = spirula::sha256_file(ds.image_filenames[(size_t)task.i]);
+                    NN_CHECK(!hash.empty() &&
+                             task.key == input_key(hash, cameras[task.g], warps[task.g], color_for((size_t)task.i)),
+                             "geometry worker request does not match frozen inputs");
+                    const fs::path folder = (task.normal ? task.np : task.dp).parent_path();
+                    NN_CHECK(fs::create_directory(folder), "geometry staging directory is not private");
+                }
+                process(pending);
+                worker_camera = cameras[pending.back().g];
+                NN_CHECK(app::worker_write_frame(frame), "geometry worker acknowledgement failed");
+            }
+            return 0;
+        }
+        if (!worker_devices.empty() && !todo.empty()) {
+            const fs::path scratch = root / (".geometry-workers-" + std::to_string(
+                std::chrono::steady_clock::now().time_since_epoch().count()));
+            NN_CHECK(fs::create_directory(scratch), "cannot create private geometry staging");
+            struct Cleanup {
+                fs::path root;
+                ~Cleanup() { std::error_code ec; fs::remove_all(root, ec); }
+            } cleanup{scratch};
+            std::vector<std::vector<app::GeometryStagedOutput>> families;
+            std::vector<app::WorkerTask> tasks;
+            const size_t children = std::min(worker_devices.size(), todo.size());
+            NN_CHECK(max_warp_bytes <= o.worker_memory / children,
+                     "resident geometry warp plans exceed the shared worker memory budget");
+            uint64_t task_budget = o.worker_memory - max_warp_bytes * children;
+            NN_CHECK(model_host_bytes <= task_budget / children,
+                     "resident geometry models exceed the shared worker memory budget");
+            task_budget -= model_host_bytes * children;
+            for (const auto& t : todo) {
+                const auto& warp = warps[t.g];
+                int source_w = 0, source_h = 0;
+                NN_CHECK(probe_image_size(ds.image_filenames[(size_t)t.i].c_str(),
+                                         &source_w, &source_h),
+                         "cannot read geometry source dimensions");
+                uint64_t pixels = warp.pixels;
+                auto add_pixels = [&](int w, int h) {
+                    NN_CHECK(w > 0 && h > 0, "invalid geometry buffer dimensions");
+                    const uint64_t area = (uint64_t)w * h;
+                    NN_CHECK(area <= std::numeric_limits<uint64_t>::max() - pixels,
+                             "geometry task memory estimate overflow");
+                    pixels += area;
+                };
+                add_pixels(source_w, source_h);
+                add_pixels(warp.sample_w, warp.sample_h);
+                add_pixels(warp.out_w, warp.out_h);
+                // MoGe-2 L, 5760x3240 in 6 faces: 2.87 GB peak worker commit; 64 B/pixel + model reserve keeps >=1.9x.
+                constexpr uint64_t bytes_per_pixel = 64;
+                NN_CHECK(pixels <= std::numeric_limits<uint64_t>::max() / bytes_per_pixel,
+                         "geometry task memory estimate overflow");
+                const fs::path folder = scratch / std::to_string(t.i);
+                JsonWriter request(false);
+                request.object().field("i", (long long)t.i).field("key", t.key)
+                    .field("stage", fs::absolute(folder).string())
+                    .field("normal", t.normal).field("depth", t.depth).end();
+                tasks.push_back({request.str(), pixels * bytes_per_pixel});
+                std::vector<app::GeometryStagedOutput> outputs;
+                if (t.normal) outputs.push_back({
+                    folder / (o.normal_format == "jpg" ? "normal.jpg" : "normal.png"),
+                    t.np, normal_key(t)});
+                if (t.depth) outputs.push_back({folder / "depth.png", t.dp, t.key + "|depth"});
+                families.push_back(std::move(outputs));
+            }
+            std::vector<app::WorkerTask> dispatch;
+            std::vector<std::vector<size_t>> batches;
+            for (size_t j = 0; j < tasks.size(); ++j) {
+                std::vector<size_t> batch{j};
+                auto task = tasks[j];
+                if (j + 1 < tasks.size() &&
+                    pair_fits(task.host_bytes, tasks[j + 1].host_bytes, task_budget, children)) {
+                    const auto first = task.request.substr(0, task.request.size() - 1);
+                    JsonWriter extra(false);
+                    task.request = first + ",\"next\":" + extra.value(tasks[j + 1].request).str() + "}";
+                    task.host_bytes += tasks[j + 1].host_bytes;
+                    batch.push_back(++j);
+                }
+                dispatch.push_back(std::move(task));
+                batches.push_back(std::move(batch));
+            }
+            std::vector<std::vector<std::string>> commands;
+            for (size_t device_index = 0; device_index < children; ++device_index) {
+                const auto& uuid = worker_devices[device_index];
+                std::vector<std::string> command = {app::exe_path(), "--lang",
+                    spirula::i18n::code(spirula::i18n::current()), "geometry"};
+                for (int i = 1; i < argc; ++i) {
+                    const std::string flag = argv[i];
+                    if (flag == "--worker-devices" || flag == "--worker-memory-mb" ||
+                        flag == "--device") { ++i; continue; }
+                    command.push_back(flag);
+                }
+                command.insert(command.end(), {"--worker", "--worker-threads",
+                    std::to_string(std::max(1u, spirula::hardware_threads() / (unsigned)children)),
+                    "--device", uuid});
+                commands.push_back(std::move(command));
+            }
+            const std::atomic<bool> cancel{false};
+            std::string error;
+            const bool ok = app::run_inference_workers(commands, dispatch, task_budget, cancel,
+                [&](size_t j, const std::string& response, std::string& why) {
+                    try {
+                        NN_CHECK(response == dispatch[j].request, "geometry task acknowledgement mismatch");
+                        for (size_t index : batches[j]) {
+                            const auto& t = todo[index];
+                            const auto hash = spirula::sha256_file(ds.image_filenames[(size_t)t.i]);
+                            NN_CHECK(!hash.empty() && t.key.compare(0, hash.size() + 1, hash + "|") == 0,
+                                     "geometry source changed during inference");
+                            const auto& warp = warps[t.g];
+                            for (const auto& output : families[index]) {
+                                int w = 0, h = 0;
+                                NN_CHECK(probe_image_size(output.staged.string().c_str(), &w, &h) &&
+                                         w == warp.out_w && h == warp.out_h,
+                                         "invalid staged geometry dimensions");
+                            }
+                            app::publish_geometry_family(families[index], o.overwrite);
+                            NN_CHECK(complete(t), "published geometry family is incomplete");
+                            ++written;
+                            const double each = (nn::now_ms() - t_start) / written;
+                            std::printf("%s\n", format(G::log_progress,
+                                {(long long)(written + skipped), (long long)N,
+                                 (long long)std::lround(each),
+                                 format_duration(each * (N - written - skipped) / 1000.0)}).c_str());
+                            std::fflush(stdout);
+                        }
+                        return true;
+                    } catch (const std::exception& e) { why = e.what(); return false; }
+                },
+                [](const std::string& line) { std::fprintf(stderr, "%s\n", line.c_str()); },
+                error);
+            NN_CHECK(ok, "%s", error.c_str());
+        } else if (worker_devices.empty()) {
+            process(todo);
+        }
+        for (const auto& t : retained)
+            NN_CHECK(complete(t), "retained geometry family is incomplete for image %lld",
+                     (long long)t.i);
         std::printf("\r%s\n",
                     format(G::log_done,
                            {(long long)written, (long long)skipped,
                             format_duration((nn::now_ms() - t_start) / 1000.0)})
                         .c_str());
-        // Nothing readable means the wrong image_dir, not an empty dataset:
-        // exiting 0 reports a reconstruction that wrote an empty normals/ as
-        // a success.
-        if (written == 0 && unreadable > 0) {
-            std::fprintf(stderr, "%s\n",
-                         format(G::err_no_images_read, {image_root.string()})
-                             .c_str());
-            return 1;
-        }
-        return writers.failures() ? 1 : 0;
+        return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "\nerror: %s\n", e.what());
         return 1;

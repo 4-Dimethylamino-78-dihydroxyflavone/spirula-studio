@@ -30,25 +30,13 @@ void check(bool ok, const char* what) {
     if (!ok) g_failures++;
 }
 
-int autoRank(const std::string& type) {
-    return type == "discrete"  ? 4
-         : type == "integrated" ? 3
-         : type == "virtual"    ? 2
-         : type == "cpu"        ? 1
-                                : 0;
-}
-
 const nn::DeviceInfo* autoUsable(
     const std::vector<nn::DeviceInfo>& devices) {
-    const nn::DeviceInfo* best = nullptr;
-    for (const auto& d : devices) {
-        if (!d.usable || d.uuid.empty()) continue;
-        if (!best || autoRank(d.type) > autoRank(best->type) ||
-            (autoRank(d.type) == autoRank(best->type) &&
-             d.vram_bytes > best->vram_bytes))
-            best = &d;
-    }
-    return best;
+    const sel::Resolution res =
+        nn::vk::Context::resolveSelector(sel::parseRequest("auto"));
+    for (const auto& d : devices)
+        if (res.ok() && d.uuid == res.selector) return &d;
+    return nullptr;
 }
 
 // Another identity, not another record: a driver installed twice reports the
@@ -78,7 +66,7 @@ sel::DeviceRecord makeRecord(int index, const char* name, VkPhysicalDeviceType t
     r.props.deviceType = type;
     if (uuidHex && uuidHex[0]) {
         const std::string hex = uuidHex;
-        for (int i = 0; i < VK_UUID_SIZE; i++) {
+        for (uint32_t i = 0; i < VK_UUID_SIZE; i++) {
             auto nibble = [](char c) {
                 return (uint8_t)(c <= '9' ? c - '0' : std::tolower((unsigned char)c) - 'a' + 10);
             };
@@ -157,6 +145,28 @@ void testResolutionAndRanking() {
               "iGPU large",
           "auto: VRAM breaks a type tie");
 
+    // Identical cards: less memory held by other programs wins, past 256 MiB of noise.
+    std::vector<sel::DeviceRecord> twins{
+        makeRecord(0, "GPU busy", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, kUuidA,
+                   32ull << 30),
+        makeRecord(1, "GPU idle", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, kUuidB,
+                   32ull << 30),
+    };
+    twins[0].others_bytes = 2ull << 30;
+    twins[1].others_bytes = 0;
+    check(sel::resolveRequest(sel::parseRequest("auto"), twins).device.name ==
+              "GPU idle",
+          "auto: memory other programs hold breaks a tie between identical cards");
+    twins[1].others_bytes = twins[0].others_bytes - (128ull << 20);
+    check(sel::resolveRequest(sel::parseRequest("auto"), twins).device.name ==
+              "GPU busy",
+          "auto: under 256 MiB of difference keeps enumeration order");
+    twins[1].vram_bytes = 16ull << 30;
+    twins[1].others_bytes = 0;
+    check(sel::resolveRequest(sel::parseRequest("auto"), twins).device.name ==
+              "GPU busy",
+          "auto: VRAM outranks free memory");
+
     // An unusable device is not an Auto candidate even if it is fastest.
     std::vector<sel::DeviceRecord> mixed{
         makeRecord(0, "RTX 4090", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, kUuidB,
@@ -181,7 +191,7 @@ void testFailures() {
     };
     // A duplicate UUID resolves to its first record, so every runtime agrees.
     std::vector<sel::DeviceRecord> duplicate = devices;
-    for (int i = 0; i < VK_UUID_SIZE; i++) duplicate[1].uuid[i] = duplicate[0].uuid[i];
+    for (uint32_t i = 0; i < VK_UUID_SIZE; i++) duplicate[1].uuid[i] = duplicate[0].uuid[i];
     duplicate[1].name = "other";
     auto first = [&](const std::string& request) {
         const sel::Resolution res =

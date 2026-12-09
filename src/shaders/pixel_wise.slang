@@ -116,9 +116,8 @@ float srgb_to_linear_rgb_grad(float x) {
     return dp_y.d;
 }
 
-// Splat DC coefficient <-> an affine map of sqrt(colour), scaled to
-// dx/d(dc) == 1 at colour 0.5, continued linearly below 0 for wide-gamut
-// negatives. An sRGB encode here cost 1.5 dB: its toe frees near-black splats.
+// Splat DC coefficient <-> log colour, so an Adam step is a relative change.
+// An sRGB encode here cost 1.5 dB: its toe frees near-black splats.
 [ForceInline]
 [CudaDeviceExport]
 float splat_dc_encode(float dc) {
@@ -150,6 +149,23 @@ float splat_dc_decode(float x) {
     return (exp(0.5 * x) - 1.0) * (0.5 / kSh0);
 #else
     return max(srgb_to_linear_rgb(0.5f + kSh0 * x), 0.0f) * (1.0f / kSh0) - 0.5f;
+#endif
+}
+
+// d(dc)/dx of splat_dc_encode: carries an encoded-space step to a coefficient.
+// Taken no darker than the black floor, so near-black SH keeps a finite rate.
+[ForceInline]
+[CudaDeviceExport]
+float splat_dc_encode_inv_grad(float dc) {
+    const float kSh0 = 0.28209479177387814f;
+    const float a = 1.0f / 255.0f;            // sqrt of the black floor
+    float u = max(kSh0 * dc + 0.5f, a * a);
+#if 0
+    return sqrt(u + a * a) / sqrt(0.5f + a * a);
+#elif 1
+    return u * (0.5f / kSh0);
+#else
+    return 1.0f / linear_rgb_to_srgb_grad(u);
 #endif
 }
 
@@ -300,11 +316,8 @@ float3 background_apply_exponent(float3 display, float p) {
                   pow(max(display.z, 0.0f), p));
 }
 
-// Unproject an undistorted, normalized image point to a ray direction.
-// Handles all camera models (PINHOLE / FISHEYE / EQUISOLID); EQUIRECTANGULAR
-// is currently unsupported and falls back to PINHOLE.
-// is_ray_depth: ray is unit length (depth measured along the ray);
-// otherwise the ray has z == 1 (depth measured along the optical axis).
+// Unproject an undistorted image point to ray direction. is_ray_depth gives
+// a unit ray; otherwise the ray has z == 1 (measured along optical axis).
 [Differentiable]
 float3 unproject_raydir(
     float2 uv,
@@ -315,6 +328,7 @@ float3 unproject_raydir(
 
     float3 raydir;
     bool is_unit = false;  // base ray already has unit length
+    if (model == CameraModelType::ORTHOGRAPHIC) return float3(0, 0, 1);
     if (model == CameraModelType::FISHEYE) {
         float theta = length(uv);
         raydir = float3(uv / max(theta, 1e-7f) * sin(theta), cos(theta));
@@ -327,8 +341,12 @@ float3 unproject_raydir(
         raydir = float3(uv * s, z);
         is_unit = true;
     }
+    else if (model == CameraModelType::EQUIRECTANGULAR) {
+        raydir = equirect_unproj(uv);
+        is_unit = true;
+    }
     else {
-        // PINHOLE (EQUIRECTANGULAR unsupported -> pinhole fallback)
+        // PINHOLE
         raydir = float3(uv.x, uv.y, 1.0f);
     }
 
@@ -372,6 +390,8 @@ float3 depth_to_point<D : ICameraDistortion>(
         return float3(0.0f);
     }
 
+    if (camera_model == (int)CameraModelType::ORTHOGRAPHIC)
+        return float3(uv, depth);
     return depth * unproject_raydir(uv_u, camera_model, is_ray_depth);
 }
 

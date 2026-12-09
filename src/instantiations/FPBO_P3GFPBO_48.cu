@@ -38,7 +38,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -49,6 +49,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -56,11 +57,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -99,7 +102,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -110,6 +113,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -117,11 +121,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -160,7 +166,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -171,6 +177,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -178,11 +185,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -221,7 +230,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -232,6 +241,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -239,11 +249,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -282,7 +294,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -293,6 +305,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -300,11 +313,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -343,7 +358,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -354,6 +369,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -361,11 +377,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -404,7 +422,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -415,6 +433,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -422,11 +441,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -465,7 +486,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -476,6 +497,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -483,11 +505,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );
@@ -526,7 +550,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const uint8_t* __restrict__ sh_value_packed,
     float2* __restrict__ sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     // float *__restrict__ v_viewmats // [C, 4, 4] optional
     // optimizer params
     const float* __restrict__ radii,
@@ -537,6 +561,7 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float lr_opacs,
     const float lr_features_dc,
     const float lr_features_sh,
+    const float lr_features_sb,
     const float max_gauss_ratio,
     const float scale_regularization_weight,
     const float mcmc_opacity_reg_weight,
@@ -544,11 +569,13 @@ template void fused_projection_bwd_optimizer_3dgs_kernel_wrapper<
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
     const float max_screen_size_penalty,
     const float eps_tr,
+    const bool sh_relative_step,
     const int32_t scalar_step,
     const int32_t* __restrict__ steps
 );

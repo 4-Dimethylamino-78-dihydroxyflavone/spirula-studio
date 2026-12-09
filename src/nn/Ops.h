@@ -17,6 +17,7 @@
 #include "nn/vk/Memory.h"
 
 #include <cstdint>
+#include <string>
 
 namespace nn {
 
@@ -61,8 +62,8 @@ struct LinearOpts {
 
 // out[M, N] = act(alpha * x[M, K] @ w[N, K]^T + bias + residual)
 //
-// `w` may be F16 (the normal case for checkpoint weights) or F32; `x` and `out`
-// are F32. The weight layout is PyTorch's [out_features, in_features] verbatim.
+// `w`, `x`, and `out` may be F16 or F32 (F16 `out` requires the FP16 tier).
+// The weight layout is PyTorch's [out_features, in_features] verbatim.
 void linear(const Tensor& out, const Tensor& x, const Tensor& w,
             const LinearOpts& opts = {});
 
@@ -80,6 +81,15 @@ void matmul_nt(const Tensor& out, const Tensor& a, const Tensor& b, float alpha 
 // precision and a numerical difference is worth being able to bisect.
 bool coop_matrix_enabled();
 void set_coop_matrix_enabled(bool on);
+
+// Model opt-in. SS_NN_FP16=0 also disables the tier when the runtime switch is on.
+bool fp16_activations_enabled();
+void set_fp16_activations_enabled(bool on);
+
+// The Tiered Fast Path needs 32 KiB of shared memory. SS_NN_GEMM_FAST=0
+// disables it for the process; the runtime switch also allows in-process A/B.
+bool coop_gemm_fast_enabled();
+void set_coop_gemm_fast_enabled(bool on);
 
 // Which tiled fp32 kernel the big shapes use; OpGemm.cpp measures it per
 // device. This forces it, so one process can check both -- they accumulate over
@@ -102,11 +112,45 @@ void dequant_nf4(const Tensor& out, const Tensor& codes, const Tensor& absmax,
                  const Nf4Opts& opts = {});
 
 // ================
+// Metal (macOS)
+// ================
+
+// MPSGraph runs attention (no bias, packed rows) and GEMMs of at least 128x128
+// output where MoltenVK shares memory with Metal; the rest stays on Vulkan.
+// On by default; $SS_NN_METAL=0|1 sets it, and this pair overrides it at runtime.
+bool metal_enabled();
+void set_metal_enabled(bool on);
+// What was asked for and what runs, e.g. "on (SS_NN_METAL=1)", "off: <why>".
+std::string metal_status();
+struct MetalCounts {
+    uint64_t attention = 0, gemm = 0;   // ops MPSGraph ran
+    uint64_t compiles = 0;              // MPSGraph executables built
+    uint64_t evictions = 0;             // and dropped from the LRU
+    uint64_t sections = 0;              // Vulkan -> Metal -> Vulkan hand-offs
+    uint64_t rotations = 0;             // must stay 0, see nn/vk/MetalInterop.h
+};
+MetalCounts metal_counts();
+
+// While one is alive the Metal path runs attention and GEMM operands in fp16,
+// which the M5's GPU neural accelerators execute. It is its own parity tier: a
+// model opts in with its own flag and its own bars, and nothing in nn sets it.
+class Fp16Scope {
+public:
+    explicit Fp16Scope(bool on);
+    ~Fp16Scope();
+    Fp16Scope(const Fp16Scope&) = delete;
+    Fp16Scope& operator=(const Fp16Scope&) = delete;
+
+private:
+    bool prev_;
+};
+bool fp16_active();
+
+// ================
 // Normalization
 // ================
 
-// LayerNorm over the last dimension. `residual`, when present, is added to x
-// first -- the post-norm pattern `x = LN(x + sublayer(x))`.
+// LayerNorm over the last dimension. A residual uses the output dtype and is added before normalization.
 void layer_norm(const Tensor& out, const Tensor& x, const Tensor& w, const Tensor& b,
                 float eps = 1e-5f, const Tensor& residual = {});
 
@@ -124,8 +168,13 @@ void group_norm(vk::Arena& arena, const Tensor& out, const Tensor& x, const Tens
 // Attention
 // ================
 
+// NV attention tier. SS_NN_COOPMAT2=0 disables it at device creation.
+bool coop_matrix2_enabled();
+void set_coop_matrix2_enabled(bool on);
+
 struct AttnOpts {
     bool allow_coop = true;
+    bool allow_fp16_pv = false;  // Opt in to FP16 softmax probabilities and values for P @ V.
     int   n_heads = 1;
     int   head_dim = 0;
     float scale = 0.0f;          // 0 -> 1/sqrt(head_dim)
@@ -137,6 +186,7 @@ struct AttnOpts {
     int64_t q_stride = 0, k_stride = 0, v_stride = 0, out_stride = 0;
     // For AttnBias::Full: element strides of the [n_heads][nq][nk] bias.
     int64_t bias_stride_h = 0, bias_stride_q = 0;
+    int64_t bias_stride_b = 0;  // PerKey, Full or Window; 0 broadcasts
     // Scratch for flash-decoding. When a problem has too few (queries x heads)
     // to fill the device -- one head over a few thousand queries, which is what
     // memory attention is -- the key range is split across extra workgroups and
@@ -155,6 +205,9 @@ struct AttnOpts {
 // the tiling and why it has to be this way.
 void attention(const Tensor& out, const Tensor& q, const Tensor& k, const Tensor& v,
                int64_t nq, int64_t nk, const AttnOpts& opts);
+
+// Aligned arena workspace for flash-decoding, when selected.
+uint64_t attention_scratch_bytes(int64_t nq, int64_t nk, const AttnOpts& opts);
 
 // In-place axial RoPE; freqs[n, head_dim/2, 2] holds (cos, sin).
 // split_half pairs dimensions i and i+head_dim/2 instead of 2i and 2i+1.
@@ -202,6 +255,7 @@ struct ConvOpts {
 // Runs as chunked im2col + GEMM; `arena` supplies the column workspace.
 void conv2d(vk::Arena& arena, const Tensor& out, const Tensor& in, const Tensor& w,
             int kh, int kw, const ConvOpts& opts = {});
+uint64_t conv2d_im2col_bytes(int64_t positions, int64_t row_elements);
 
 // Depthwise (groups == channels); w is [C, kh, kw].
 void conv2d_depthwise(const Tensor& out, const Tensor& in, const Tensor& w, int kh,
@@ -276,11 +330,14 @@ void resize_nearest(const Tensor& out, const Tensor& in, float scale_y, float sc
 // kernel".
 void avgpool(const Tensor& out, const Tensor& in, int kernel, int stride = 0, int pad = 0);
 
+// torch's grid_sample padding_mode: 'zeros' reads zero outside, 'border'
+// clamps the source coordinate to the edge pixels first.
+enum class GridPad : uint32_t { Zeros = 0, Border = 1 };
+
 // out[N, C] = bilinear sample of in[H, W, C] at `pos`, an f32 [N, 2] tensor of
-// normalized (x, y) in [-1, 1]. Reads zero outside, i.e. torch's
-// padding_mode='zeros'. See the shader for why align_corners matters.
+// normalized (x, y) in [-1, 1]. See the shader for why align_corners matters.
 void grid_sample_points(const Tensor& out, const Tensor& in, const Tensor& pos,
-                        bool align_corners = true);
+                        bool align_corners = true, GridPad pad = GridPad::Zeros);
 
 // Warp-centered bilinear correlation, zero padding, channel dot scaled by 1/sqrt(C).
 // out[H,W,(2r+1)^2], window order (dy,dx); warp[H,W,2] uses align_corners=false.

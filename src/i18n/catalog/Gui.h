@@ -160,43 +160,19 @@ SS_MSG(menu_native_dialogs,
     TR("Sistemin dosya pencerelerini kullan"));
 
 SS_MSG(native_dialogs_help,
-    EN("Pick files with the desktop's own file browser. Turn this off to use "
-       "the simple built-in one, which is the only option on a session where "
-       "no system dialog can be reached."),
-    JA("ファイル選択にデスクトップ標準のファイルブラウザを使います。オフにすると"
-       "内蔵の簡易ブラウザを使います。システムの選択画面を開けない環境では、"
-       "そちらだけが使えます。"),
-    ZH_HANS("用桌面自带的文件浏览器来选择文件。关闭后使用内置的简易浏览器；在无法"
-            "调用系统对话框的环境里，内置的是唯一选择。"),
-    ZH_HANT("用桌面自帶的檔案瀏覽器來選擇檔案。關閉後使用內建的簡易瀏覽器；在無法"
-            "呼叫系統對話框的環境裡，內建的是唯一選擇。"),
-    KO("바탕화면 환경의 파일 탐색기로 파일을 고릅니다. 끄면 내장된 간단한 "
-       "탐색기를 씁니다. 시스템 대화상자를 열 수 없는 환경에서는 내장 쪽만 "
-       "쓸 수 있습니다."),
-    DE("Dateien mit dem Dateibrowser der Arbeitsumgebung auswählen. "
-       "Ausgeschaltet wird der einfache eingebaute verwendet, der auf einer "
-       "Sitzung ohne erreichbaren Systemdialog die einzige Möglichkeit ist."),
-    FR("Choisir les fichiers avec le navigateur du bureau. Désactivez pour "
-       "utiliser celui, plus simple, intégré au programme, qui est le seul "
-       "possible sur une session sans dialogue système accessible."),
-    ES("Elegir archivos con el navegador del escritorio. Desactívelo para usar "
-       "el sencillo navegador integrado, que es la única opción en una sesión "
-       "donde no hay ningún diálogo del sistema accesible."),
-    PT("Escolher arquivos com o navegador do próprio ambiente de trabalho. "
-       "Desative para usar o navegador interno mais simples, que é a única "
-       "opção numa sessão sem nenhuma caixa de diálogo do sistema acessível."),
-    IT("Scegli i file con il browser dell'ambiente desktop. Disattivalo per "
-       "usare quello semplice incorporato, che è l'unica possibilità in una "
-       "sessione dove nessuna finestra di sistema è raggiungibile."),
-    NL("Bestanden kiezen met de bestandsbeheerder van de werkomgeving. Zet dit "
-       "uit voor de eenvoudige ingebouwde versie, die de enige mogelijkheid is "
-       "in een sessie zonder bereikbaar systeemvenster."),
-    RU("Выбирать файлы через файловый менеджер рабочего стола. Выключите, "
-       "чтобы пользоваться простым встроенным, — в сеансе, где системный "
-       "диалог недоступен, он единственный возможный."),
-    TR("Dosyaları masaüstünün kendi dosya tarayıcısıyla seçin. Kapatınca "
-       "yerleşik basit tarayıcı kullanılır; sistem penceresine erişilemeyen "
-       "bir oturumda tek seçenek odur."));
+    EN("Pick files with the desktop's own file browser. Turn this off to use the simple built-in one, which is the only option on a session where no system dialog can be reached."),
+    JA("ファイル選択にデスクトップ標準のファイルブラウザを使います。オフにすると内蔵の簡易ブラウザを使います。システムの選択画面を開けない環境では、そちらだけが使えます。"),
+    ZH_HANS("用桌面自带的文件浏览器来选择文件。关闭后使用内置的简易浏览器；在无法调用系统对话框的环境里，内置的是唯一选择。"),
+    ZH_HANT("用桌面自帶的檔案瀏覽器來選擇檔案。關閉後使用內建的簡易瀏覽器；在無法呼叫系統對話框的環境裡，內建的是唯一選擇。"),
+    KO("바탕화면 환경의 파일 탐색기로 파일을 고릅니다. 끄면 내장된 간단한 탐색기를 씁니다. 시스템 대화상자를 열 수 없는 환경에서는 내장 쪽만 쓸 수 있습니다."),
+    DE("Dateien mit dem Systemdialog wählen. Aus schaltet auf den eingebauten Browser um, auch wenn kein Systemdialog verfügbar ist."),
+    FR("Choisir les fichiers avec le dialogue système. Désactiver pour le navigateur intégré, utilisable sans dialogue système."),
+    ES("Elige archivos con el diálogo del sistema. Desactiva para usar el navegador integrado, disponible sin diálogos del sistema."),
+    PT("Escolhe ficheiros pelo diálogo do sistema. Desative para usar o navegador interno, disponível sem diálogos do sistema."),
+    IT("Scegli i file con il dialogo di sistema. Disattiva per il browser integrato, disponibile anche senza dialoghi di sistema."),
+    NL("Kies bestanden met het systeemvenster. Uit gebruikt de ingebouwde browser, ook als er geen systeemvenster beschikbaar is."),
+    RU("Выбирает файлы системным диалогом. Выключите для встроенного браузера, доступного и без системных диалогов."),
+    TR("Dosyaları masaüstünün kendi dosya tarayıcısıyla seçin. Kapatınca yerleşik basit tarayıcı kullanılır; sistem penceresine erişilemeyen bir oturumda tek seçenek odur."));
 
 SS_MSG(menu_open_dataset,
     EN("Open Dataset Folder..."),
@@ -550,85 +526,79 @@ SS_MSG(home_new_dataset,
     TR("Fotoğraflardan veya videodan veri kümesi oluştur…"));
 
 SS_MSG(home_new_dataset_help,
-    EN("Photos of a scene or object, video clips walking around one, or "
-       "several of both in one capture. Each input gets its own camera, the "
-       "camera positions are worked out for you, and the result opens "
-       "straight in the trainer."),
-    JA("シーンや被写体の写真、そのまわりを歩いて撮った動画、あるいはその両方を"
-       "まとめて選べます。入力ごとに1台のカメラになり、カメラ位置は自動で"
-       "求められ、結果はそのままトレーナーで開きます。"),
-    ZH_HANS("场景或物体的照片、绕着它行走拍摄的视频，或者两者一起。每个输入"
-            "各自作为一台相机，相机位置会自动求解，结果直接在训练器中打开。"),
-    ZH_HANT("場景或物體的相片、繞著它行走拍攝的影片，或者兩者一起。每個輸入"
-            "各自作為一台相機，相機位置會自動求解，結果直接在訓練器中開啟。"),
-    KO("장면이나 물체의 사진, 그 주위를 걸으며 찍은 동영상, 또는 둘 다를 한 "
-       "번에 고를 수 있습니다. 입력마다 하나의 카메라가 되고, 카메라 위치는 "
-       "자동으로 계산되며 결과는 곧바로 트레이너에서 열립니다."),
-    DE("Fotos einer Szene oder eines Objekts, Videos, die darum herumführen, "
-       "oder beides in einer Aufnahme. Jede Eingabe bekommt ihre eigene "
-       "Kamera, die Kamerapositionen werden für Sie berechnet, und das "
-       "Ergebnis öffnet sich direkt im Trainer."),
-    FR("Des photos d'une scène ou d'un objet, des vidéos qui en font le tour, "
-       "ou les deux dans une même prise. Chaque entrée reçoit sa propre "
-       "caméra, les positions de caméra sont calculées pour vous et le "
-       "résultat s'ouvre directement dans l'atelier."),
-    ES("Fotos de una escena u objeto, vídeos que lo recorren, o ambos en una "
-       "misma captura. Cada entrada recibe su propia cámara, las posiciones "
-       "de cámara se calculan automáticamente y el resultado se abre "
-       "directamente en el entrenador."),
-    PT("Fotos de uma cena ou objeto, vídeos que percorrem a cena, ou os dois "
-       "na mesma captura. Cada entrada recebe a sua própria câmera, as "
-       "posições de câmera são calculadas para você e o resultado abre direto "
-       "no treinador."),
-    IT("Fotografie di una scena o di un oggetto, video che vi girano attorno, "
-       "oppure entrambi nella stessa ripresa. Ogni ingresso riceve la propria "
-       "fotocamera, le posizioni della fotocamera vengono calcolate "
-       "automaticamente e il risultato si apre direttamente nell'addestratore."),
-    NL("Foto's van een scène of object, video's die eromheen lopen, of allebei "
-       "in één opname. Elke invoer krijgt een eigen camera, de cameraposities "
-       "worden voor u berekend en het resultaat opent meteen in de trainer."),
-    RU("Фотографии сцены или объекта, видео с обходом вокруг них, или и то и "
-       "другое в одной съёмке. Каждый вход получает свою камеру, положения "
-       "камер вычисляются автоматически, а результат сразу откроется в "
-       "тренажёре."),
-    TR("Bir sahnenin veya nesnenin fotoğrafları, çevresinde dolaşan videolar "
-       "veya ikisi birden aynı çekimde. Her girdi kendi kamerasını alır, "
-       "kamera konumları sizin için hesaplanır ve sonuç doğrudan eğiticide "
-       "açılır."));
+    EN("Build a training dataset from photos, videos or both. Estimates camera positions and opens the trainer."),
+    JA("写真、動画、または両方から学習用データセットを作成します。カメラ位置を推定し、トレーナーで開きます。"),
+    ZH_HANS("用照片、视频或两者创建训练数据集。估算相机位置并打开训练器。"),
+    ZH_HANT("用照片、影片或兩者建立訓練資料集。估算相機位置並開啟訓練器。"),
+    KO("사진, 동영상 또는 둘 다로 학습 데이터셋을 만듭니다. 카메라 위치를 추정하고 학습 화면을 엽니다."),
+    DE("Trainingsdatensatz aus Fotos, Videos oder beidem erstellen. Schätzt Kamerapositionen und öffnet den Trainer."),
+    FR("Créer des données d’entraînement à partir de photos, vidéos ou des deux. Estime les caméras et ouvre l’entraînement."),
+    ES("Crea datos de entrenamiento con fotos, vídeos o ambos. Estima las posiciones de cámara y abre el entrenador."),
+    PT("Cria dados de treino com fotos, vídeos ou ambos. Estima as posições das câmaras e abre o treinador."),
+    IT("Crea dati di addestramento da foto, video o entrambi. Stima le posizioni delle camere e apre il trainer."),
+    NL("Maak trainingsdata van foto’s, video’s of beide. Schat cameraposities en opent de trainer."),
+    RU("Создаёт данные для обучения из фото, видео или обоих. Оценивает позиции камер и открывает обучение."),
+    TR("Fotoğraf, video veya ikisinden eğitim verisi oluşturur. Kamera konumlarını tahmin eder ve eğiticiyi açar."));
 
 SS_MSG(home_drop_hint,
-    EN("...or drop a dataset folder, photo folders, video files, a model or "
-       "mesh file, or a camera project anywhere in this window"),
-    JA("…または、データセットフォルダ・写真フォルダ・動画ファイル・モデルや"
-       "メッシュのファイル・カメラプロジェクトをこのウィンドウのどこかにドロップ"
-       "してください"),
-    ZH_HANS("…或者把数据集文件夹、照片文件夹、视频文件、模型和网格文件，或者相机"
-            "项目拖到这个窗口的任意位置"),
-    ZH_HANT("…或者把資料集資料夾、相片資料夾、影片檔、模型和網格檔案，或者相機"
-            "專案拖到這個視窗的任意位置"),
-    KO("…또는 데이터셋 폴더, 사진 폴더, 동영상 파일, 모델이나 메시 파일, 카메라 "
-       "프로젝트를 이 창 아무 곳에나 끌어다 놓으세요"),
-    DE("… oder ziehen Sie einen Datensatzordner, Fotoordner, Videodateien, eine "
-       "Modell- oder Netzdatei oder ein Kameraprojekt irgendwo in dieses Fenster"),
-    FR("… ou déposez un dossier de jeu de données, des dossiers de photos, des "
-       "fichiers vidéo, un fichier de modèle ou de maillage, ou un projet de "
-       "caméra n'importe où dans cette fenêtre"),
-    ES("… o arrastre una carpeta de conjunto de datos, carpetas de fotos, "
-       "archivos de vídeo, un archivo de modelo o de malla, o un proyecto de "
-       "cámara a cualquier punto de esta ventana"),
-    PT("… ou arraste uma pasta de conjunto de dados, pastas de fotos, arquivos "
-       "de vídeo, um arquivo de modelo ou de malha, ou um projeto de câmera "
-       "para qualquer ponto desta janela"),
-    IT("… oppure trascina una cartella di dataset, cartelle di foto, file video, "
-       "un file di modello o di mesh, o un progetto di camera in un punto "
-       "qualsiasi di questa finestra"),
-    NL("… of sleep een datasetmap, fotomappen, videobestanden, een model- of "
-       "meshbestand, of een cameraproject ergens in dit venster"),
-    RU("…или перетащите папку набора данных, папки с фотографиями, видеофайлы, "
-       "файл модели или меша либо проект камеры в любое место этого окна"),
-    TR("…ya da bir veri kümesi klasörünü, fotoğraf klasörlerini, video "
-       "dosyalarını, bir model ya da ağ dosyasını veya bir kamera projesini bu "
-       "pencerenin herhangi bir yerine bırakın"));
+    EN("...or drop a dataset folder, photo folders, video files, a model or mesh file, or a camera project anywhere in this window"),
+    JA("…または、データセットフォルダ・写真フォルダ・動画ファイル・モデルやメッシュのファイル・カメラプロジェクトをこのウィンドウのどこかにドロップしてください"),
+    ZH_HANS("…或者把数据集文件夹、照片文件夹、视频文件、模型和网格文件，或者相机项目拖到这个窗口的任意位置"),
+    ZH_HANT("…或者把資料集資料夾、相片資料夾、影片檔、模型和網格檔案，或者相機專案拖到這個視窗的任意位置"),
+    KO("…또는 데이터셋 폴더, 사진 폴더, 동영상 파일, 모델이나 메시 파일, 카메라 프로젝트를 이 창 아무 곳에나 끌어다 놓으세요"),
+    DE("… oder ziehen Sie einen Datensatzordner, Fotoordner, Videodateien, eine Modell- oder Netzdatei oder ein Kameraprojekt irgendwo in dieses Fenster"),
+    FR("… ou déposez ici dossiers de données ou de photos, vidéos, modèles, maillages ou projets de caméra"),
+    ES("… o arrastre una carpeta de conjunto de datos, carpetas de fotos, archivos de vídeo, un archivo de modelo o de malla, o un proyecto de cámara a cualquier punto de esta ventana"),
+    PT("… ou arraste uma pasta de conjunto de dados, pastas de fotos, arquivos de vídeo, um arquivo de modelo ou de malha, ou um projeto de câmera para qualquer ponto desta janela"),
+    IT("… oppure trascina una cartella di dataset, cartelle di foto, file video, un file di modello o di mesh, o un progetto di camera in un punto qualsiasi di questa finestra"),
+    NL("… of sleep een datasetmap, fotomappen, videobestanden, een model- of meshbestand, of een cameraproject ergens in dit venster"),
+    RU("…или перетащите папку набора данных, папки с фотографиями, видеофайлы, файл модели или меша либо проект камеры в любое место этого окна"),
+    TR("…ya da bir veri kümesi klasörünü, fotoğraf klasörlerini, video dosyalarını, bir model ya da ağ dosyasını veya bir kamera projesini bu pencerenin herhangi bir yerine bırakın"));
+
+SS_MSG(train_empty_title,
+    EN("Open a dataset to train on"),
+    JA("学習に使うデータセットを開いてください"),
+    ZH_HANS("打开一个数据集来训练"),
+    ZH_HANT("開啟一個資料集來訓練"),
+    KO("학습할 데이터셋을 여세요"),
+    DE("Öffnen Sie einen Datensatz, um darauf zu trainieren"),
+    FR("Ouvrez un jeu de données pour l'entraînement"),
+    ES("Abra un conjunto de datos para entrenar"),
+    PT("Abra um conjunto de dados para treinar"),
+    IT("Apri un set di dati da addestrare"),
+    NL("Open een dataset om op te trainen"),
+    RU("Откройте набор данных для обучения"),
+    TR("Eğitim için bir veri kümesi açın"));
+
+SS_MSG(viewer_empty_title,
+    EN("Open a model to look at it"),
+    JA("見たいモデルを開いてください"),
+    ZH_HANS("打开一个模型来查看"),
+    ZH_HANT("開啟一個模型來檢視"),
+    KO("볼 모델을 여세요"),
+    DE("Öffnen Sie ein Modell, um es anzusehen"),
+    FR("Ouvrez un modèle pour l'examiner"),
+    ES("Abra un modelo para verlo"),
+    PT("Abra um modelo para vê-lo"),
+    IT("Apri un modello per guardarlo"),
+    NL("Open een model om het te bekijken"),
+    RU("Откройте модель для просмотра"),
+    TR("Görmek için bir model açın"));
+
+SS_MSG(empty_drop_hint,
+    EN("...or drop one anywhere in this window"),
+    JA("…または、このウィンドウのどこかにドロップしてください"),
+    ZH_HANS("…或者拖到这个窗口的任意位置"),
+    ZH_HANT("…或者拖到這個視窗的任意位置"),
+    KO("…또는 이 창 아무 곳에나 끌어다 놓으세요"),
+    DE("… oder ziehen Sie eines irgendwo in dieses Fenster"),
+    FR("… ou déposez-le n'importe où dans cette fenêtre"),
+    ES("… o arrástrelo a cualquier punto de esta ventana"),
+    PT("… ou arraste-o para qualquer ponto desta janela"),
+    IT("… oppure trascinalo in un punto qualsiasi di questa finestra"),
+    NL("… of sleep er een ergens in dit venster"),
+    RU("…или перетащите его в любое место этого окна"),
+    TR("…ya da bu pencerenin herhangi bir yerine bırakın"));
 
 SS_MSG(home_recent,
     EN("Recent"),        JA("最近使った項目"), ZH_HANS("最近"),   ZH_HANT("最近"),
@@ -722,44 +692,19 @@ SS_MSG(home_kind_project,
 
 // What each tab holds: its hover help, and what an empty one says.
 SS_MSG(home_recent_about,
-    EN("Everything opened, built or trained here lately, newest first. "
-       "Whatever is no longer on disk drops off the list by itself. "
-       "Right-click an entry for more."),
-    JA("最近ここで開いた・作成した・学習したものが新しい順に並びます。"
-       "ディスクから消えたものは自動的に一覧から外れます。"
-       "項目を右クリックすると、ほかの操作も選べます。"),
-    ZH_HANS("最近在这里打开、创建或训练过的内容，按从新到旧排列。"
-            "已不在磁盘上的条目会自动从列表中移除。右键单击条目可进行更多操作。"),
-    ZH_HANT("最近在這裡開啟、建立或訓練過的內容，按從新到舊排列。"
-            "已不在磁碟上的項目會自動從清單中移除。在項目上按右鍵可進行更多操作。"),
-    KO("최근 여기서 열거나 만들거나 학습한 항목이 최신순으로 표시됩니다. "
-       "디스크에서 사라진 항목은 목록에서 저절로 빠집니다. "
-       "항목을 마우스 오른쪽 버튼으로 클릭하면 다른 작업도 할 수 있습니다."),
-    DE("Alles, was hier zuletzt geöffnet, erstellt oder trainiert wurde, das "
-       "Neueste zuerst. Was nicht mehr auf der Festplatte liegt, verschwindet "
-       "von selbst aus der Liste. Ein Rechtsklick auf einen Eintrag bietet mehr."),
-    FR("Tout ce qui a été ouvert, créé ou entraîné ici récemment, du plus récent "
-       "au plus ancien. Ce qui n'est plus sur le disque quitte la liste tout "
-       "seul. Un clic droit sur une entrée propose d'autres actions."),
-    ES("Todo lo que se abrió, creó o entrenó aquí últimamente, de lo más "
-       "reciente a lo más antiguo. Lo que ya no está en el disco sale de la "
-       "lista por sí solo. Haga clic derecho en una entrada para ver más."),
-    PT("Tudo o que foi aberto, criado ou treinado aqui recentemente, do mais "
-       "novo ao mais antigo. O que não está mais no disco sai da lista sozinho. "
-       "Clique com o botão direito em uma entrada para ver mais."),
-    IT("Tutto ciò che è stato aperto, creato o addestrato qui di recente, dal "
-       "più nuovo. Ciò che non è più sul disco esce dall'elenco da solo. Fai "
-       "clic destro su una voce per altre azioni."),
-    NL("Alles wat hier onlangs is geopend, gemaakt of getraind, het nieuwste "
-       "eerst. Wat niet meer op de schijf staat, verdwijnt vanzelf uit de "
-       "lijst. Klik met de rechtermuisknop op een item voor meer."),
-    RU("Всё, что недавно открывалось, создавалось или обучалось здесь, — "
-       "сначала самое новое. То, чего больше нет на диске, само исчезает из "
-       "списка. Щёлкните запись правой кнопкой мыши, чтобы увидеть другие "
-       "действия."),
-    TR("Burada son zamanlarda açılan, oluşturulan ya da eğitilen her şey, en "
-       "yenisi önce. Artık diskte olmayanlar listeden kendiliğinden düşer. "
-       "Diğer işlemler için bir girdiye sağ tıklayın."));
+    EN("Everything opened, built or trained here lately, newest first. Whatever is no longer on disk drops off the list by itself. Right-click an entry for more."),
+    JA("最近ここで開いた・作成した・学習したものが新しい順に並びます。ディスクから消えたものは自動的に一覧から外れます。項目を右クリックすると、ほかの操作も選べます。"),
+    ZH_HANS("最近在这里打开、创建或训练过的内容，按从新到旧排列。已不在磁盘上的条目会自动从列表中移除。右键单击条目可进行更多操作。"),
+    ZH_HANT("最近在這裡開啟、建立或訓練過的內容，按從新到舊排列。已不在磁碟上的項目會自動從清單中移除。在項目上按右鍵可進行更多操作。"),
+    KO("최근 여기서 열거나 만들거나 학습한 항목이 최신순으로 표시됩니다. 디스크에서 사라진 항목은 목록에서 저절로 빠집니다.\n항목을 마우스 오른쪽 버튼으로 클릭하면 다른 작업도 할 수 있습니다."),
+    DE("Alles, was hier zuletzt geöffnet, erstellt oder trainiert wurde, das Neueste zuerst.\n- Was nicht mehr auf der Festplatte liegt, verschwindet von selbst aus der Liste.\n- Ein Rechtsklick auf einen Eintrag bietet mehr."),
+    FR("Tout ce qui a été ouvert, créé ou entraîné ici récemment, du plus récent au plus ancien.\nCe qui n'est plus sur le disque quitte la liste tout seul. Un clic droit sur une entrée propose d'autres actions."),
+    ES("Todo lo que se abrió, creó o entrenó aquí últimamente, de lo más reciente a lo más antiguo.\nLo que ya no está en el disco sale de la lista por sí solo. Haga clic derecho en una entrada para ver más."),
+    PT("Tudo o que foi aberto, criado ou treinado aqui recentemente, do mais novo ao mais antigo.\nO que não está mais no disco sai da lista sozinho. Clique com o botão direito em uma entrada para ver mais."),
+    IT("Tutto ciò che è stato aperto, creato o addestrato qui di recente, dal più nuovo.\nCiò che non è più sul disco esce dall'elenco da solo. Fai clic destro su una voce per altre azioni."),
+    NL("Alles wat hier onlangs is geopend, gemaakt of getraind, het nieuwste eerst.\nWat niet meer op de schijf staat, verdwijnt vanzelf uit de lijst. Klik met de rechtermuisknop op een item voor meer."),
+    RU("Всё, что недавно открывалось, создавалось или обучалось здесь, — сначала самое новое.\n- То, чего больше нет на диске, само исчезает из списка.\n- Щёлкните запись правой кнопкой мыши, чтобы увидеть другие действия."),
+    TR("Burada son zamanlarda açılan, oluşturulan ya da eğitilen her şey, en yenisi önce.\nArtık diskte olmayanlar listeden kendiliğinden düşer. Diğer işlemler için bir girdiye sağ tıklayın."));
 
 SS_MSG(home_datasets_about,
     EN("Datasets opened in the trainer. Click one to open it there again."),
@@ -1012,38 +957,6 @@ SS_MSG(home_no_engine,
 // Train screen
 // ===========================================================================
 
-SS_MSG(back_home,
-    EN("< Home"),        JA("< ホーム"),      ZH_HANS("< 主页"),  ZH_HANT("< 首頁"),
-    KO("< 홈"),           DE("< Start"),      FR("< Accueil"),   ES("< Inicio"),
-    PT("< Início"),      IT("< Home"),       NL("< Start"),     RU("< Главная"),
-    TR("< Ana ekran"));
-
-SS_MSG(leaving_stops_training,
-    EN("Training is in progress -- leaving stops it (a checkpoint is saved "
-       "first)."),
-    JA("学習中です。ここを離れると学習は停止します（先にチェックポイントが"
-       "保存されます）。"),
-    ZH_HANS("正在训练。离开会停止训练（会先保存一个检查点）。"),
-    ZH_HANT("正在訓練。離開會停止訓練（會先儲存一個檢查點）。"),
-    KO("학습이 진행 중입니다. 여기를 떠나면 학습이 멈춥니다(먼저 체크포인트를 "
-       "저장합니다)."),
-    DE("Das Training läuft -- wer hier weggeht, beendet es (zuvor wird ein "
-       "Prüfpunkt gespeichert)."),
-    FR("L'entraînement est en cours : quitter l'arrête (un point de "
-       "sauvegarde est enregistré avant)."),
-    ES("El entrenamiento está en marcha: salir lo detiene (antes se guarda un "
-       "punto de control)."),
-    PT("O treinamento está em andamento: sair o interrompe (um ponto de "
-       "verificação é salvo antes)."),
-    IT("L'addestramento è in corso: uscire lo interrompe (prima viene salvato "
-       "un punto di controllo)."),
-    NL("De training loopt -- weggaan stopt hem (er wordt eerst een "
-       "controlepunt opgeslagen)."),
-    RU("Идёт обучение — уход отсюда его остановит (перед этим сохраняется "
-       "контрольная точка)."),
-    TR("Eğitim sürüyor -- buradan ayrılmak onu durdurur (önce bir denetim "
-       "noktası kaydedilir)."));
-
 SS_MSG(section_dataset,
     EN("Dataset"),       JA("データセット"),   ZH_HANS("数据集"),   ZH_HANT("資料集"),
     KO("데이터셋"),       DE("Datensatz"),    FR("Jeu de données"),
@@ -1178,83 +1091,80 @@ SS_MSG(device_auto,
     PT("Automático"),    IT("Automatico"),   NL("Automatisch"),  RU("Автоматически"),
     TR("Otomatik"));
 
-SS_MSG(menu_device,
-    EN("Device"),        JA("デバイス"),       ZH_HANS("设备"),     ZH_HANT("裝置"),
-    KO("장치"),           DE("Gerät"),        FR("Périphérique"), ES("Dispositivo"),
-    PT("Dispositivo"),   IT("Dispositivo"),  NL("Apparaat"),     RU("Устройство"),
-    TR("Aygıt"));
+SS_MSG(primary_gpu,
+    EN("Primary GPU"), JA("メインGPU"), ZH_HANS("主 GPU"), ZH_HANT("主要 GPU"),
+    KO("주 GPU"), DE("Primäre GPU"), FR("GPU principal"), ES("GPU principal"),
+    PT("GPU principal"), IT("GPU principale"), NL("Primaire GPU"), RU("Основной GPU"),
+    TR("Birincil GPU"));
+
+SS_MSG(additional_gpus,
+    EN("Additional GPUs"), JA("追加GPU"), ZH_HANS("其他 GPU"), ZH_HANT("其他 GPU"),
+    KO("추가 GPU"), DE("Weitere GPUs"), FR("GPU supplémentaires"), ES("GPU adicionales"),
+    PT("GPUs adicionais"), IT("GPU aggiuntive"), NL("Extra GPU's"), RU("Дополнительные GPU"),
+    TR("Ek GPU'lar"));
+
+SS_MSG(additional_gpus_none,
+    EN("None"), JA("なし"), ZH_HANS("无"), ZH_HANT("無"), KO("없음"),
+    DE("Keine"), FR("Aucun"), ES("Ninguna"), PT("Nenhuma"), IT("Nessuna"),
+    NL("Geen"), RU("Нет"), TR("Yok"));
+
+SS_MSG(additional_gpus_help,
+    EN("Extra GPUs share masking and depth & normals with the primary GPU, one process each.\n- Reconstruction and training use only the primary GPU.\n- Auto adds every other GPU of the best kind present: discrete before integrated."),
+    JA("追加GPUはメインGPUとマスク、深度と法線の処理を分担し、各GPUで1つのプロセスを使います。再構成と学習はメインGPUのみを使います。自動は独立GPUを優先し、なければ統合GPUを追加します。"),
+    ZH_HANS("其他 GPU 与主 GPU 分担遮罩、深度和法线处理，每个 GPU 一个进程。重建和训练仅使用主 GPU。自动添加所有其他最佳类型的 GPU：优先独立 GPU，其次集成 GPU。"),
+    ZH_HANT("其他 GPU 與主要 GPU 分擔遮罩、深度和法線處理，每個 GPU 一個程序。重建和訓練僅使用主要 GPU。自動加入所有其他最佳類型的 GPU：優先獨立 GPU，其次整合 GPU。"),
+    KO("추가 GPU는 주 GPU와 마스크, 깊이 및 법선 처리를 나누며 GPU마다 프로세스 하나를 사용합니다.\n재구성과 학습은 주 GPU만 사용합니다. 자동은 외장 GPU 우선, 없으면 내장 GPU를 모두 추가합니다."),
+    DE("Weitere GPUs teilen Maskierung, Tiefe und Normalen mit der primären GPU, je ein Prozess.\n- Rekonstruktion und Training nutzen nur die primäre GPU.\n- Automatisch ergänzt alle weiteren GPUs der besten vorhandenen Art: dediziert vor integriert."),
+    FR("Les GPU supplémentaires partagent masques, profondeur et normales avec le GPU principal, un processus chacun.\n- Reconstruction et entraînement restent sur le GPU principal.\n- Auto ajoute tous les autres GPU du meilleur type présent : dédié avant intégré."),
+    ES("Los GPU adicionales comparten máscaras, profundidad y normales con el principal, un proceso por GPU.\n- Reconstrucción y entrenamiento usan solo el principal.\n- Auto añade los demás GPU del mejor tipo disponible: dedicado antes que integrado."),
+    PT("As GPUs adicionais partilham máscaras, profundidade e normais com a principal, um processo por GPU.\n- Reconstrução e treino usam só a principal.\n- Auto adiciona todas as outras GPUs do melhor tipo presente: dedicado antes de integrado."),
+    IT("Le GPU aggiuntive condividono maschere, profondità e normali con la principale, un processo ciascuna.\n- Ricostruzione e training usano solo la principale.\n- Auto aggiunge le altre GPU del tipo migliore presente: dedicato prima di integrato."),
+    NL("Extra GPU's delen maskers, diepte en normalen met de primaire GPU, elk met één proces.\n- Reconstructie en training gebruiken alleen de primaire GPU.\n- Auto voegt alle andere GPU's van het beste aanwezige type toe: afzonderlijk vóór geïntegreerd."),
+    RU("Дополнительные GPU делят маски, глубину и нормали с основным GPU, по одному процессу на GPU.\n- Реконструкция и обучение используют только основной GPU.\n- Авто добавляет остальные GPU лучшего доступного типа: дискретные перед встроенными."),
+    TR("Ek GPU'lar maskeleme, derinlik ve normalleri birincil GPU ile paylaşır; her birine bir süreç.\n- Yeniden oluşturma ve eğitim yalnızca birincil GPU'yu kullanır.\n- Otomatik, en iyi türdeki diğer tüm GPU'ları ekler: önce ayrık, yoksa tümleşik."));
 
 SS_MSG(device_help,
-    EN("The GPU for built-in Vulkan jobs. Chosen once per session at the first "
-       "native GPU operation; changing it needs a restart. Auto picks the "
-       "fastest usable device. CUDA training and external tools use separate "
-       "settings."),
-    JA("組み込み Vulkan 処理が使う GPU です。セッションごとに最初のネイティブ "
-       "GPU 処理で一度だけ決まり、変更には再起動が必要です。自動は使用可能な"
-       "最も速いデバイスを選びます。CUDA 学習と外部ツールは別の設定を使います。"),
-    ZH_HANS("内置 Vulkan 任务使用的 GPU。每个会话在第一次原生 GPU 操作时只确定一"
-            "次，更改需要重新启动。自动会选择最快的可用设备。CUDA 训练和外部工"
-            "具使用独立设置。"),
-    ZH_HANT("內建 Vulkan 工作使用的 GPU。每個工作階段在第一次原生 GPU 操作時只"
-            "確定一次，變更需要重新啟動。自動會選擇最快的可用裝置。CUDA 訓練和"
-            "外部工具使用獨立設定。"),
-    KO("내장 Vulkan 작업에 사용할 GPU입니다. 세션마다 첫 네이티브 GPU 작업에서 한 "
-       "번만 정해지며, 바꾸려면 다시 시작해야 합니다. 자동은 사용 가능한 가장 빠른 "
-       "장치를 고릅니다. CUDA 학습과 외부 도구는 별도 설정을 사용합니다."),
-    DE("Die GPU für integrierte Vulkan-Aufträge. Sie wird pro Sitzung beim ersten "
-       "nativen GPU-Vorgang gewählt; zum Wechseln ist ein Neustart nötig. "
-       "Automatisch wird das schnellste nutzbare Gerät gewählt. CUDA-Training und "
-       "externe Werkzeuge verwenden eigene Einstellungen."),
-    FR("Le GPU des tâches Vulkan intégrées. Il est choisi une fois par session, "
-       "lors de la première opération GPU native ; le changer demande un "
-       "redémarrage. Automatique choisit le périphérique utilisable le plus "
-       "rapide. L'entraînement CUDA et les outils externes ont leurs propres "
-       "réglages."),
-    ES("La GPU de las tareas Vulkan integradas. Se elige una vez por sesión, en la "
-       "primera operación de GPU nativa; cambiarla requiere reiniciar. Automático "
-       "elige el dispositivo utilizable más rápido. El entrenamiento CUDA y las "
-       "herramientas externas usan ajustes separados."),
-    PT("A GPU das tarefas Vulkan integradas. É escolhida uma vez por sessão, na "
-       "primeira operação de GPU nativa; trocá-la exige reiniciar. Automático "
-       "escolhe o dispositivo utilizável mais rápido. O treinamento CUDA e as "
-       "ferramentas externas usam configurações separadas."),
-    IT("La GPU per le attività Vulkan integrate. Viene scelta una volta per "
-       "sessione, alla prima operazione GPU nativa; cambiarla richiede un "
-       "riavvio. Automatico sceglie il dispositivo utilizzabile più veloce. "
-       "L'addestramento CUDA e gli strumenti esterni usano impostazioni separate."),
-    NL("De GPU voor ingebouwde Vulkan-taken. Per sessie wordt deze bij de eerste "
-       "native GPU-bewerking gekozen; wijzigen vereist een herstart. Automatisch "
-       "kiest het snelste bruikbare apparaat. CUDA-training en externe "
-       "hulpmiddelen gebruiken aparte instellingen."),
-    RU("Графический процессор для встроенных задач Vulkan. Он выбирается один раз "
-       "за сеанс, при первой операции со встроенным GPU; для смены нужен "
-       "перезапуск. Автоматически выбирается самое быстрое доступное устройство. "
-       "Обучение CUDA и внешние инструменты используют отдельные настройки."),
-    TR("Yerleşik Vulkan işlerinin GPU'su. Oturum başına ilk yerel GPU işleminde bir "
-       "kez seçilir; değiştirmek için yeniden başlatma gerekir. Otomatik, "
-       "kullanılabilir en hızlı aygıtı seçer. CUDA eğitimi ve harici araçlar ayrı "
-       "ayarlar kullanır."));
+    EN("GPU for built-in Vulkan jobs; changing it requires a restart.\n- Auto picks the fastest usable GPU.\n- CUDA training and external tools have separate settings."),
+    JA("内蔵Vulkan処理用のGPUです。変更には再起動が必要です。\n- 自動は利用可能な最速のGPUを選びます。\n- CUDA学習と外部ツールは別設定です。"),
+    ZH_HANS("内置 Vulkan 任务的 GPU；更改后需重启。\n- 自动选择可用的最快 GPU。\n- CUDA 训练和外部工具使用独立设置。"),
+    ZH_HANT("內建 Vulkan 任務的 GPU；變更後需重新啟動。\n- 自動選擇可用的最快 GPU。\n- CUDA 訓練與外部工具使用獨立設定。"),
+    KO("내장 Vulkan 작업용 GPU입니다. 변경하려면 재시작해야 합니다.\n- 자동은 사용 가능한 가장 빠른 GPU를 선택합니다.\n- CUDA 학습과 외부 도구는 별도 설정을 씁니다."),
+    DE("GPU für integrierte Vulkan-Aufgaben; Änderung erfordert Neustart.\n- Auto wählt die schnellste nutzbare GPU.\n- CUDA-Training und externe Tools haben eigene Einstellungen."),
+    FR("GPU des tâches Vulkan intégrées ; changement après redémarrage.\n- Auto choisit le GPU utilisable le plus rapide.\n- Réglages distincts pour CUDA et les outils externes."),
+    ES("GPU para tareas Vulkan integradas; cambiarla requiere reiniciar.\n- Auto elige la GPU utilizable más rápida.\n- CUDA y las herramientas externas tienen ajustes propios."),
+    PT("GPU para tarefas Vulkan integradas; alterar exige reinício.\n- Auto escolhe a GPU utilizável mais rápida.\n- CUDA e ferramentas externas têm definições próprias."),
+    IT("GPU per attività Vulkan integrate; la modifica richiede riavvio.\n- Auto sceglie la GPU utilizzabile più veloce.\n- CUDA e gli strumenti esterni hanno impostazioni separate."),
+    NL("GPU voor ingebouwde Vulkan-taken; wijzigen vereist herstart.\n- Auto kiest de snelste bruikbare GPU.\n- CUDA-training en externe tools hebben eigen instellingen."),
+    RU("GPU для встроенных задач Vulkan; смена требует перезапуска.\n- Авто выбирает самый быстрый доступный GPU.\n- У CUDA и внешних инструментов отдельные настройки."),
+    TR("Yerleşik Vulkan işleri için GPU; değişiklik yeniden başlatma gerektirir.\n- Otomatik, kullanılabilir en hızlı GPU’yu seçer.\n- CUDA ve harici araçların ayarları ayrıdır."));
 
 SS_MSG(device_auto_help,
-    EN("Let the application rank the devices and pick the best usable one."),
-    JA("アプリにデバイスを評価させ、使用可能な最良のものを選ばせます。"),
-    ZH_HANS("让程序对设备排序并选择最合适的可用设备。"),
-    ZH_HANT("讓程式對裝置排序並選擇最合適的可用裝置。"),
-    KO("앱이 장치를 평가해 사용 가능한 가장 좋은 것을 고르게 합니다."),
-    DE("Die Anwendung die Geräte bewerten und das beste nutzbare wählen lassen."),
-    FR("Laisser l'application classer les périphériques et prendre le meilleur "
-       "utilisable."),
-    ES("Dejar que la aplicación ordene los dispositivos y elija el mejor "
-       "utilizable."),
-    PT("Deixar o aplicativo classificar os dispositivos e escolher o melhor "
-       "utilizável."),
-    IT("Lasciare che l'applicazione ordini i dispositivi e scelga il migliore "
-       "utilizzabile."),
-    NL("De toepassing de apparaten laten rangschikken en het beste bruikbare "
-       "laten kiezen."),
-    RU("Позволить программе оценить устройства и выбрать лучшее доступное."),
-    TR("Uygulamanın aygıtları sıralayıp kullanılabilir en iyisini seçmesine izin "
-       "ver."));
+    EN("Picks the best usable GPU: discrete before integrated, then the one with the most memory; "
+       "between identical GPUs, the one with more free memory."),
+    JA("使用可能なGPUを選びます。独立GPU、統合GPUの順で、同じ種類ではメモリが最大のGPUを、"
+       "同じGPU同士では空きメモリが多い方を優先します。"),
+    ZH_HANS("选择最佳可用 GPU：优先独立 GPU，其次集成 GPU，同类型中选择内存最多的；"
+            "相同的 GPU 之间选择可用内存更多的。"),
+    ZH_HANT("選擇最佳可用 GPU：優先獨立 GPU，其次整合 GPU，同類型中選擇記憶體最多的；"
+            "相同的 GPU 之間選擇可用記憶體更多的。"),
+    KO("사용 가능한 GPU 중 외장, 내장 순으로 선택하고 같은 종류에서는 메모리가 가장 많은 GPU를, "
+       "동일한 GPU끼리는 여유 메모리가 더 많은 GPU를 선택합니다."),
+    DE("Wählt die beste nutzbare GPU: dediziert vor integriert, dann die mit dem meisten Speicher; "
+       "bei baugleichen GPUs die mit mehr freiem Speicher."),
+    FR("Choisit le meilleur GPU utilisable : dédié avant intégré, puis celui avec le plus de mémoire ; "
+       "entre GPU identiques, celui avec le plus de mémoire libre."),
+    ES("Elige el mejor GPU disponible: dedicado antes que integrado, luego el de mayor memoria; "
+       "entre GPU idénticos, el de más memoria libre."),
+    PT("Escolhe a melhor GPU disponível: dedicada antes de integrada, depois a de maior memória; "
+       "entre GPUs idênticas, a de mais memória livre."),
+    IT("Sceglie la migliore GPU utilizzabile: dedicata prima di integrata, poi quella con più memoria; "
+       "tra GPU identiche, quella con più memoria libera."),
+    NL("Kiest de beste bruikbare GPU: afzonderlijk vóór geïntegreerd, daarna die met het meeste geheugen; "
+       "bij identieke GPU's die met het meeste vrije geheugen."),
+    RU("Выбирает лучший доступный GPU: дискретный перед встроенным, затем с наибольшей памятью; "
+       "из одинаковых GPU — с большим объёмом свободной памяти."),
+    TR("En iyi kullanılabilir GPU'yu seçer: önce ayrık, sonra tümleşik; ardından en çok belleği olanı; "
+       "aynı GPU'lar arasında boş belleği daha çok olanı."));
 
 // {0} device name
 SS_MSG(device_frozen_at,
@@ -1273,41 +1183,19 @@ SS_MSG(device_frozen_at,
     TR("Bu oturum için GPU sabitlendi: {0}"));
 
 SS_MSG(device_restart_required,
-    EN("Changing the native Vulkan GPU needs restarting the application. Built-in "
-       "Vulkan jobs stay on this device; CUDA training and external tools use "
-       "separate settings."),
-    JA("組み込み Vulkan GPU を変更するにはアプリを再起動してください。組み込み "
-       "Vulkan 処理はこのデバイスで続き、CUDA 学習と外部ツールは別の設定を使います。"),
-    ZH_HANS("更换内置 Vulkan GPU 需要重新启动程序。内置 Vulkan 任务继续使用此设备；"
-            "CUDA 训练和外部工具使用独立设置。"),
-    ZH_HANT("更換內建 Vulkan GPU 需要重新啟動程式。內建 Vulkan 工作會繼續使用此"
-            "裝置；CUDA 訓練和外部工具使用獨立設定。"),
-    KO("내장 Vulkan GPU를 바꾸려면 앱을 다시 시작해야 합니다. 내장 Vulkan 작업은 이 "
-       "장치를 계속 사용하며, CUDA 학습과 외부 도구는 별도 설정을 사용합니다."),
-    DE("Das Ändern der integrierten Vulkan-GPU erfordert einen Neustart der "
-       "Anwendung. Integrierte Vulkan-Aufträge bleiben auf diesem Gerät; "
-       "CUDA-Training und externe Werkzeuge verwenden eigene Einstellungen."),
-    FR("Changer le GPU Vulkan intégré demande de redémarrer l'application. Les "
-       "tâches Vulkan intégrées restent sur ce périphérique ; l'entraînement CUDA "
-       "et les outils externes ont leurs propres réglages."),
-    ES("Cambiar la GPU Vulkan integrada requiere reiniciar la aplicación. Las "
-       "tareas Vulkan integradas siguen en este dispositivo; el entrenamiento "
-       "CUDA y las herramientas externas usan ajustes separados."),
-    PT("Trocar a GPU Vulkan integrada exige reiniciar o aplicativo. As tarefas "
-       "Vulkan integradas permanecem neste dispositivo; o treinamento CUDA e as "
-       "ferramentas externas usam configurações separadas."),
-    IT("Cambiare la GPU Vulkan integrata richiede di riavviare l'applicazione. "
-       "Le attività Vulkan integrate restano su questo dispositivo; "
-       "l'addestramento CUDA e gli strumenti esterni usano impostazioni separate."),
-    NL("De ingebouwde Vulkan-GPU wijzigen vereist een herstart van de toepassing. "
-       "Ingebouwde Vulkan-taken blijven op dit apparaat; CUDA-training en externe "
-       "hulpmiddelen gebruiken aparte instellingen."),
-    RU("Для смены встроенного GPU Vulkan требуется перезапустить программу. "
-       "Встроенные задачи Vulkan остаются на этом устройстве; обучение CUDA и "
-       "внешние инструменты используют отдельные настройки."),
-    TR("Yerleşik Vulkan GPU'sunu değiştirmek için uygulamayı yeniden başlatmak "
-       "gerekir. Yerleşik Vulkan işleri bu aygıtta kalır; CUDA eğitimi ve harici "
-       "araçlar ayrı ayarlar kullanır."));
+    EN("Changing the native Vulkan GPU needs restarting the application. Built-in Vulkan jobs stay on this device; CUDA training and external tools use separate settings."),
+    JA("組み込み Vulkan GPU を変更するにはアプリを再起動してください。組み込み Vulkan 処理はこのデバイスで続き、CUDA 学習と外部ツールは別の設定を使います。"),
+    ZH_HANS("更换内置 Vulkan GPU 需要重新启动程序。内置 Vulkan 任务继续使用此设备；CUDA 训练和外部工具使用独立设置。"),
+    ZH_HANT("更換內建 Vulkan GPU 需要重新啟動程式。內建 Vulkan 工作會繼續使用此裝置；CUDA 訓練和外部工具使用獨立設定。"),
+    KO("내장 Vulkan GPU를 바꾸려면 앱을 다시 시작해야 합니다. 내장 Vulkan 작업은 이 장치를 계속 사용하며, CUDA 학습과 외부 도구는 별도 설정을 사용합니다."),
+    DE("Das Ändern der integrierten Vulkan-GPU erfordert einen Neustart der Anwendung.\n- Integrierte Vulkan-Aufträge bleiben auf diesem Gerät;\n- CUDA-Training und externe Werkzeuge verwenden eigene Einstellungen."),
+    FR("Changer le GPU Vulkan intégré demande de redémarrer l'application.\n- Les tâches Vulkan intégrées restent sur ce périphérique ;\n- l'entraînement CUDA et les outils externes ont leurs propres réglages."),
+    ES("Cambiar la GPU Vulkan integrada requiere reiniciar la aplicación.\n- Las tareas Vulkan integradas siguen en este dispositivo;\n- el entrenamiento CUDA y las herramientas externas usan ajustes separados."),
+    PT("Trocar a GPU Vulkan integrada exige reiniciar o aplicativo.\n- As tarefas Vulkan integradas permanecem neste dispositivo;\n- o treinamento CUDA e as ferramentas externas usam configurações separadas."),
+    IT("Cambiare la GPU Vulkan integrata richiede di riavviare l'applicazione.\n- Le attività Vulkan integrate restano su questo dispositivo;\n- l'addestramento CUDA e gli strumenti esterni usano impostazioni separate."),
+    NL("De ingebouwde Vulkan-GPU wijzigen vereist een herstart van de toepassing.\n- Ingebouwde Vulkan-taken blijven op dit apparaat;\n- CUDA-training en externe hulpmiddelen gebruiken aparte instellingen."),
+    RU("Для смены встроенного GPU Vulkan требуется перезапустить программу.\n- Встроенные задачи Vulkan остаются на этом устройстве;\n- обучение CUDA и внешние инструменты используют отдельные настройки."),
+    TR("Yerleşik Vulkan GPU'sunu değiştirmek için uygulamayı yeniden başlatmak gerekir. Yerleşik Vulkan işleri bu aygıtta kalır; CUDA eğitimi ve harici araçlar ayrı ayarlar kullanır."));
 
 // {0} the requested value, {1} the frozen one
 SS_MSG(device_conflict,
@@ -1599,27 +1487,94 @@ SS_MSG(opt_run_name_hint,
     TR("otomatik: <veri kümesi>_<saat>"));
 
 SS_MSG(opt_run_name_help,
-    EN("Subfolder name for this run. Leave empty for <dataset>_<timestamp>."),
-    JA("この実行のサブフォルダ名です。空欄なら <データセット>_<日時> になります。"),
-    ZH_HANS("本次运行的子文件夹名。留空则使用 <数据集>_<时间戳>。"),
-    ZH_HANT("本次執行的子資料夾名。留空則使用 <資料集>_<時間戳>。"),
-    KO("이번 실행의 하위 폴더 이름입니다. 비워 두면 <데이터셋>_<시각>이 됩니다."),
-    DE("Name des Unterordners für diesen Lauf. Leer lassen für "
-       "<Datensatz>_<Zeitstempel>."),
-    FR("Nom du sous-dossier de cette exécution. Laisser vide pour <jeu de "
-       "données>_<horodatage>."),
-    ES("Nombre de la subcarpeta de esta ejecución. Déjelo vacío para "
-       "<conjunto>_<marca de tiempo>."),
-    PT("Nome da subpasta desta execução. Deixe vazio para "
-       "<conjunto>_<carimbo de hora>."),
-    IT("Nome della sottocartella di questa esecuzione. Lo lasci vuoto per "
-       "<set di dati>_<data e ora>."),
-    NL("Naam van de submap voor deze run. Laat leeg voor "
-       "<dataset>_<tijdstempel>."),
-    RU("Имя подпапки для этого запуска. Оставьте пустым, чтобы получить "
-       "<набор>_<метка времени>."),
-    TR("Bu çalıştırmanın alt klasör adı. Boş bırakılırsa "
-       "<veri kümesi>_<zaman damgası> olur."));
+    EN("Subfolder for this run; empty gives <dataset>_<time>. Wildcards:\n- <dataset>: dataset folder; <time>: start time\n- <seed>: starting points, sparse, dense, random or ply\n- <max>: max splats, as 10M; <steps>: training steps, as 30K\n- Any setting's flag name, such as <primitive> or <quality>"),
+    JA("この実行のサブフォルダ名。空欄なら <dataset>_<time>。ワイルドカード:\n- <dataset>: データセットのフォルダー、<time>: 開始時刻\n- <seed>: 初期点群（sparse、dense、random、ply）\n- <max>: 最大スプラット数（例 10M）、<steps>: 学習ステップ数（例 30K）\n- 各設定のフラグ名（<primitive>、<quality> など）"),
+    ZH_HANS("本次运行的子文件夹名，留空则为 <dataset>_<time>。通配符：\n- <dataset>：数据集文件夹；<time>：开始时间\n- <seed>：初始点云（sparse、dense、random 或 ply）\n- <max>：最大 splat 数（如 10M）；<steps>：训练步数（如 30K）\n- 任一设置的参数名，如 <primitive> 或 <quality>"),
+    ZH_HANT("本次執行的子資料夾名，留空則為 <dataset>_<time>。萬用字元：\n- <dataset>：資料集資料夾；<time>：開始時間\n- <seed>：初始點雲（sparse、dense、random 或 ply）\n- <max>：最大 splat 數（如 10M）；<steps>：訓練步數（如 30K）\n- 任一設定的參數名，如 <primitive> 或 <quality>"),
+    KO("이번 실행의 하위 폴더. 비우면 <dataset>_<time>. 와일드카드:\n- <dataset>: 데이터셋 폴더, <time>: 시작 시각\n- <seed>: 시작 점(sparse, dense, random 또는 ply)\n- <max>: 최대 스플랫 수(예: 10M), <steps>: 학습 단계(예: 30K)\n- 설정의 플래그 이름(예: <primitive>, <quality>)"),
+    DE("Unterordner dieses Laufs; leer ergibt <dataset>_<time>. Platzhalter:\n- <dataset>: Datensatzordner; <time>: Startzeit\n- <seed>: Startpunkte, sparse, dense, random oder ply\n- <max>: max. Splats, etwa 10M; <steps>: Trainingsschritte, etwa 30K\n- Flag-Name einer Einstellung, etwa <primitive> oder <quality>"),
+    FR("Sous-dossier de l’exécution ; vide donne <dataset>_<time>. Jokers :\n- <dataset> : dossier de données ; <time> : heure de début\n- <seed> : points de départ, sparse, dense, random ou ply\n- <max> : splats max, ex. 10M ; <steps> : étapes, ex. 30K\n- Nom d’option d’un réglage, comme <primitive> ou <quality>"),
+    ES("Subcarpeta de la ejecución; vacío da <dataset>_<time>. Comodines:\n- <dataset>: carpeta de datos; <time>: hora de inicio\n- <seed>: puntos iniciales, sparse, dense, random o ply\n- <max>: splats máximos, p. ej. 10M; <steps>: pasos, p. ej. 30K\n- Nombre de opción de un ajuste, como <primitive> o <quality>"),
+    PT("Subpasta da execução; vazio dá <dataset>_<time>. Curingas:\n- <dataset>: pasta de dados; <time>: hora de início\n- <seed>: pontos iniciais, sparse, dense, random ou ply\n- <max>: splats máximos, ex. 10M; <steps>: passos, ex. 30K\n- Nome da opção de uma configuração, como <primitive> ou <quality>"),
+    IT("Sottocartella dell’esecuzione; vuoto dà <dataset>_<time>. Segnaposto:\n- <dataset>: cartella dei dati; <time>: ora di inizio\n- <seed>: punti iniziali, sparse, dense, random o ply\n- <max>: splat massimi, es. 10M; <steps>: passi, es. 30K\n- Nome dell’opzione di un’impostazione, come <primitive> o <quality>"),
+    NL("Submap van deze run; leeg geeft <dataset>_<time>. Jokertekens:\n- <dataset>: datasetmap; <time>: starttijd\n- <seed>: startpunten, sparse, dense, random of ply\n- <max>: max. splats, bijv. 10M; <steps>: trainingsstappen, bijv. 30K\n- Optienaam van een instelling, zoals <primitive> of <quality>"),
+    RU("Подпапка запуска; пусто даёт <dataset>_<time>. Шаблоны:\n- <dataset>: папка данных; <time>: время запуска\n- <seed>: начальные точки, sparse, dense, random или ply\n- <max>: макс. сплатов, напр. 10M; <steps>: шаги, напр. 30K\n- Имя флага любого параметра, напр. <primitive> или <quality>"),
+    TR("Çalıştırmanın alt klasörü; boşsa <dataset>_<time>. Joker karakterler:\n- <dataset>: veri klasörü; <time>: başlangıç saati\n- <seed>: başlangıç noktaları, sparse, dense, random veya ply\n- <max>: en fazla splat, ör. 10M; <steps>: adımlar, ör. 30K\n- Bir ayarın bayrak adı, ör. <primitive> veya <quality>"));
+
+SS_MSG(run_dir_exists_title,
+    EN("Run folder exists"),
+    JA("実行フォルダーが既にあります"),
+    ZH_HANS("运行文件夹已存在"),
+    ZH_HANT("執行資料夾已存在"),
+    KO("실행 폴더가 이미 있습니다"),
+    DE("Laufordner existiert"),
+    FR("Le dossier d’exécution existe"),
+    ES("La carpeta de la ejecución ya existe"),
+    PT("A pasta da execução já existe"),
+    IT("La cartella dell’esecuzione esiste già"),
+    NL("Runmap bestaat al"),
+    RU("Папка запуска уже есть"),
+    TR("Çalıştırma klasörü zaten var"));
+
+SS_MSG(run_dir_exists_body,
+    EN("{0} already holds a run. Overwrite it, or save this run to {1}?"),
+    JA("{0} には既に実行結果があります。上書きしますか、それともこの実行を {1} に保存しますか?"),
+    ZH_HANS("{0} 中已有一次运行。要覆盖它，还是将本次运行保存到 {1}？"),
+    ZH_HANT("{0} 中已有一次執行。要覆寫它，還是將本次執行儲存到 {1}？"),
+    KO("{0}에 이미 실행 결과가 있습니다. 덮어쓸까요, 아니면 이번 실행을 {1}에 저장할까요?"),
+    DE("{0} enthält bereits einen Lauf. Überschreiben oder diesen Lauf in {1} speichern?"),
+    FR("{0} contient déjà une exécution. L’écraser, ou enregistrer celle-ci dans {1} ?"),
+    ES("{0} ya contiene una ejecución. ¿Sobrescribirla o guardar esta en {1}?"),
+    PT("{0} já contém uma execução. Substituí-la ou salvar esta em {1}?"),
+    IT("{0} contiene già un’esecuzione. Sovrascriverla o salvare questa in {1}?"),
+    NL("{0} bevat al een run. Overschrijven, of deze run opslaan in {1}?"),
+    RU("В {0} уже есть запуск. Перезаписать его или сохранить этот запуск в {1}?"),
+    TR("{0} zaten bir çalıştırma içeriyor. Üzerine yazılsın mı, yoksa bu çalıştırma {1} klasörüne mi kaydedilsin?"));
+
+SS_MSG(run_dir_save_new,
+    EN("Save to new folder"),
+    JA("新しいフォルダーに保存"),
+    ZH_HANS("保存到新文件夹"),
+    ZH_HANT("儲存到新資料夾"),
+    KO("새 폴더에 저장"),
+    DE("In neuen Ordner"),
+    FR("Nouveau dossier"),
+    ES("Carpeta nueva"),
+    PT("Pasta nova"),
+    IT("Nuova cartella"),
+    NL("Nieuwe map"),
+    RU("В новую папку"),
+    TR("Yeni klasöre kaydet"));
+
+SS_MSG(run_dir_overwrite,
+    EN("Overwrite"),
+    JA("上書き"),
+    ZH_HANS("覆盖"),
+    ZH_HANT("覆寫"),
+    KO("덮어쓰기"),
+    DE("Überschreiben"),
+    FR("Écraser"),
+    ES("Sobrescribir"),
+    PT("Substituir"),
+    IT("Sovrascrivi"),
+    NL("Overschrijven"),
+    RU("Перезаписать"),
+    TR("Üzerine yaz"));
+
+SS_MSG(run_dir_go_back,
+    EN("Go back"),
+    JA("戻る"),
+    ZH_HANS("返回"),
+    ZH_HANT("返回"),
+    KO("돌아가기"),
+    DE("Zurück"),
+    FR("Retour"),
+    ES("Volver"),
+    PT("Voltar"),
+    IT("Indietro"),
+    NL("Terug"),
+    RU("Назад"),
+    TR("Geri dön"));
 
 SS_MSG(opt_steps,
     EN("Training steps"), JA("学習ステップ数"), ZH_HANS("训练步数"), ZH_HANT("訓練步數"),
@@ -1674,115 +1629,25 @@ SS_MSG(opt_max_splats,
     TR("En çok splat"));
 
 SS_MSG(opt_max_splats_help,
-    EN("Upper bound on the number of Gaussians. More captures more detail but "
-       "uses more VRAM and renders slower. ~1M suits most small scenes; large "
-       "or highly detailed scenes may need more."),
-    JA("ガウシアンの個数の上限です。多いほど細部を捉えられますが、VRAM を"
-       "多く使い描画も遅くなります。小さめのシーンはたいてい 100 万程度で"
-       "足り、広いシーンや細部の多いシーンではもっと必要になることがあります。"),
-    ZH_HANS("高斯基元数量的上限。数量越多细节越丰富，但显存占用更大、渲染更慢。"
-            "约 100 万适合大多数小场景；大场景或细节很多的场景可能需要更多。"),
-    ZH_HANT("高斯基元數量的上限。數量越多細節越豐富，但顯示記憶體佔用更大、算繪更慢。"
-            "約 100 萬適合大多數小場景；大場景或細節很多的場景可能需要更多。"),
-    KO("가우시안 개수의 상한입니다. 많을수록 디테일이 살아나지만 VRAM을 더 "
-       "쓰고 렌더링이 느려집니다. 작은 장면은 대개 100만이면 충분하고, 넓거나 "
-       "세부가 많은 장면은 더 필요할 수 있습니다."),
-    DE("Obergrenze für die Zahl der Gaußfunktionen. Mehr erfasst mehr Details, "
-       "braucht aber mehr VRAM und rendert langsamer. Rund 1 Mio. passt für "
-       "die meisten kleinen Szenen; große oder sehr detailreiche brauchen "
-       "mehr."),
-    FR("Borne supérieure du nombre de gaussiennes. Davantage capture plus de "
-       "détails, mais consomme plus de VRAM et rend plus lentement. Environ "
-       "1 M convient à la plupart des petites scènes ; les grandes ou très "
-       "détaillées en demandent davantage."),
-    ES("Límite superior del número de gaussianas. Más captura más detalle, "
-       "pero usa más VRAM y renderiza más lento. Alrededor de 1 M vale para "
-       "casi todas las escenas pequeñas; las grandes o muy detalladas piden "
-       "más."),
-    PT("Limite superior do número de gaussianas. Mais captura mais detalhe, "
-       "mas usa mais VRAM e renderiza mais devagar. Cerca de 1 M serve para "
-       "quase todas as cenas pequenas; as grandes ou muito detalhadas pedem "
-       "mais."),
-    IT("Limite superiore al numero di gaussiane. Di più cattura più "
-       "dettaglio, ma usa più VRAM e rende più lentamente. Circa 1 M va bene "
-       "per quasi tutte le scene piccole; quelle grandi o molto dettagliate "
-       "ne chiedono di più."),
-    NL("Bovengrens voor het aantal gaussianen. Meer vangt meer detail, maar "
-       "kost meer VRAM en rendert trager. Ongeveer 1 mln past bij de meeste "
-       "kleine scènes; grote of zeer gedetailleerde hebben er meer nodig."),
-    RU("Верхняя граница числа гауссиан. Больше — больше деталей, но и больше "
-       "видеопамяти и медленнее отрисовка. Около 1 млн подходит большинству "
-       "небольших сцен; крупным или очень детальным нужно больше."),
-    TR("Gauss sayısının üst sınırı. Daha çoğu daha fazla ayrıntı yakalar ama "
-       "daha çok VRAM kullanır ve daha yavaş işler. Küçük sahnelerin çoğuna "
-       "~1 M yeter; büyük ya da çok ayrıntılı sahneler daha fazlasını "
-       "isteyebilir."));
+    EN("Maximum splat count. More detail costs VRAM and rendering speed; about 1M suits most small scenes."),
+    JA("スプラット数の上限です。増やすほど詳細になりますが、VRAM消費と描画時間が増えます。小規模なシーンでは約100万が目安です。"),
+    ZH_HANS("高斯数量上限。更多细节会增加显存占用并降低渲染速度；小场景通常约需 100 万。"),
+    ZH_HANT("高斯數量上限。更多細節會增加顯存占用並降低算繪速度；小場景通常約需 100 萬。"),
+    KO("최대 스플랫 수입니다. 늘리면 세부가 좋아지지만 VRAM 사용량과 렌더링 시간이 증가합니다. 작은 장면은 보통 약 100만 개면 됩니다."),
+    DE("Maximale Splat-Anzahl. Mehr Details kosten VRAM und Rendergeschwindigkeit; etwa 1 Mio. reicht für die meisten kleinen Szenen."),
+    FR("Nombre maximal de splats. Plus de détails coûtent de la VRAM et ralentissent le rendu ; environ 1 M suffit aux petites scènes."),
+    ES("Máximo de splats. Más detalle consume VRAM y ralentiza el renderizado; cerca de 1 M basta para la mayoría de escenas pequeñas."),
+    PT("Máximo de splats. Mais detalhe consome VRAM e reduz a velocidade de renderização; cerca de 1 M basta para a maioria das cenas pequenas."),
+    IT("Numero massimo di splat. Più dettaglio costa VRAM e rallenta il rendering; circa 1 M basta per la maggior parte delle scene piccole."),
+    NL("Maximaal aantal splats. Meer detail kost VRAM en rendersnelheid; circa 1 miljoen volstaat voor de meeste kleine scènes."),
+    RU("Максимум сплатов. Больше деталей требует VRAM и замедляет рендеринг; малым сценам обычно хватает около 1 млн."),
+    TR("En fazla splat sayısı. Daha fazla ayrıntı VRAM tüketir ve işlemeyi yavaşlatır; çoğu küçük sahneye yaklaşık 1 milyon yeter."));
 
 SS_MSG(opt_primitive,
     EN("Primitive"),     JA("プリミティブ"),   ZH_HANS("基元"),     ZH_HANT("基元"),
     KO("프리미티브"),     DE("Primitiv"),     FR("Primitive"),    ES("Primitiva"),
     PT("Primitiva"),     IT("Primitiva"),    NL("Primitief"),    RU("Примитив"),
     TR("İlkel"));
-
-SS_MSG(opt_primitive_help,
-    EN("Splat primitive. 3dgs: standard 3D Gaussian splatting, the most "
-       "compatible with existing viewers. mip: anti-aliased Mip-Splatting, "
-       "reduces shimmering when zooming out. 3dgut: Unscented-Transform "
-       "projection, exact for distorted (fisheye/equirectangular) cameras."),
-    JA("スプラットのプリミティブです。3dgs は標準の 3D ガウススプラッティング"
-       "で、既存のビューアとの互換性がいちばん高い選択です。mip はアンチ"
-       "エイリアスされた Mip-Splatting で、引いたときのちらつきを抑えます。"
-       "3dgut は無香料変換による投影で、歪んだカメラ（魚眼・正距円筒）でも"
-       "正確です。"),
-    ZH_HANS("泼溅基元。3dgs：标准三维高斯泼溅，与现有查看器的兼容性最好。"
-            "mip：抗锯齿的 Mip-Splatting，拉远时闪烁更少。3dgut：无迹变换投影，"
-            "对畸变相机（鱼眼／等距柱状）是精确的。"),
-    ZH_HANT("潑濺基元。3dgs：標準三維高斯潑濺，與現有檢視器的相容性最好。"
-            "mip：抗鋸齒的 Mip-Splatting，拉遠時閃爍更少。3dgut：無跡變換投影，"
-            "對變形相機（魚眼／等距柱狀）是精確的。"),
-    KO("스플랫 프리미티브입니다. 3dgs: 표준 3D 가우시안 스플래팅으로, 기존 "
-       "뷰어와의 호환성이 가장 좋습니다. mip: 앤티에일리어싱된 Mip-Splatting"
-       "으로 축소할 때 깜빡임이 줄어듭니다. 3dgut: 무향 변환 투영으로, 왜곡된 "
-       "카메라(어안·정거원통)에서도 정확합니다."),
-    DE("Das Splat-Primitiv. 3dgs: klassisches 3D-Gaussian-Splatting, am "
-       "besten mit vorhandenen Betrachtern verträglich. mip: "
-       "kantengeglättetes Mip-Splatting, flimmert beim Herauszoomen weniger. "
-       "3dgut: Projektion per Unscented Transform, exakt für verzeichnete "
-       "Kameras (Fischauge / equirektangular)."),
-    FR("La primitive de splat. 3dgs : Gaussian splatting 3D classique, le "
-       "plus compatible avec les visionneuses existantes. mip : Mip-Splatting "
-       "anticrénelé, scintille moins en dézoomant. 3dgut : projection par "
-       "transformée non parfumée, exacte pour les caméras distordues "
-       "(fisheye / équirectangulaire)."),
-    ES("La primitiva de splat. 3dgs: Gaussian splatting 3D estándar, el más "
-       "compatible con los visores existentes. mip: Mip-Splatting con "
-       "antialiasing, parpadea menos al alejar. 3dgut: proyección por "
-       "transformada no aromática, exacta para cámaras distorsionadas (ojo de "
-       "pez / equirectangular)."),
-    PT("A primitiva de splat. 3dgs: Gaussian splatting 3D padrão, o mais "
-       "compatível com os visualizadores existentes. mip: Mip-Splatting com "
-       "antisserrilhamento, cintila menos ao afastar. 3dgut: projeção por "
-       "transformada unscented, exata para câmeras distorcidas (olho de peixe "
-       "/ equirretangular)."),
-    IT("La primitiva di splat. 3dgs: Gaussian splatting 3D classico, il più "
-       "compatibile con i visualizzatori esistenti. mip: Mip-Splatting con "
-       "antialiasing, sfarfalla meno allontanandosi. 3dgut: proiezione con "
-       "trasformata unscented, esatta per fotocamere distorte (fisheye / "
-       "equirettangolare)."),
-    NL("De splat-primitief. 3dgs: standaard 3D Gaussian splatting, het best "
-       "verenigbaar met bestaande viewers. mip: anti-aliased Mip-Splatting, "
-       "flikkert minder bij uitzoomen. 3dgut: projectie via unscented "
-       "transform, exact voor vervormde camera's (fisheye / equirectangulair)."),
-    RU("Примитив сплата. 3dgs — обычный 3D Gaussian splatting, лучше всего "
-       "совместимый с существующими просмотрщиками. mip — сглаженный "
-       "Mip-Splatting, меньше мерцает при отдалении. 3dgut — проекция через "
-       "сигма-точечное преобразование, точна для камер с искажениями (фишай, "
-       "равнопромежуточная)."),
-    TR("Splat ilkeli. 3dgs: standart 3B Gaussian splatting; var olan "
-       "görüntüleyicilerle en uyumlu olanıdır. mip: kenar yumuşatmalı "
-       "Mip-Splatting, uzaklaşırken daha az titrer. 3dgut: unscented dönüşüm "
-       "izdüşümü, bozulmalı kameralar (balıkgözü / eşdikdörtgen) için tam "
-       "doğrudur."));
 
 SS_MSG(opt_primitive_3dgut_warn,
     EN("3dgut generally trains slower than 3dgs, and few existing viewers can "
@@ -1823,40 +1688,19 @@ SS_MSG(opt_resolution_native,
     TR("özgün"));
 
 SS_MSG(opt_resolution_help,
-    EN("Train at a fraction of the input resolution. Downscaling trains much "
-       "faster and saves VRAM; use it for 4K+ footage or quick previews."),
-    JA("入力解像度を落として学習します。縮小すると学習はずっと速くなり VRAM も"
-       "節約できます。4K 以上の素材や、ざっと確認したいときに向きます。"),
-    ZH_HANS("按输入分辨率的一部分来训练。缩小后训练快得多，也更省显存；"
-            "适合 4K 以上素材或快速预览。"),
-    ZH_HANT("按輸入解析度的一部分來訓練。縮小後訓練快得多，也更省顯示記憶體；"
-            "適合 4K 以上素材或快速預覽。"),
-    KO("입력 해상도의 일부만 써서 학습합니다. 축소하면 학습이 훨씬 빠르고 "
-       "VRAM도 아낍니다. 4K 이상 소재나 빠른 미리보기에 알맞습니다."),
-    DE("Mit einem Bruchteil der Eingangsauflösung trainieren. Herunterskalieren "
-       "trainiert deutlich schneller und spart VRAM; sinnvoll für 4K-Material "
-       "und schnelle Vorschauen."),
-    FR("Entraîner à une fraction de la résolution d'entrée. Réduire accélère "
-       "beaucoup l'entraînement et économise la VRAM ; utile pour des rushes "
-       "en 4K et plus, ou pour un aperçu rapide."),
-    ES("Entrenar a una fracción de la resolución de entrada. Reducir entrena "
-       "mucho más rápido y ahorra VRAM; útil para material 4K o más, y para "
-       "vistas previas rápidas."),
-    PT("Treinar com uma fração da resolução de entrada. Reduzir treina muito "
-       "mais rápido e economiza VRAM; útil para material 4K ou maior e para "
-       "prévias rápidas."),
-    IT("Addestrare a una frazione della risoluzione d'ingresso. Ridurre "
-       "addestra molto più in fretta e risparmia VRAM; utile per materiale 4K "
-       "o superiore e per anteprime rapide."),
-    NL("Trainen op een fractie van de invoerresolutie. Verkleinen traint veel "
-       "sneller en bespaart VRAM; handig bij 4K-materiaal of snelle "
-       "voorbeelden."),
-    RU("Обучать на доле исходного разрешения. Уменьшение сильно ускоряет "
-       "обучение и экономит видеопамять; пригодится для материала 4K и выше "
-       "или для быстрого просмотра."),
-    TR("Girdi çözünürlüğünün bir kesrinde eğitin. Küçültmek eğitimi çok "
-       "hızlandırır ve VRAM'den tasarruf ettirir; 4K ve üstü çekimler ya da "
-       "hızlı önizleme için uygundur."));
+    EN("Train at a fraction of the input resolution. Downscaling trains much faster and saves VRAM; use it for 4K+ footage or quick previews."),
+    JA("入力解像度を落として学習します。縮小すると学習はずっと速くなり VRAM も節約できます。4K 以上の素材や、ざっと確認したいときに向きます。"),
+    ZH_HANS("按输入分辨率的一部分来训练。缩小后训练快得多，也更省显存；适合 4K 以上素材或快速预览。"),
+    ZH_HANT("按輸入解析度的一部分來訓練。縮小後訓練快得多，也更省顯示記憶體；適合 4K 以上素材或快速預覽。"),
+    KO("입력 해상도의 일부만 써서 학습합니다. 축소하면 학습이 훨씬 빠르고 VRAM도 아낍니다. 4K 이상 소재나 빠른 미리보기에 알맞습니다."),
+    DE("Mit einem Bruchteil der Eingangsauflösung trainieren. Herunterskalieren trainiert deutlich schneller und spart VRAM; sinnvoll für 4K-Material und schnelle Vorschauen."),
+    FR("Entraîner à une fraction de la résolution d'entrée.\n- Réduire accélère beaucoup l'entraînement et économise la VRAM ;\n- utile pour des rushes en 4K et plus, ou pour un aperçu rapide."),
+    ES("Entrenar a una fracción de la resolución de entrada. Reducir entrena mucho más rápido y ahorra VRAM; útil para material 4K o más, y para vistas previas rápidas."),
+    PT("Treinar com uma fração da resolução de entrada. Reduzir treina muito mais rápido e economiza VRAM; útil para material 4K ou maior e para prévias rápidas."),
+    IT("Addestrare a una frazione della risoluzione d'ingresso. Ridurre addestra molto più in fretta e risparmia VRAM; utile per materiale 4K o superiore e per anteprime rapide."),
+    NL("Trainen op een fractie van de invoerresolutie. Verkleinen traint veel sneller en bespaart VRAM; handig bij 4K-materiaal of snelle voorbeelden."),
+    RU("Обучать на доле исходного разрешения. Уменьшение сильно ускоряет обучение и экономит видеопамять; пригодится для материала 4K и выше или для быстрого просмотра."),
+    TR("Girdi çözünürlüğünün bir kesrinde eğitin. Küçültmek eğitimi çok hızlandırır ve VRAM'den tasarruf ettirir; 4K ve üstü çekimler ya da hızlı önizleme için uygundur."));
 
 SS_MSG(opt_mask_mode,
     EN("Mask mode"),     JA("マスクの扱い"),   ZH_HANS("蒙版模式"),  ZH_HANT("遮罩模式"),
@@ -1882,6 +1726,15 @@ SS_MSG(opt_mask_mode_cut_out,
     NL("Achtergrond uitsnijden"), RU("Вырезать фон"),
     TR("Arka planı ayır"));
 
+SS_MSG(opt_mask_mode_segment_and_ignore,
+    EN("Segment & ignore"),
+    JA("切り抜き・無視"),   ZH_HANS("裁掉并忽略"), ZH_HANT("裁掉並忽略"),
+    KO("잘라내기 및 무시"),  DE("Freistellen & ignorieren"),
+    FR("Détourer et ignorer"), ES("Segmentar e ignorar"),
+    PT("Segmentar e ignorar"), IT("Segmenta e ignora"),
+    NL("Uitsnijden en negeren"), RU("Вырезать и игнорировать"),
+    TR("Ayır ve yok say"));
+
 SS_MSG(opt_mask_mode_off,
     EN("Don't use masks"),
     JA("マスクを使わない"), ZH_HANS("不使用蒙版"), ZH_HANT("不使用遮罩"),
@@ -1891,130 +1744,95 @@ SS_MSG(opt_mask_mode_off,
     NL("Maskers niet gebruiken"), RU("Не использовать маски"),
     TR("Maskeleri kullanma"));
 
+SS_MSG(bg_unused_no_masks,
+    EN("This dataset has no masks, so transparency suppression covers the whole background and the {0} background is never used."),
+    JA("このデータセットにはマスクがないため、半透明の抑制が背景全体を覆い、{0} の背景は使われません。"),
+    ZH_HANS("该数据集没有蒙版，抑制半透明会覆盖整个背景，{0} 背景不会被使用。"),
+    ZH_HANT("此資料集沒有遮罩，抑制半透明會覆蓋整個背景，{0} 背景不會被使用。"),
+    KO("이 데이터셋에는 마스크가 없어 반투명 억제가 배경 전체를 덮으므로 {0} 배경은 쓰이지 않습니다."),
+    DE("Dieser Datensatz hat keine Masken, daher deckt die Transparenzunterdrückung den ganzen Hintergrund ab und {0} wird nie verwendet."),
+    FR("Ce jeu de données n'a pas de masques : la suppression de la transparence couvre tout l'arrière-plan et {0} n'est jamais utilisé."),
+    ES("Este conjunto no tiene máscaras, así que la supresión de transparencia cubre todo el fondo y {0} nunca se usa."),
+    PT("Este conjunto não tem máscaras, então a supressão de transparência cobre todo o fundo e {0} nunca é usado."),
+    IT("Questo dataset non ha maschere, quindi la soppressione della trasparenza copre tutto lo sfondo e {0} non viene mai usato."),
+    NL("Deze dataset heeft geen maskers, dus de transparantieonderdrukking dekt de hele achtergrond en {0} wordt nooit gebruikt."),
+    RU("В наборе нет масок, поэтому подавление прозрачности закрывает весь фон и фон {0} не используется."),
+    TR("Bu veri kümesinde maske yok; saydamlık bastırma tüm arka planı kaplar ve {0} arka planı hiç kullanılmaz."));
+
+SS_MSG(bg_unused_mask_mode,
+    EN("With the mask mode “{0}”, nothing is a segment, so transparency suppression covers the whole background and the {1} background is never used."),
+    JA("マスクモード「{0}」ではセグメントがないため、半透明の抑制が背景全体を覆い、{1} の背景は使われません。"),
+    ZH_HANS("蒙版模式为“{0}”时没有分割区域，抑制半透明会覆盖整个背景，{1} 背景不会被使用。"),
+    ZH_HANT("遮罩模式為「{0}」時沒有分割區域，抑制半透明會覆蓋整個背景，{1} 背景不會被使用。"),
+    KO("마스크 모드 “{0}”에서는 분할 영역이 없어 반투명 억제가 배경 전체를 덮으므로 {1} 배경은 쓰이지 않습니다."),
+    DE("Im Maskenmodus „{0}“ gibt es keine Segmente, daher deckt die Transparenzunterdrückung den ganzen Hintergrund ab und {1} wird nie verwendet."),
+    FR("En mode de masque « {0} », rien n'est un segment : la suppression de la transparence couvre tout l'arrière-plan et {1} n'est jamais utilisé."),
+    ES("Con el modo de máscara «{0}» no hay segmentos, así que la supresión de transparencia cubre todo el fondo y {1} nunca se usa."),
+    PT("Com o modo de máscara “{0}” não há segmentos, então a supressão de transparência cobre todo o fundo e {1} nunca é usado."),
+    IT("Con la modalità maschera «{0}» non ci sono segmenti, quindi la soppressione della trasparenza copre tutto lo sfondo e {1} non viene mai usato."),
+    NL("Met maskermodus ‘{0}’ is niets een segment, dus de transparantieonderdrukking dekt de hele achtergrond en {1} wordt nooit gebruikt."),
+    RU("В режиме масок «{0}» сегментов нет, поэтому подавление прозрачности закрывает весь фон и фон {1} не используется."),
+    TR("“{0}” maske kipinde bölüt yoktur; saydamlık bastırma tüm arka planı kaplar ve {1} arka planı hiç kullanılmaz."));
+
+SS_MSG(bg_unused_no_grey,
+    EN("The masks checked have no gray (128–250) segment pixels, so the {0} background is never used."),
+    JA("確認したマスクに灰色（128–250）のセグメント画素がないため、{0} の背景は使われません。"),
+    ZH_HANS("抽查的蒙版中没有灰色（128–250）分割像素，{0} 背景不会被使用。"),
+    ZH_HANT("抽查的遮罩中沒有灰色（128–250）分割像素，{0} 背景不會被使用。"),
+    KO("확인한 마스크에 회색(128–250) 분할 픽셀이 없어 {0} 배경은 쓰이지 않습니다."),
+    DE("Die geprüften Masken haben keine grauen Segmentpixel (128–250), daher wird {0} nie verwendet."),
+    FR("Les masques vérifiés n'ont aucun pixel de segment gris (128–250) : {0} n'est jamais utilisé."),
+    ES("Las máscaras revisadas no tienen píxeles de segmento grises (128–250), así que {0} nunca se usa."),
+    PT("As máscaras verificadas não têm pixels de segmento cinza (128–250), então {0} nunca é usado."),
+    IT("Le maschere controllate non hanno pixel di segmento grigi (128–250), quindi {0} non viene mai usato."),
+    NL("De gecontroleerde maskers hebben geen grijze segmentpixels (128–250), dus {0} wordt nooit gebruikt."),
+    RU("В проверенных масках нет серых пикселей сегментов (128–250), поэтому фон {0} не используется."),
+    TR("Denetlenen maskelerde gri (128–250) bölüt pikseli yok; {0} arka planı hiç kullanılmaz."));
+
+SS_MSG(bg_unused_no_masked,
+    EN("The masks checked mask out no pixels, so the {0} background is never used."),
+    JA("確認したマスクは画素を何も隠していないため、{0} の背景は使われません。"),
+    ZH_HANS("抽查的蒙版没有遮住任何像素，{0} 背景不会被使用。"),
+    ZH_HANT("抽查的遮罩沒有遮住任何像素，{0} 背景不會被使用。"),
+    KO("확인한 마스크가 가리는 픽셀이 없어 {0} 배경은 쓰이지 않습니다."),
+    DE("Die geprüften Masken maskieren kein Pixel, daher wird {0} nie verwendet."),
+    FR("Les masques vérifiés ne masquent aucun pixel : {0} n'est jamais utilisé."),
+    ES("Las máscaras revisadas no ocultan ningún píxel, así que {0} nunca se usa."),
+    PT("As máscaras verificadas não ocultam nenhum pixel, então {0} nunca é usado."),
+    IT("Le maschere controllate non coprono alcun pixel, quindi {0} non viene mai usato."),
+    NL("De gecontroleerde maskers maskeren geen pixels, dus {0} wordt nooit gebruikt."),
+    RU("Проверенные маски не закрывают ни одного пикселя, поэтому фон {0} не используется."),
+    TR("Denetlenen maskeler hiçbir pikseli örtmüyor; {0} arka planı hiç kullanılmaz."));
+
+SS_MSG(bg_skybox_untrained,
+    EN("The skybox shows on segments but never trains while “{0}” is off."),
+    JA("スカイボックスはセグメントに表示されますが、「{0}」がオフの間は学習されません。"),
+    ZH_HANS("天空盒会显示在分割区域，但“{0}”关闭时不会被训练。"),
+    ZH_HANT("天空盒會顯示在分割區域，但「{0}」關閉時不會被訓練。"),
+    KO("스카이박스는 분할 영역에 보이지만 “{0}”이(가) 꺼져 있으면 학습되지 않습니다."),
+    DE("Die Skybox erscheint auf Segmenten, lernt aber nicht, solange „{0}“ aus ist."),
+    FR("Le skybox apparaît sur les segments mais n'apprend pas tant que « {0} » est désactivé."),
+    ES("El skybox aparece en los segmentos, pero no se entrena mientras «{0}» esté desactivado."),
+    PT("O skybox aparece nos segmentos, mas não é treinado enquanto “{0}” estiver desativado."),
+    IT("Lo skybox appare sui segmenti ma non si addestra finché «{0}» è disattivato."),
+    NL("De skybox verschijnt op segmenten, maar traint niet zolang ‘{0}’ uit staat."),
+    RU("Скайбокс виден на сегментах, но не обучается, пока «{0}» выключено."),
+    TR("Gökyüzü kutusu bölütlerde görünür ama “{0}” kapalıyken eğitilmez."));
+
 SS_MSG(opt_mask_mode_help,
-    EN("What a mask means, where one is used. Ignore distractors: masked-out "
-       "pixels are left out of the loss -- for people, cars, the "
-       "photographer's shadow, or the area outside a fisheye circle. Cut out "
-       "background: masked-out pixels are trained as empty, so the background "
-       "is cut away and only the masked subject is reconstructed -- for object "
-       "captures. Don't use masks: the mask folder is not read at all. Has no "
-       "effect on a dataset without masks. Transparent pixels in the images "
-       "count as masked out; with no mask files beside them, the default is "
-       "Cut out background. "
-       "Dense point-cloud seeds also default to cut out."),
-    JA("マスクがある場合の意味です。「邪魔物を無視」ではマスクされた画素を損"
-       "失から外します。通行人、車、撮影者の影、魚眼の円外といったものに向き"
-       "ます。「背景を切り抜く」ではマスクされた画素を空として学習するので、"
-       "背景が取り除かれ、マスクされた被写体だけが再構成されます。物体の撮影"
-       "向けです。「マスクを使わない」ではマスクを一切読み込みません。マスク"
-       "のないデータセットでは効果はありません。画像の透明な画素もマスクされ"
-       "たものとして扱います。マスクファイルがなければ、既定は「背景を切り抜"
-       "く」です。 "
-       "密な点群を初期値に使う場合も、既定は切り抜きです。"),
-    ZH_HANS("有蒙版时蒙版的含义。“忽略干扰物”：被遮住的像素不计入损失——用于行"
-            "人、汽车、摄影者的影子、鱼眼圆之外的区域。“裁掉背景”：被遮住的像"
-            "素按空白训练，于是背景被裁掉，只重建被蒙版选中的主体——用于物体拍"
-            "摄。“不使用蒙版”：完全不读取蒙版。数据集没有蒙版时不起作用。图像"
-            "中的透明像素也算作被遮住；没有蒙版文件时，默认为“裁掉背景”。 "
-       "使用稠密点云初始化时也默认裁掉背景。"),
-    ZH_HANT("有遮罩時遮罩的含意。「忽略干擾物」：被遮住的像素不計入損失——用於"
-            "行人、汽車、攝影者的影子、魚眼圓之外的區域。「裁掉背景」：被遮住"
-            "的像素按空白訓練，於是背景被裁掉，只重建被遮罩選中的主體——用於物"
-            "體拍攝。「不使用遮罩」：完全不讀取遮罩。資料集沒有遮罩時不起作用。"
-            "影像中的透明像素也算作被遮住；沒有遮罩檔案時，預設為「裁掉背景」。 "
-       "使用稠密點雲初始化時也預設裁掉背景。"),
-    KO("마스크가 있을 때 마스크의 의미입니다. 방해물 무시: 가려진 픽셀을 손실"
-       "에서 뺍니다 — 지나가는 사람, 차, 촬영자의 그림자, 어안 원 바깥에 씁니"
-       "다. 배경 잘라내기: 가려진 픽셀을 빈 곳으로 학습해 배경을 잘라내고 마"
-       "스크된 피사체만 재구성합니다 — 물체 촬영용입니다. 마스크 사용 안 함: "
-       "마스크를 전혀 읽지 않습니다. 마스크가 없는 데이터셋에서는 아무 효과가"
-       " 없습니다. 이미지의 투명한 픽셀도 가려진 것으로 봅니다. 마스크 파일이"
-       " 없으면 기본값은 배경 잘라내기입니다. "
-       "밀집 포인트 클라우드로 초기화할 때도 기본값은 배경 잘라내기입니다."),
-    DE("Was eine Maske bedeutet, wo eine vorliegt. Störendes ignorieren: "
-       "maskierte Pixel bleiben aus der Verlustfunktion heraus -- für "
-       "Passanten, Autos, den eigenen Schatten oder den Bereich außerhalb des "
-       "Fischaugenkreises. Hintergrund freistellen: maskierte Pixel werden als "
-       "leer trainiert, der Hintergrund fällt weg und nur das maskierte Motiv "
-       "wird rekonstruiert -- für Objektaufnahmen. Masken nicht verwenden: die "
-       "Masken werden gar nicht erst gelesen. Ohne Masken im Datensatz ohne "
-       "Wirkung. Transparente Pixel der Bilder gelten ebenfalls als maskiert; "
-       "ohne Maskendateien daneben ist Hintergrund freistellen voreingestellt. "
-       "Bei einer dichten Startpunktwolke ist Ausschneiden ebenfalls die Vorgabe."),
-    FR("Ce que signifie un masque, là où il y en a un. Ignorer les gêneurs : "
-       "les pixels masqués sont retirés de la fonction de coût -- pour les "
-       "passants, les voitures, votre propre ombre ou la zone hors du cercle "
-       "fisheye. Détourer l'arrière-plan : les pixels masqués sont entraînés "
-       "comme vides, l'arrière-plan disparaît et seul le sujet masqué est "
-       "reconstruit -- pour les prises d'objet. Ne pas utiliser de masques : "
-       "les masques ne sont pas lus du tout. Sans effet sur un jeu de données "
-       "sans masques. Les pixels transparents des images comptent aussi comme "
-       "masqués ; sans fichiers de masque à côté, Détourer l'arrière-plan est "
-       "le réglage par défaut. "
-       "Les nuages denses utilisés pour initialiser choisissent aussi le détourage par défaut."),
-    ES("Qué significa una máscara, donde la hay. Ignorar los elementos "
-       "molestos: los píxeles enmascarados quedan fuera de la función de "
-       "pérdida -- para transeúntes, coches, la sombra del fotógrafo o la zona "
-       "fuera del círculo de ojo de pez. Recortar el fondo: los píxeles "
-       "enmascarados se entrenan como vacíos, el fondo se elimina y solo se "
-       "reconstruye el sujeto enmascarado -- para capturas de objetos. No usar "
-       "máscaras: las máscaras no se leen en absoluto. Sin efecto en un "
-       "conjunto sin máscaras. Los píxeles transparentes de las imágenes "
-       "también cuentan como enmascarados; sin archivos de máscara junto a "
-       "ellas, lo predeterminado es Recortar el fondo. "
-       "La inicialización con nube densa también recorta por defecto."),
-    PT("O que uma máscara significa, onde houver uma. Ignorar o que atrapalha: "
-       "os pixels mascarados ficam de fora da função de perda -- para pessoas "
-       "passando, carros, a sombra do fotógrafo ou a área fora do círculo olho "
-       "de peixe. Recortar o fundo: os pixels mascarados são treinados como "
-       "vazios, o fundo é removido e só o sujeito mascarado é reconstruído -- "
-       "para capturas de objetos. Não usar máscaras: as máscaras não são lidas "
-       "de todo. Sem efeito num conjunto sem máscaras. Os pixels transparentes "
-       "das imagens também contam como mascarados; sem arquivos de máscara ao "
-       "lado, o padrão é Recortar o fundo. "
-       "A inicialização com nuvem densa também recorta por padrão."),
-    IT("Che cosa significa una maschera, dove ce n'è una. Ignorare i disturbi: "
-       "i pixel mascherati restano fuori dalla funzione di perdita -- per "
-       "passanti, automobili, l'ombra del fotografo o l'area fuori dal cerchio "
-       "fisheye. Ritagliare lo sfondo: i pixel mascherati vengono addestrati "
-       "come vuoti, lo sfondo sparisce e si ricostruisce solo il soggetto "
-       "mascherato -- per le riprese di oggetti. Non usare le maschere: le "
-       "maschere non vengono lette affatto. Senza effetto su un set di dati "
-       "senza maschere. Anche i pixel trasparenti delle immagini contano come "
-       "mascherati; senza file di maschera accanto, l'impostazione predefinita "
-       "è Ritagliare lo sfondo. "
-       "Anche l’inizializzazione con nuvola densa usa il ritaglio come predefinito."),
-    NL("Wat een masker betekent, waar er een is. Storende dingen negeren: "
-       "gemaskeerde pixels tellen niet mee in het verlies -- voor "
-       "voorbijgangers, auto's, de schaduw van de fotograaf of het gebied "
-       "buiten de fisheye-cirkel. Achtergrond uitsnijden: gemaskeerde pixels "
-       "worden als leeg getraind, de achtergrond valt weg en alleen het "
-       "gemaskeerde onderwerp wordt gereconstrueerd -- voor opnamen van een "
-       "object. Maskers niet gebruiken: de maskers worden helemaal niet "
-       "gelezen. Zonder maskers in de dataset zonder effect. Transparante "
-       "pixels in de beelden tellen ook als gemaskeerd; zonder maskerbestanden "
-       "ernaast is Achtergrond uitsnijden de standaard. "
-       "Initialisatie met een dichte puntenwolk kiest standaard ook uitsnijden."),
-    RU("Что означает маска там, где она есть. Игнорировать помехи: закрытые "
-       "маской пиксели не входят в функцию потерь -- для прохожих, машин, тени "
-       "фотографа или области вне круга «рыбьего глаза». Вырезать фон: "
-       "закрытые маской пиксели обучаются как пустота, фон удаляется и "
-       "восстанавливается только объект под маской -- для съёмки предметов. Не "
-       "использовать маски: маски вообще не читаются. Без масок в наборе ни на "
-       "что не влияет. Прозрачные пиксели изображений тоже считаются закрытыми "
-       "маской; если файлов масок рядом нет, по умолчанию выбрано «Вырезать "
-       "фон». "
-       "При инициализации плотным облаком по умолчанию также вырезается фон."),
-    TR("Maske varsa maskenin ne anlama geldiği. Rahatsız edicileri yok say: "
-       "maskelenen pikseller yitim işlevine girmez -- yoldan geçenler, "
-       "arabalar, fotoğrafçının gölgesi ya da balıkgözü dairesinin dışı için. "
-       "Arka planı ayır: maskelenen pikseller boş olarak eğitilir, arka plan "
-       "kalkar ve yalnızca maskelenen konu yeniden oluşturulur -- nesne "
-       "çekimleri için. Maskeleri kullanma: maskeler hiç okunmaz. Maskesiz bir "
-       "veri kümesinde etkisi yoktur. Görüntülerdeki saydam pikseller de "
-       "maskelenmiş sayılır; yanlarında maske dosyası yoksa varsayılan Arka "
-       "planı ayır olur. "
-       "Yoğun nokta bulutuyla başlatmada da varsayılan arka planı kesmektir."));
+    EN("Transparent pixels count as masked. Cut out is the default when only alpha masks are present.\n- Ignore distractors — Skip masked pixels in the loss.\n- Cut out background — Train masked pixels as empty.\n- Segment & ignore — 0-127 ignore, 128-250 empty, 251-255 keep."),
+    JA("透明画素はマスク対象です。アルファマスクだけなら既定で背景を切り抜きます。\n- 邪魔物を無視 — マスク画素を損失から除外。\n- 背景を切り抜く — マスク画素を空として学習。\n- 切り抜き・無視 — 0-127無視、128-250空、251-255保持。"),
+    ZH_HANS("透明像素视为已蒙版。仅有透明通道蒙版时，默认裁掉背景。\n- 忽略干扰物 — 损失忽略蒙版像素。\n- 裁掉背景 — 将蒙版像素训练为空。\n- 裁掉并忽略 — 0-127忽略，128-250空，251-255保留。"),
+    ZH_HANT("透明像素視為已遮罩。僅有透明通道遮罩時，預設裁掉背景。\n- 忽略干擾物 — 損失忽略遮罩像素。\n- 裁掉背景 — 將遮罩像素訓練為空。\n- 裁掉並忽略 — 0-127忽略，128-250空，251-255保留。"),
+    KO("투명 픽셀은 마스크로 처리합니다. 알파 마스크만 있으면 기본으로 배경을 잘라냅니다.\n- 방해물 무시 — 마스크 픽셀을 손실에서 제외합니다.\n- 배경 잘라내기 — 마스크 픽셀을 빈 공간으로 학습합니다.\n- 잘라내기 및 무시 — 0-127 무시, 128-250 빈 공간, 251-255 유지."),
+    DE("Transparente Pixel gelten als maskiert. Bei reinen Alpha-Masken wird der Hintergrund standardmäßig freigestellt.\n- Störendes ignorieren — Maskierte Pixel im Loss auslassen.\n- Hintergrund freistellen — Maskierte Pixel als leer trainieren.\n- Freistellen & ignorieren — 0-127 ignorieren, 128-250 leer, 251-255 behalten."),
+    FR("Les pixels transparents sont masqués. Le détourage est le réglage par défaut avec les seuls masques alpha.\n- Ignorer les gêneurs — Exclut les pixels masqués de la perte.\n- Détourer l'arrière-plan — Entraîne les pixels masqués comme vides.\n- Détourer et ignorer — 0-127 ignorer, 128-250 vide, 251-255 garder."),
+    ES("Los píxeles transparentes cuentan como máscara. Con solo máscaras alfa, se recorta el fondo por defecto.\n- Ignorar los elementos molestos — Excluye píxeles enmascarados de la pérdida.\n- Recortar el fondo — Entrena los píxeles enmascarados como vacíos.\n- Segmentar e ignorar — 0-127 ignorar, 128-250 vacío, 251-255 conservar."),
+    PT("Píxeis transparentes contam como mascarados. Com apenas máscaras alfa, o fundo é recortado por padrão.\n- Ignorar o que atrapalha — Exclui píxeis mascarados da perda.\n- Recortar o fundo — Treina píxeis mascarados como vazios.\n- Segmentar e ignorar — 0-127 ignorar, 128-250 vazio, 251-255 manter."),
+    IT("I pixel trasparenti sono mascherati. Con sole maschere alfa si ritaglia lo sfondo.\n- Ignora disturbi — Esclude i pixel mascherati dalla perdita.\n- Ritaglia sfondo — Addestra i pixel mascherati come vuoti.\n- Segmenta e ignora — 0-127 ignora, 128-250 vuoto, 251-255 tieni."),
+    NL("Transparante pixels tellen als gemaskeerd. Bij uitsluitend alfamaskers wordt de achtergrond standaard uitgesneden.\n- Storende dingen negeren — Slaat gemaskeerde pixels over in het verlies.\n- Achtergrond uitsnijden — Traint gemaskeerde pixels als leeg.\n- Uitsnijden en negeren — 0-127 negeren, 128-250 leeg, 251-255 behouden."),
+    RU("Прозрачные пиксели считаются замаскированными. Если маски только из альфа-канала, фон вырезается по умолчанию.\n- Игнорировать помехи — Исключает пиксели маски из потерь.\n- Вырезать фон — Обучает пиксели маски как пустые.\n- Вырезать и игнорировать — 0-127 игнор, 128-250 пусто, 251-255 сохранить."),
+    TR("Saydam pikseller maskeli sayılır. Yalnız alfa maskeleri varsa arka plan varsayılan olarak ayrılır.\n- Rahatsız edicileri yok say — Maskeli pikselleri kayıptan çıkarır.\n- Arka planı ayır — Maskeli pikselleri boş olarak eğitir.\n- Ayır ve yok say — 0-127 yok say, 128-250 boş, 251-255 tut."));
 
 SS_MSG(opt_sh_degree,
     EN("Color detail (SH)"),
@@ -2032,50 +1850,19 @@ SS_MSG(opt_sh_degree,
     TR("Renk ayrıntısı (SH)"));
 
 SS_MSG(opt_sh_degree_help,
-    EN("Spherical-harmonics degree for view-dependent color (reflections, "
-       "highlights). 3 is standard; 0 gives flat colors and the smallest "
-       "model; 4 may have limited compatibility with mainstream viewers."),
-    JA("視点によって変わる色（反射やハイライト）を表す球面調和関数の次数です。"
-       "3 が標準。0 なら色は平坦になり、モデルは最小になります。4 は一般的な"
-       "ビューアで表示できないことがあります。"),
-    ZH_HANS("表示视角相关颜色（反射、高光）的球谐次数。3 是标准值；0 得到平坦"
-            "的颜色和最小的模型；4 在主流查看器中的兼容性可能有限。"),
-    ZH_HANT("表示視角相關顏色（反射、高光）的球諧次數。3 是標準值；0 得到平坦"
-            "的顏色和最小的模型；4 在主流檢視器中的相容性可能有限。"),
-    KO("시점에 따라 달라지는 색(반사, 하이라이트)을 나타내는 구면 조화 함수의 "
-       "차수입니다. 3이 표준이고, 0이면 색이 평평해지며 모델이 가장 작아집니다. "
-       "4는 일반 뷰어와의 호환성이 떨어질 수 있습니다."),
-    DE("Grad der Kugelflächenfunktionen für blickabhängige Farbe (Reflexe, "
-       "Glanzlichter). 3 ist Standard; 0 ergibt flache Farben und das "
-       "kleinste Modell; 4 wird von verbreiteten Betrachtern womöglich nicht "
-       "unterstützt."),
-    FR("Degré des harmoniques sphériques pour la couleur dépendante du point "
-       "de vue (reflets, spéculaires). 3 est la valeur standard ; 0 donne des "
-       "couleurs plates et le plus petit modèle ; 4 peut ne pas être pris en "
-       "charge par les visionneuses courantes."),
-    ES("Grado de los armónicos esféricos para el color dependiente de la "
-       "vista (reflejos, brillos). 3 es lo estándar; 0 da colores planos y el "
-       "modelo más pequeño; 4 puede tener compatibilidad limitada con los "
-       "visores habituales."),
-    PT("Grau dos harmônicos esféricos para a cor dependente da vista "
-       "(reflexos, brilhos). 3 é o padrão; 0 dá cores chapadas e o menor "
-       "modelo; 4 pode ter compatibilidade limitada com visualizadores "
-       "comuns."),
-    IT("Grado delle armoniche sferiche per il colore dipendente dal punto di "
-       "vista (riflessi, luci speculari). 3 è lo standard; 0 dà colori piatti "
-       "e il modello più piccolo; 4 può avere compatibilità limitata con i "
-       "visualizzatori diffusi."),
-    NL("Graad van de sferische harmonischen voor kijkrichtingafhankelijke "
-       "kleur (reflecties, highlights). 3 is standaard; 0 geeft vlakke "
-       "kleuren en het kleinste model; 4 werkt mogelijk niet in gangbare "
-       "viewers."),
-    RU("Порядок сферических гармоник для цвета, зависящего от направления "
-       "взгляда (отражения, блики). 3 — стандарт; 0 даёт плоские цвета и "
-       "самую компактную модель; 4 может не поддерживаться распространёнными "
-       "просмотрщиками."),
-    TR("Bakış açısına bağlı renk (yansımalar, parlamalar) için küresel "
-       "harmonik derecesi. 3 standarttır; 0 düz renkler ve en küçük modeli "
-       "verir; 4 yaygın görüntüleyicilerde çalışmayabilir."));
+    EN("View-dependent color detail. 3: standard; 0: flat color, smallest model; 4: limited viewer support."),
+    JA("視点依存の色の詳細度です。3：標準、0：均一な色で最小のモデル、4：対応ビューアが限られます。"),
+    ZH_HANS("视角相关颜色的细节等级。3：标准；0：纯色、模型最小；4：查看器支持有限。"),
+    ZH_HANT("視角相關顏色的細節等級。3：標準；0：純色、模型最小；4：檢視器支援有限。"),
+    KO("시점에 따른 색상 세부 수준입니다. 3: 표준, 0: 단색과 최소 모델, 4: 뷰어 지원 제한."),
+    DE("Blickabhängige Farbdetails. 3: Standard; 0: flache Farben, kleinstes Modell; 4: eingeschränkte Viewer-Unterstützung."),
+    FR("Détail des couleurs selon la vue. 3 : standard ; 0 : couleurs plates, modèle minimal ; 4 : compatibilité limitée."),
+    ES("Detalle del color según la vista. 3: estándar; 0: color plano, modelo mínimo; 4: compatibilidad limitada."),
+    PT("Detalhe da cor conforme a vista. 3: padrão; 0: cor uniforme, modelo mínimo; 4: suporte limitado em visualizadores."),
+    IT("Dettaglio del colore secondo la vista. 3: standard; 0: colore piatto, modello minimo; 4: supporto limitato nei visualizzatori."),
+    NL("Kleurdetail afhankelijk van de kijkrichting. 3: standaard; 0: vlakke kleur, kleinste model; 4: beperkte viewerondersteuning."),
+    RU("Детализация цвета в зависимости от вида. 3: стандарт; 0: плоский цвет, минимальная модель; 4: ограниченная поддержка просмотрщиков."),
+    TR("Görüşe bağlı renk ayrıntısı. 3: standart; 0: düz renk, en küçük model; 4: sınırlı görüntüleyici desteği."));
 
 SS_MSG(opt_dataset_depths,
     EN("Use dataset depth maps"), JA("データセットの深度マップを使う"), ZH_HANS("使用数据集深度图"),
@@ -2157,41 +1944,19 @@ SS_MSG(opt_bilateral_grid,
     TR("Çift yönlü ızgarayla renk düzeltme"));
 
 SS_MSG(opt_bilateral_grid_help,
-    EN("Use a bilateral grid to correct color variation across images. "
-       "Suitable for changing environment lighting. Uncheck for faster and "
-       "more memory efficient training."),
-    JA("画像ごとの色のばらつきをバイラテラルグリッドで補正します。環境光が"
-       "変わる撮影に向きます。外すと学習は速く、メモリ効率もよくなります。"),
-    ZH_HANS("用双边网格校正各张图像之间的颜色差异。适合环境光会变化的拍摄。"
-            "取消勾选可让训练更快、更省内存。"),
-    ZH_HANT("用雙邊網格校正各張影像之間的顏色差異。適合環境光會變化的拍攝。"
-            "取消勾選可讓訓練更快、更省記憶體。"),
-    KO("양방향 그리드로 이미지 간 색 편차를 보정합니다. 주변광이 변하는 촬영에 "
-       "알맞습니다. 체크를 해제하면 학습이 더 빠르고 메모리도 덜 씁니다."),
-    DE("Farbschwankungen zwischen den Bildern mit einem Bilateral Grid "
-       "ausgleichen. Passend bei wechselndem Umgebungslicht. Abgeschaltet "
-       "trainiert es schneller und speichersparender."),
-    FR("Corriger les écarts de couleur entre les images avec une grille "
-       "bilatérale. Adapté à un éclairage ambiant qui change. Décoché, "
-       "l'entraînement est plus rapide et consomme moins de mémoire."),
-    ES("Corregir la variación de color entre imágenes con una rejilla "
-       "bilateral. Adecuado cuando cambia la luz ambiente. Sin marcar, el "
-       "entrenamiento es más rápido y usa menos memoria."),
-    PT("Corrigir a variação de cor entre as imagens com uma grade bilateral. "
-       "Adequado quando a luz do ambiente muda. Desmarcado, o treinamento "
-       "fica mais rápido e usa menos memória."),
-    IT("Correggere la variazione di colore tra le immagini con una griglia "
-       "bilaterale. Adatto quando la luce ambientale cambia. Deselezionato, "
-       "l'addestramento è più rapido e usa meno memoria."),
-    NL("Kleurverschillen tussen de beelden corrigeren met een bilateraal "
-       "raster. Geschikt bij wisselend omgevingslicht. Uitgevinkt traint "
-       "sneller en zuiniger met geheugen."),
-    RU("Выравнивать различия цвета между снимками билатеральной сеткой. "
-       "Подходит, когда меняется освещение. Без флажка обучение быстрее и "
-       "экономнее по памяти."),
-    TR("Görüntüler arasındaki renk farkını çift yönlü ızgarayla düzeltir. "
-       "Ortam ışığının değiştiği çekimler için uygundur. İşareti kaldırmak "
-       "eğitimi hızlandırır ve belleği daha az kullanır."));
+    EN("Use a bilateral grid to correct color variation across images. Suitable for changing environment lighting. Uncheck for faster and more memory efficient training."),
+    JA("画像ごとの色のばらつきをバイラテラルグリッドで補正します。環境光が変わる撮影に向きます。外すと学習は速く、メモリ効率もよくなります。"),
+    ZH_HANS("用双边网格校正各张图像之间的颜色差异。适合环境光会变化的拍摄。取消勾选可让训练更快、更省内存。"),
+    ZH_HANT("用雙邊網格校正各張影像之間的顏色差異。適合環境光會變化的拍攝。取消勾選可讓訓練更快、更省記憶體。"),
+    KO("양방향 그리드로 이미지 간 색 편차를 보정합니다. 주변광이 변하는 촬영에 알맞습니다. 체크를 해제하면 학습이 더 빠르고 메모리도 덜 씁니다."),
+    DE("Farbschwankungen zwischen den Bildern mit einem Bilateral Grid ausgleichen. Passend bei wechselndem Umgebungslicht. Abgeschaltet trainiert es schneller und speichersparender."),
+    FR("Corriger les écarts de couleur entre les images avec une grille bilatérale.\n- Adapté à un éclairage ambiant qui change.\n- Décoché, l'entraînement est plus rapide et consomme moins de mémoire."),
+    ES("Corregir la variación de color entre imágenes con una rejilla bilateral. Adecuado cuando cambia la luz ambiente.\nSin marcar, el entrenamiento es más rápido y usa menos memoria."),
+    PT("Corrigir a variação de cor entre as imagens com uma grade bilateral. Adequado quando a luz do ambiente muda.\nDesmarcado, o treinamento fica mais rápido e usa menos memória."),
+    IT("Correggere la variazione di colore tra le immagini con una griglia bilaterale.\nAdatto quando la luce ambientale cambia. Deselezionato, l'addestramento è più rapido e usa meno memoria."),
+    NL("Kleurverschillen tussen de beelden corrigeren met een bilateraal raster. Geschikt bij wisselend omgevingslicht. Uitgevinkt traint sneller en zuiniger met geheugen."),
+    RU("Выравнивать различия цвета между снимками билатеральной сеткой. Подходит, когда меняется освещение. Без флажка обучение быстрее и экономнее по памяти."),
+    TR("Görüntüler arasındaki renk farkını çift yönlü ızgarayla düzeltir. Ortam ışığının değiştiği çekimler için uygundur.\nİşareti kaldırmak eğitimi hızlandırır ve belleği daha az kullanır."));
 
 SS_MSG(opt_ppisp,
     EN("PPISP color correction"),
@@ -2209,84 +1974,34 @@ SS_MSG(opt_ppisp,
     TR("PPISP renk düzeltme"));
 
 SS_MSG(opt_ppisp_help,
-    EN("Use PPISP to correct color variation across images. Suitable for "
-       "camera vignetting and exposure/white-balance changes. Uncheck for "
-       "faster training."),
-    JA("画像ごとの色のばらつきを PPISP で補正します。レンズの周辺減光や、"
-       "露出・ホワイトバランスの変化に向きます。外すと学習が速くなります。"),
-    ZH_HANS("用 PPISP 校正各张图像之间的颜色差异。适合镜头暗角以及曝光／白平衡"
-            "的变化。取消勾选可让训练更快。"),
-    ZH_HANT("用 PPISP 校正各張影像之間的顏色差異。適合鏡頭暗角以及曝光／白平衡"
-            "的變化。取消勾選可讓訓練更快。"),
-    KO("PPISP로 이미지 간 색 편차를 보정합니다. 렌즈 비네팅과 노출·화이트밸런스 "
-       "변화에 알맞습니다. 체크를 해제하면 학습이 더 빨라집니다."),
-    DE("Farbschwankungen zwischen den Bildern mit PPISP ausgleichen. Passend "
-       "bei Vignettierung und wechselnder Belichtung oder Weißabgleich. "
-       "Abgeschaltet trainiert es schneller."),
-    FR("Corriger les écarts de couleur entre les images avec PPISP. Adapté au "
-       "vignetage et aux changements d'exposition ou de balance des blancs. "
-       "Décoché, l'entraînement est plus rapide."),
-    ES("Corregir la variación de color entre imágenes con PPISP. Adecuado "
-       "para el viñeteo y los cambios de exposición o balance de blancos. Sin "
-       "marcar, el entrenamiento es más rápido."),
-    PT("Corrigir a variação de cor entre as imagens com PPISP. Adequado para "
-       "vinhetagem e mudanças de exposição ou balanço de branco. Desmarcado, "
-       "o treinamento fica mais rápido."),
-    IT("Correggere la variazione di colore tra le immagini con PPISP. Adatto "
-       "alla vignettatura e ai cambi di esposizione o bilanciamento del "
-       "bianco. Deselezionato, l'addestramento è più rapido."),
-    NL("Kleurverschillen tussen de beelden corrigeren met PPISP. Geschikt bij "
-       "vignettering en wisselende belichting of witbalans. Uitgevinkt traint "
-       "sneller."),
-    RU("Выравнивать различия цвета между снимками с помощью PPISP. Подходит "
-       "при виньетировании и изменениях экспозиции или баланса белого. Без "
-       "флажка обучение быстрее."),
-    TR("Görüntüler arasındaki renk farkını PPISP ile düzeltir. Vinyetleme ve "
-       "pozlama / beyaz dengesi değişimleri için uygundur. İşareti kaldırmak "
-       "eğitimi hızlandırır."));
+    EN("Use PPISP to correct color variation across images. Suitable for camera vignetting and exposure/white-balance changes. Uncheck for faster training."),
+    JA("画像ごとの色のばらつきを PPISP で補正します。レンズの周辺減光や、露出・ホワイトバランスの変化に向きます。外すと学習が速くなります。"),
+    ZH_HANS("用 PPISP 校正各张图像之间的颜色差异。适合镜头暗角以及曝光／白平衡的变化。取消勾选可让训练更快。"),
+    ZH_HANT("用 PPISP 校正各張影像之間的顏色差異。適合鏡頭暗角以及曝光／白平衡的變化。取消勾選可讓訓練更快。"),
+    KO("PPISP로 이미지 간 색 편차를 보정합니다. 렌즈 비네팅과 노출·화이트밸런스 변화에 알맞습니다. 체크를 해제하면 학습이 더 빨라집니다."),
+    DE("Farbschwankungen zwischen den Bildern mit PPISP ausgleichen. Passend bei Vignettierung und wechselnder Belichtung oder Weißabgleich. Abgeschaltet trainiert es schneller."),
+    FR("Corriger les écarts de couleur entre les images avec PPISP. Adapté au vignetage et aux changements d'exposition ou de balance des blancs. Décoché, l'entraînement est plus rapide."),
+    ES("Corregir la variación de color entre imágenes con PPISP.\n- Adecuado para el viñeteo y los cambios de exposición o balance de blancos.\n- Sin marcar, el entrenamiento es más rápido."),
+    PT("Corrigir a variação de cor entre as imagens com PPISP. Adequado para vinhetagem e mudanças de exposição ou balanço de branco. Desmarcado, o treinamento fica mais rápido."),
+    IT("Correggere la variazione di colore tra le immagini con PPISP.\n- Adatto alla vignettatura e ai cambi di esposizione o bilanciamento del bianco.\n- Deselezionato, l'addestramento è più rapido."),
+    NL("Kleurverschillen tussen de beelden corrigeren met PPISP. Geschikt bij vignettering en wisselende belichting of witbalans. Uitgevinkt traint sneller."),
+    RU("Выравнивать различия цвета между снимками с помощью PPISP. Подходит при виньетировании и изменениях экспозиции или баланса белого. Без флажка обучение быстрее."),
+    TR("Görüntüler arasındaki renk farkını PPISP ile düzeltir. Vinyetleme ve pozlama / beyaz dengesi değişimleri için uygundur. İşareti kaldırmak eğitimi hızlandırır."));
 
 SS_MSG(opt_distraction_warn,
-    EN("Only enable distractor robustness for captures where people, vehicles "
-       "or anything else moves between the photos and are not masked. On a "
-       "clean capture it costs detail and gains nothing."),
-    JA("「写り込みへの強さ」は、写真の間で人や車などが動き、それがマスクで"
-       "除かれていない撮影のときだけ有効にしてください。きれいな撮影では、"
-       "細部が失われるだけで効果はありません。"),
-    ZH_HANS("只有当照片之间有行人、车辆等在移动，而且没有被蒙版遮住时，才开启"
-            "“干扰物鲁棒性”。拍摄本身干净时，它只会损失细节而没有好处。"),
-    ZH_HANT("只有當相片之間有行人、車輛等在移動，而且沒有被遮罩擋住時，才開啟"
-            "「干擾物穩健度」。拍攝本身乾淨時，它只會損失細節而沒有好處。"),
-    KO("사진 사이에 사람이나 차량 등이 움직이고 그것이 마스크로 가려져 있지 "
-       "않은 촬영에서만 방해물 견고성을 켜세요. 깨끗한 촬영에서는 디테일만 "
-       "잃고 얻는 것이 없습니다."),
-    DE("\"Robustheit gegen Störobjekte\" nur für Aufnahmen einschalten, in "
-       "denen sich Personen, Fahrzeuge oder anderes zwischen den Fotos "
-       "bewegen und nicht maskiert sind. Bei einer sauberen Aufnahme kostet "
-       "es Details und bringt nichts."),
-    FR("N'activez « Robustesse aux intrus » que pour les prises de vue où des "
-       "passants, des véhicules ou autre chose bougent d'une photo à l'autre "
-       "sans être masqués. Sur une prise de vue propre, cela coûte du détail "
-       "sans rien apporter."),
-    ES("Activa «Robustez ante elementos molestos» solo en capturas donde "
-       "personas, coches u otra cosa se mueven entre las fotos y no están "
-       "enmascarados. En una captura limpia cuesta detalle y no aporta nada."),
-    PT("Ative «Robustez a elementos indesejados» apenas em capturas em que "
-       "pessoas, veículos ou outra coisa se movem entre as fotos e não estão "
-       "mascarados. Em uma captura limpa, custa detalhe e não traz nada."),
-    IT("Attiva «Robustezza agli elementi di disturbo» solo per riprese in cui "
-       "persone, veicoli o altro si muovono da una foto all'altra e non sono "
-       "mascherati. Su una ripresa pulita costa dettaglio e non porta nulla."),
-    NL("Zet \"Bestandheid tegen stoorelementen\" alleen aan bij opnamen waarin "
-       "mensen, voertuigen of iets anders tussen de foto's beweegt en niet "
-       "gemaskeerd is. Bij een schone opname kost het detail en levert het "
-       "niets op."),
-    RU("Включайте «Устойчивость к помехам» только для съёмок, где между "
-       "снимками движутся люди, машины или что-то ещё и они не скрыты маской. "
-       "На чистой съёмке это лишь снижает детализацию и ничего не даёт."),
-    TR("\"İstenmeyen nesnelere dayanıklılık\" seçeneğini yalnızca fotoğraflar "
-       "arasında insanların, araçların ya da başka bir şeyin hareket ettiği "
-       "ve maskelenmediği çekimlerde açın. Temiz bir çekimde ayrıntı "
-       "kaybettirir, karşılığında bir şey vermez."));
+    EN("Enable only for unmasked moving objects. On a clean capture, this reduces detail without benefit."),
+    JA("マスクされていない動く対象がある場合だけ有効にしてください。動くものがない撮影では詳細が失われ、利点がありません。"),
+    ZH_HANS("仅在有未遮罩的移动对象时启用。干净的拍摄会白白损失细节。"),
+    ZH_HANT("僅在有未遮罩的移動對象時啟用。乾淨的拍攝會白白損失細節。"),
+    KO("마스크되지 않은 움직이는 대상이 있을 때만 켜세요. 깨끗한 촬영에서는 이점 없이 세부만 줄어듭니다."),
+    DE("Nur bei unmaskierten bewegten Objekten aktivieren. Bei sauberen Aufnahmen gehen ohne Nutzen Details verloren."),
+    FR("Activer seulement pour des objets mobiles non masqués. Sinon, cela réduit les détails sans bénéfice."),
+    ES("Activa solo si hay objetos móviles sin máscara. En capturas limpias reduce el detalle sin aportar mejoras."),
+    PT("Ative só para objetos em movimento sem máscara. Em capturas limpas reduz o detalhe sem benefício."),
+    IT("Attiva solo per oggetti in movimento senza maschera. Su riprese pulite riduce i dettagli senza vantaggi."),
+    NL("Alleen inschakelen bij ongemaskeerde bewegende objecten. Bij schone opnamen gaat detail verloren zonder voordeel."),
+    RU("Включайте только для движущихся объектов без маски. На чистой съёмке это лишь снижает детализацию."),
+    TR("Yalnız maskelenmemiş hareketli nesneler için açın. Temiz çekimde yarar sağlamadan ayrıntıyı azaltır."));
 
 // ---- controls ----
 SS_MSG(training_complete,
@@ -2492,41 +2207,19 @@ SS_MSG(stop_without_saving,
     TR("Kaydetmeden durdur"));
 
 SS_MSG(stop_without_saving_help,
-    EN("End the run without writing anything else to disk: what stays in the "
-       "output folder is what the last automatic save left there. The result "
-       "is still loaded for viewing."),
-    JA("ディスクには何も書き足さずに実行を終了します。出力フォルダに残るのは"
-       "直前の自動保存までです。結果は表示用に読み込んだままです。"),
-    ZH_HANS("结束这次训练，不再往磁盘写任何东西：输出文件夹里留下的仍是上一次"
-            "自动保存的内容。结果仍留在内存中以便查看。"),
-    ZH_HANT("結束這次訓練，不再往磁碟寫任何東西：輸出資料夾裡留下的仍是上一次"
-            "自動儲存的內容。結果仍留在記憶體中以便檢視。"),
-    KO("디스크에 더 쓰지 않고 실행을 끝냅니다. 출력 폴더에 남는 것은 직전 자동 "
-       "저장까지입니다. 결과는 볼 수 있도록 그대로 둡니다."),
-    DE("Beendet den Lauf, ohne noch etwas auf die Festplatte zu schreiben: im "
-       "Ausgabeordner bleibt stehen, was die letzte automatische Speicherung "
-       "dort gelassen hat. Das Ergebnis bleibt zum Betrachten geladen."),
-    FR("Termine l'exécution sans plus rien écrire sur le disque : ce qui reste "
-       "dans le dossier de sortie est ce que la dernière sauvegarde "
-       "automatique y a laissé. Le résultat reste chargé pour être consulté."),
-    ES("Termina la ejecución sin escribir nada más en el disco: en la carpeta "
-       "de salida queda lo que dejó el último guardado automático. El "
-       "resultado sigue cargado para verlo."),
-    PT("Termina a execução sem escrever mais nada no disco: na pasta de saída "
-       "fica o que o último salvamento automático deixou. O resultado "
-       "continua carregado para visualização."),
-    IT("Termina l'esecuzione senza scrivere altro su disco: nella cartella di "
-       "uscita resta quello che ha lasciato l'ultimo salvataggio automatico. "
-       "Il risultato resta caricato per guardarlo."),
-    NL("Beëindigt de run zonder nog iets naar schijf te schrijven: in de "
-       "uitvoermap blijft staan wat de laatste automatische opslag daar "
-       "achterliet. Het resultaat blijft geladen om te bekijken."),
-    RU("Завершает прогон, ничего больше не записывая на диск: в папке вывода "
-       "останется то, что оставило последнее автоматическое сохранение. "
-       "Результат остаётся загруженным для просмотра."),
-    TR("Diske başka bir şey yazmadan çalışmayı bitirir: çıktı klasöründe son "
-       "otomatik kaydın bıraktığı şey kalır. Sonuç görüntülemek için yüklü "
-       "kalır."));
+    EN("End the run without writing anything else to disk: what stays in the output folder is what the last automatic save left there. The result is still loaded for viewing."),
+    JA("ディスクには何も書き足さずに実行を終了します。出力フォルダに残るのは直前の自動保存までです。結果は表示用に読み込んだままです。"),
+    ZH_HANS("结束这次训练，不再往磁盘写任何东西：输出文件夹里留下的仍是上一次自动保存的内容。结果仍留在内存中以便查看。"),
+    ZH_HANT("結束這次訓練，不再往磁碟寫任何東西：輸出資料夾裡留下的仍是上一次自動儲存的內容。結果仍留在記憶體中以便檢視。"),
+    KO("디스크에 더 쓰지 않고 실행을 끝냅니다. 출력 폴더에 남는 것은 직전 자동 저장까지입니다. 결과는 볼 수 있도록 그대로 둡니다."),
+    DE("Beendet ohne weitere Speicherung. Auf der Platte bleibt der letzte automatische Stand; das Ergebnis bleibt zur Ansicht geladen."),
+    FR("Arrête sans sauvegarde supplémentaire. Le disque garde la dernière sauvegarde automatique ; le résultat reste chargé."),
+    ES("Termina la ejecución sin escribir nada más en el disco: en la carpeta de salida queda lo que dejó el último guardado automático. El resultado sigue cargado para verlo."),
+    PT("Termina a execução sem escrever mais nada no disco: na pasta de saída fica o que o último salvamento automático deixou. O resultado continua carregado para visualização."),
+    IT("Termina senza altri salvataggi. Su disco resta l’ultimo salvataggio automatico; il risultato rimane caricato."),
+    NL("Stopt zonder verder opslaan. Op schijf blijft de laatste automatische opslag; het resultaat blijft geladen."),
+    RU("Завершает без новой записи. На диске остаётся последнее автосохранение; результат остаётся загруженным для просмотра."),
+    TR("Diske başka bir şey yazmadan çalışmayı bitirir: çıktı klasöründe son otomatik kaydın bıraktığı şey kalır. Sonuç görüntülemek için yüklü kalır."));
 
 SS_MSG(stop_and_save,
     EN("Stop and Save"),  JA("停止して保存"),   ZH_HANS("停止并保存"), ZH_HANT("停止並儲存"),
@@ -2542,19 +2235,19 @@ SS_MSG(stopping,
     NL("Bezig met stoppen…"), RU("Останавливается…"), TR("Durduruluyor…"));
 
 SS_MSG(stop_and_save_help,
-    EN("Finish the current step, save a checkpoint, and keep the result loaded for viewing. A run stopped before its last step saves everything needed to continue it later with File > Resume Training."),
-    JA("いまのステップを終えてチェックポイントを保存し、結果は表示用に読み込んだままにします。最後のステップ前に停止した学習は、後で「ファイル > 学習を再開」で続けるのに必要なものをすべて保存します。"),
-    ZH_HANS("完成当前这一步，保存一个检查点，并把结果留在内存中以便查看。在最后一步之前停止的运行会保存日后通过“文件 > 继续训练”继续所需的全部内容。"),
-    ZH_HANT("完成目前這一步，儲存一個檢查點，並把結果留在記憶體中以便檢視。在最後一步之前停止的執行會儲存日後透過「檔案 > 繼續訓練」繼續所需的全部內容。"),
-    KO("현재 단계를 마치고 체크포인트를 저장한 뒤, 결과는 볼 수 있도록 그대로 둡니다. 마지막 단계 전에 중지한 실행은 나중에 '파일 > 학습 재개'로 이어 가는 데 필요한 모든 것을 저장합니다."),
-    DE("Den laufenden Schritt zu Ende bringen, einen Prüfpunkt speichern und das Ergebnis zum Betrachten geladen lassen. Ein vor dem letzten Schritt gestopptes Training speichert alles, um es später mit Datei > Training fortsetzen weiterzuführen."),
-    FR("Terminer l'étape en cours, enregistrer un point de sauvegarde et garder le résultat chargé pour le consulter. Un entraînement arrêté avant sa dernière étape enregistre tout le nécessaire pour le reprendre plus tard avec Fichier > Reprendre l'entraînement."),
-    ES("Terminar el paso actual, guardar un punto de control y dejar el resultado cargado para verlo. Un entrenamiento detenido antes de su último paso guarda todo lo necesario para continuarlo después con Archivo > Reanudar entrenamiento."),
-    PT("Terminar o passo atual, salvar um ponto de verificação e deixar o resultado carregado para visualização. Um treinamento parado antes do último passo salva tudo o que é preciso para continuá-lo depois com Arquivo > Retomar treinamento."),
-    IT("Terminare il passo in corso, salvare un punto di controllo e lasciare il risultato caricato per la visualizzazione. Un addestramento fermato prima dell'ultimo passo salva tutto il necessario per riprenderlo poi con File > Riprendi addestramento."),
-    NL("De huidige stap afmaken, een checkpoint opslaan en het resultaat geladen houden om te bekijken. Een training die vóór de laatste stap stopt, bewaart alles om later verder te gaan met Bestand > Training hervatten."),
-    RU("Завершить текущий шаг, сохранить контрольную точку и оставить результат загруженным для просмотра. Обучение, остановленное до последнего шага, сохраняет всё нужное, чтобы позже продолжить его через «Файл > Продолжить обучение»."),
-    TR("Geçerli adımı bitir, bir denetim noktası kaydet ve sonucu görüntülemek için yüklü tut. Son adımından önce durdurulan bir eğitim, daha sonra Dosya > Eğitime devam et ile sürdürmek için gereken her şeyi kaydeder."));
+    EN("Finishes this step, saves a checkpoint and keeps the result loaded.\nAn unfinished run can resume later with File > Resume Training."),
+    JA("このステップを終えて保存し、結果を読み込んだままにします。\n未完了の実行はファイルの「学習を再開」から続行できます。"),
+    ZH_HANS("完成当前步骤、保存检查点并保留已加载的结果。\n未完成的运行可从“文件 > 恢复训练”继续。"),
+    ZH_HANT("完成目前步驟、儲存檢查點並保留已載入的結果。\n未完成的執行可從「檔案 > 繼續訓練」繼續。"),
+    KO("현재 단계를 마치고 체크포인트를 저장하며 결과를 유지합니다.\n미완료 실행은 파일 > 학습 재개에서 이어갈 수 있습니다."),
+    DE("Beendet den Schritt, speichert einen Checkpoint und lässt das Ergebnis geladen.\nUnfertige Läufe später über Datei > Training fortsetzen weiterführen."),
+    FR("Termine l’étape, sauvegarde un point de contrôle et garde le résultat chargé.\nReprendre une exécution inachevée via Fichier > Reprendre l’entraînement."),
+    ES("Termina el paso, guarda un punto de control y mantiene el resultado cargado.\nContinúa una ejecución incompleta con Archivo > Reanudar entrenamiento."),
+    PT("Conclui o passo, guarda um checkpoint e mantém o resultado carregado.\nRetome execuções incompletas em Ficheiro > Retomar treino."),
+    IT("Termina il passo, salva un checkpoint e mantiene il risultato caricato.\nRiprendi una sessione incompleta da File > Riprendi addestramento."),
+    NL("Rondt de stap af, slaat een checkpoint op en houdt het resultaat geladen.\nHervat een onvoltooide run via Bestand > Training hervatten."),
+    RU("Завершает шаг, сохраняет контрольную точку и оставляет результат загруженным.\nНезавершённый запуск можно продолжить: Файл > Продолжить обучение."),
+    TR("Adımı bitirir, kontrol noktası kaydeder ve sonucu yüklü tutar.\nBitmemiş çalışmayı Dosya > Eğitime Devam Et ile sürdürebilirsiniz."));
 
 SS_MSG(status_step,
     EN("step {0} / {1}  ({2}%)"), JA("ステップ {0} / {1}  ({2}%)"),
@@ -2566,49 +2259,49 @@ SS_MSG(status_step,
     TR("adım {0} / {1}  (%{2})"));
 
 SS_MSG(status_rate,
-    EN("{0} ms/step   elapsed {1}   ETA {2}   splats: {3}"),
-    JA("{0} ms/ステップ   経過 {1}   残り {2}   スプラット: {3}"),
-    ZH_HANS("{0} 毫秒/步   已用 {1}   剩余 {2}   泼溅数：{3}"),
-    ZH_HANT("{0} 毫秒/步   已用 {1}   剩餘 {2}   潑濺數：{3}"),
-    KO("{0} ms/단계   경과 {1}   남은 시간 {2}   스플랫: {3}"),
-    DE("{0} ms/Schritt   Laufzeit {1}   Restzeit {2}   Splats: {3}"),
-    FR("{0} ms/étape   écoulé {1}   reste {2}   splats : {3}"),
-    ES("{0} ms/paso   lleva {1}   faltan {2}   splats: {3}"),
-    PT("{0} ms/passo   decorrido {1}   faltam {2}   splats: {3}"),
-    IT("{0} ms/passo   trascorso {1}   mancano {2}   splat: {3}"),
-    NL("{0} ms/stap   verstreken {1}   nog {2}   splats: {3}"),
-    RU("{0} мс/шаг   прошло {1}   осталось {2}   сплатов: {3}"),
-    TR("{0} ms/adım   geçen {1}   kalan {2}   splat: {3}"));
+    EN("{0} ms/step   {1}   splats: {2}"),
+    JA("{0} ms/ステップ   {1}   スプラット: {2}"),
+    ZH_HANS("{0} 毫秒/步   {1}   泼溅数：{2}"),
+    ZH_HANT("{0} 毫秒/步   {1}   潑濺數：{2}"),
+    KO("{0} ms/단계   {1}   스플랫: {2}"),
+    DE("{0} ms/Schritt   {1}   Splats: {2}"),
+    FR("{0} ms/étape   {1}   splats : {2}"),
+    ES("{0} ms/paso   {1}   splats: {2}"),
+    PT("{0} ms/passo   {1}   splats: {2}"),
+    IT("{0} ms/passo   {1}   splat: {2}"),
+    NL("{0} ms/stap   {1}   splats: {2}"),
+    RU("{0} мс/шаг   {1}   сплатов: {2}"),
+    TR("{0} ms/adım   {1}   splat: {2}"));
 
 SS_MSG(status_rate_paused,
-    EN("[paused]  {0} ms/step   elapsed {1}   ETA {2}   splats: {3}"),
-    JA("［一時停止］  {0} ms/ステップ   経過 {1}   残り {2}   スプラット: {3}"),
-    ZH_HANS("［已暂停］  {0} 毫秒/步   已用 {1}   剩余 {2}   泼溅数：{3}"),
-    ZH_HANT("［已暫停］  {0} 毫秒/步   已用 {1}   剩餘 {2}   潑濺數：{3}"),
-    KO("[일시 정지]  {0} ms/단계   경과 {1}   남은 시간 {2}   스플랫: {3}"),
-    DE("[pausiert]  {0} ms/Schritt   Laufzeit {1}   Restzeit {2}   Splats: {3}"),
-    FR("[en pause]  {0} ms/étape   écoulé {1}   reste {2}   splats : {3}"),
-    ES("[en pausa]  {0} ms/paso   lleva {1}   faltan {2}   splats: {3}"),
-    PT("[pausado]  {0} ms/passo   decorrido {1}   faltam {2}   splats: {3}"),
-    IT("[in pausa]  {0} ms/passo   trascorso {1}   mancano {2}   splat: {3}"),
-    NL("[gepauzeerd]  {0} ms/stap   verstreken {1}   nog {2}   splats: {3}"),
-    RU("[пауза]  {0} мс/шаг   прошло {1}   осталось {2}   сплатов: {3}"),
-    TR("[duraklatıldı]  {0} ms/adım   geçen {1}   kalan {2}   splat: {3}"));
+    EN("[paused]  {0} ms/step   {1}   splats: {2}"),
+    JA("［一時停止］  {0} ms/ステップ   {1}   スプラット: {2}"),
+    ZH_HANS("［已暂停］  {0} 毫秒/步   {1}   泼溅数：{2}"),
+    ZH_HANT("［已暫停］  {0} 毫秒/步   {1}   潑濺數：{2}"),
+    KO("[일시 정지]  {0} ms/단계   {1}   스플랫: {2}"),
+    DE("[pausiert]  {0} ms/Schritt   {1}   Splats: {2}"),
+    FR("[en pause]  {0} ms/étape   {1}   splats : {2}"),
+    ES("[en pausa]  {0} ms/paso   {1}   splats: {2}"),
+    PT("[pausado]  {0} ms/passo   {1}   splats: {2}"),
+    IT("[in pausa]  {0} ms/passo   {1}   splat: {2}"),
+    NL("[gepauzeerd]  {0} ms/stap   {1}   splats: {2}"),
+    RU("[пауза]  {0} мс/шаг   {1}   сплатов: {2}"),
+    TR("[duraklatıldı]  {0} ms/adım   {1}   splat: {2}"));
 
 SS_MSG(status_done_steps,
-    EN("done ({0} steps in {1})"),
-    JA("完了（{0} ステップ、所要 {1}）"),
-    ZH_HANS("完成（{0} 步，用时 {1}）"),
-    ZH_HANT("完成（{0} 步，用時 {1}）"),
-    KO("완료({0} 단계, {1} 소요)"),
-    DE("fertig ({0} Schritte in {1})"),
-    FR("terminé ({0} étapes en {1})"),
-    ES("terminado ({0} pasos en {1})"),
-    PT("concluído ({0} passos em {1})"),
-    IT("completato ({0} passi in {1})"),
-    NL("klaar ({0} stappen in {1})"),
-    RU("готово (шагов: {0}, время: {1})"),
-    TR("bitti ({0} adım, {1})"));
+    EN("done ({0} steps)"),
+    JA("完了（{0} ステップ）"),
+    ZH_HANS("完成（{0} 步）"),
+    ZH_HANT("完成（{0} 步）"),
+    KO("완료({0} 단계)"),
+    DE("fertig ({0} Schritte)"),
+    FR("terminé ({0} étapes)"),
+    ES("terminado ({0} pasos)"),
+    PT("concluído ({0} passos)"),
+    IT("completato ({0} passi)"),
+    NL("klaar ({0} stappen)"),
+    RU("готово (шагов: {0})"),
+    TR("bitti ({0} adım)"));
 
 SS_MSG(status_explore,
     EN("explore the result in the viewport above"),
@@ -2711,6 +2404,36 @@ SS_MSG(status_metrics,
     NL("splats: {0}   psnr: {1}   ssim: {2}   verlies: {3}"),
     RU("сплатов: {0}   psnr: {1}   ssim: {2}   потери: {3}"),
     TR("splat: {0}   psnr: {1}   ssim: {2}   kayıp: {3}"));
+
+SS_MSG(status_val_metrics,
+    EN("val psnr: {0} dB   val ssim: {1}   best: {2} dB (step {3})"),
+    JA("検証 psnr: {0} dB   検証 ssim: {1}   最良: {2} dB (ステップ {3})"),
+    ZH_HANS("验证 psnr: {0} dB   验证 ssim: {1}   最佳: {2} dB (步 {3})"),
+    ZH_HANT("驗證 psnr: {0} dB   驗證 ssim: {1}   最佳: {2} dB (步 {3})"),
+    KO("검증 psnr: {0} dB   검증 ssim: {1}   최고: {2} dB (스텝 {3})"),
+    DE("Val-PSNR: {0} dB   Val-SSIM: {1}   Bestwert: {2} dB (Schritt {3})"),
+    FR("psnr val : {0} dB   ssim val : {1}   meilleur : {2} dB (étape {3})"),
+    ES("psnr val: {0} dB   ssim val: {1}   mejor: {2} dB (paso {3})"),
+    PT("psnr val: {0} dB   ssim val: {1}   melhor: {2} dB (passo {3})"),
+    IT("psnr val: {0} dB   ssim val: {1}   migliore: {2} dB (passo {3})"),
+    NL("val psnr: {0} dB   val ssim: {1}   beste: {2} dB (stap {3})"),
+    RU("пров. psnr: {0} дБ   пров. ssim: {1}   лучший: {2} дБ (шаг {3})"),
+    TR("doğr. psnr: {0} dB   doğr. ssim: {1}   en iyi: {2} dB (adım {3})"));
+
+SS_MSG(status_early_stopped,
+    EN("Early stop -- step: {0}   best validation step: {1}"),
+    JA("早期終了 -- ステップ: {0}   最良検証ステップ: {1}"),
+    ZH_HANS("早停 —— 步数：{0}   最佳验证步数：{1}"),
+    ZH_HANT("早停 —— 步數：{0}   最佳驗證步數：{1}"),
+    KO("조기 종료 -- 스텝: {0}   최고 검증 스텝: {1}"),
+    DE("Frühstopp -- Schritt: {0}   bester Validierungsschritt: {1}"),
+    FR("Arrêt anticipé -- étape : {0}   meilleure validation : {1}"),
+    ES("Parada temprana -- paso: {0}   mejor validación: {1}"),
+    PT("Parada antecipada -- passo: {0}   melhor validação: {1}"),
+    IT("Stop anticipato -- passo: {0}   migliore validazione: {1}"),
+    NL("Vroegtijdig gestopt -- stap: {0}   beste validatiestap: {1}"),
+    RU("Ранняя остановка -- шаг: {0}   лучший шаг проверки: {1}"),
+    TR("Erken durdurma -- adım: {0}   en iyi doğrulama adımı: {1}"));
 
 SS_MSG(vram_help,
     EN("GPU memory (GiB): used by this process / total in use system-wide / "
@@ -2869,12 +2592,12 @@ SS_MSG(vram_cat_splat,
     DE("Splats"), FR("Splats"), ES("Splats"), PT("Splats"), IT("Splat"),
     NL("Splats"), RU("Сплаты"), TR("Splat'ler"));
 
-SS_MSG(vram_cat_splat_x_img,
-    EN("Splats × images"), JA("スプラット × 画像"), ZH_HANS("泼溅 × 图像"),
-    ZH_HANT("潑濺 × 影像"), KO("스플랫 × 이미지"), DE("Splats × Bilder"),
-    FR("Splats × images"), ES("Splats × imágenes"), PT("Splats × imagens"),
-    IT("Splat × immagini"), NL("Splats × beelden"), RU("Сплаты × изображения"),
-    TR("Splat × görüntü"));
+SS_MSG(vram_cat_splat_x_pix,
+    EN("Splats × pixels"), JA("スプラット × 画素"), ZH_HANS("泼溅 × 像素"),
+    ZH_HANT("潑濺 × 像素"), KO("스플랫 × 픽셀"), DE("Splats × Pixel"),
+    FR("Splats × pixels"), ES("Splats × píxeles"), PT("Splats × pixels"),
+    IT("Splat × pixel"), NL("Splats × pixels"), RU("Сплаты × пиксели"),
+    TR("Splat × piksel"));
 
 SS_MSG(vram_cat_image,
     EN("Images"), JA("画像"), ZH_HANS("图像"), ZH_HANT("影像"), KO("이미지"),
@@ -2910,6 +2633,730 @@ SS_MSG(vram_cat_unpooled,
     FR("Backend et transfert"), ES("Backend y transferencia"),
     PT("Backend e transferência"), IT("Backend e trasferimento"),
     NL("Backend en staging"), RU("Бэкенд и передача"), TR("Arka uç ve aktarım"));
+
+// ===========================================================================
+// Step timing breakdown
+// ===========================================================================
+
+SS_MSG(timing_details,
+    EN("details"),
+    JA("詳細"),
+    ZH_HANS("详情"),
+    ZH_HANT("詳情"),
+    KO("자세히"),
+    DE("Details"),
+    FR("détails"),
+    ES("detalles"),
+    PT("detalhes"),
+    IT("dettagli"),
+    NL("details"),
+    RU("подробнее"),
+    TR("ayrıntılar"));
+
+SS_MSG(timing_title,
+    EN("Where the time goes"),
+    JA("時間の内訳"),
+    ZH_HANS("时间花在哪里"),
+    ZH_HANT("時間花在哪裡"),
+    KO("시간이 쓰이는 곳"),
+    DE("Wohin die Zeit geht"),
+    FR("Où passe le temps"),
+    ES("En qué se va el tiempo"),
+    PT("Para onde vai o tempo"),
+    IT("Dove va il tempo"),
+    NL("Waar de tijd heen gaat"),
+    RU("На что уходит время"),
+    TR("Zaman nereye gidiyor"));
+
+SS_MSG(timing_step_total,
+    EN("Average step: {0} ms   Steps averaged: {1}"),
+    JA("平均ステップ: {0} ms   平均したステップ数: {1}"),
+    ZH_HANS("平均每步：{0} 毫秒   平均步数：{1}"),
+    ZH_HANT("平均每步：{0} 毫秒   平均步數：{1}"),
+    KO("평균 단계: {0} ms   평균한 단계 수: {1}"),
+    DE("Mittlerer Schritt: {0} ms   Gemittelte Schritte: {1}"),
+    FR("Étape moyenne : {0} ms   Étapes moyennées : {1}"),
+    ES("Paso medio: {0} ms   Pasos promediados: {1}"),
+    PT("Passo médio: {0} ms   Passos na média: {1}"),
+    IT("Passo medio: {0} ms   Passi mediati: {1}"),
+    NL("Gemiddelde stap: {0} ms   Stappen in het gemiddelde: {1}"),
+    RU("Средний шаг: {0} мс   Шагов в среднем: {1}"),
+    TR("Ortalama adım: {0} ms   Ortalaması alınan adım: {1}"));
+
+SS_MSG(timing_run_total,
+    EN("This run: {0}, measured so far, forecast for the rest"),
+    JA("この学習: {0}（ここまでは実測、残りは予測）"),
+    ZH_HANS("本次训练：{0}（已完成部分为实测，其余为预测）"),
+    ZH_HANT("本次訓練：{0}（已完成部分為實測，其餘為預測）"),
+    KO("이 학습: {0} (지금까지는 측정값, 나머지는 예측값)"),
+    DE("Dieses Training: {0}, bisher gemessen, der Rest geschätzt"),
+    FR("Cet entraînement : {0}, mesuré jusqu'ici, prévu pour la suite"),
+    ES("Este entrenamiento: {0}, medido hasta ahora, previsto el resto"),
+    PT("Este treinamento: {0}, medido até agora, previsto o resto"),
+    IT("Questo addestramento: {0}, misurato finora, previsto il resto"),
+    NL("Deze training: {0}, tot nu toe gemeten, de rest voorspeld"),
+    RU("Это обучение: {0}, измерено до сих пор, остальное — прогноз"),
+    TR("Bu eğitim: {0}, şimdiye kadar ölçülen, kalanı tahmin"));
+
+SS_MSG(timing_mode_step,
+    EN("Per step"),
+    JA("1ステップあたり"),
+    ZH_HANS("每步"),
+    ZH_HANT("每步"),
+    KO("단계당"),
+    DE("Pro Schritt"),
+    FR("Par étape"),
+    ES("Por paso"),
+    PT("Por passo"),
+    IT("Per passo"),
+    NL("Per stap"),
+    RU("На шаг"),
+    TR("Adım başına"));
+
+SS_MSG(timing_mode_run,
+    EN("Whole run"),
+    JA("学習全体"),
+    ZH_HANS("整个训练"),
+    ZH_HANT("整個訓練"),
+    KO("전체 학습"),
+    DE("Ganzes Training"),
+    FR("Entraînement complet"),
+    ES("Entrenamiento completo"),
+    PT("Treinamento completo"),
+    IT("Addestramento completo"),
+    NL("Hele training"),
+    RU("Всё обучение"),
+    TR("Tüm eğitim"));
+
+SS_MSG(timing_view_lists,
+    EN("Lists"),
+    JA("リスト"),
+    ZH_HANS("列表"),
+    ZH_HANT("列表"),
+    KO("목록"),
+    DE("Listen"),
+    FR("Listes"),
+    ES("Listas"),
+    PT("Listas"),
+    IT("Elenchi"),
+    NL("Lijsten"),
+    RU("Списки"),
+    TR("Listeler"));
+
+SS_MSG(timing_view_grid,
+    EN("Grid"),
+    JA("グリッド"),
+    ZH_HANS("网格"),
+    ZH_HANT("網格"),
+    KO("격자"),
+    DE("Raster"),
+    FR("Grille"),
+    ES("Cuadrícula"),
+    PT("Grade"),
+    IT("Griglia"),
+    NL("Raster"),
+    RU("Сетка"),
+    TR("Izgara"));
+
+SS_MSG(timing_by_part,
+    EN("What it is for"),
+    JA("用途"),
+    ZH_HANS("用途"),
+    ZH_HANT("用途"),
+    KO("용도"),
+    DE("Wofür"),
+    FR("À quoi il sert"),
+    ES("Para qué"),
+    PT("Para quê"),
+    IT("A cosa serve"),
+    NL("Waarvoor"),
+    RU("На что"),
+    TR("Ne için"));
+
+SS_MSG(timing_by_scale,
+    EN("What it grows with"),
+    JA("何に比例するか"),
+    ZH_HANS("随什么增长"),
+    ZH_HANT("隨什麼增長"),
+    KO("무엇에 비례하는지"),
+    DE("Womit es wächst"),
+    FR("Ce qui le fait croître"),
+    ES("Con qué crece"),
+    PT("Com o que cresce"),
+    IT("Con cosa cresce"),
+    NL("Waarmee het groeit"),
+    RU("От чего растёт"),
+    TR("Neyle büyür"));
+
+SS_MSG(timing_waiting,
+    EN("Shown once the first steps have been timed."),
+    JA("最初のステップを計測すると表示されます。"),
+    ZH_HANS("计时完最初几步后显示。"),
+    ZH_HANT("計時完最初幾步後顯示。"),
+    KO("처음 몇 단계를 측정하면 표시됩니다."),
+    DE("Erscheint, sobald die ersten Schritte gemessen sind."),
+    FR("S'affiche dès que les premières étapes sont mesurées."),
+    ES("Aparece cuando se han medido los primeros pasos."),
+    PT("Aparece depois que os primeiros passos são medidos."),
+    IT("Compare dopo che i primi passi sono stati misurati."),
+    NL("Verschijnt zodra de eerste stappen gemeten zijn."),
+    RU("Появится, когда будут измерены первые шаги."),
+    TR("İlk adımlar ölçüldükten sonra görünür."));
+
+SS_MSG(timing_grid_hint,
+    EN("Row heights and column widths follow their share of the time."),
+    JA("行の高さと列の幅は時間の割合に比例します。"),
+    ZH_HANS("行高和列宽与其所占时间成正比。"),
+    ZH_HANT("列高與欄寬與其所占時間成正比。"),
+    KO("행 높이와 열 너비는 시간 비중에 비례합니다."),
+    DE("Zeilenhöhe und Spaltenbreite folgen ihrem Anteil an der Zeit."),
+    FR("La hauteur des lignes et la largeur des colonnes suivent leur part du temps."),
+    ES("La altura de las filas y el ancho de las columnas siguen su parte del tiempo."),
+    PT("A altura das linhas e a largura das colunas seguem sua parte do tempo."),
+    IT("Altezza delle righe e larghezza delle colonne seguono la loro quota di tempo."),
+    NL("Rijhoogte en kolombreedte volgen hun aandeel in de tijd."),
+    RU("Высота строк и ширина столбцов пропорциональны их доле времени."),
+    TR("Satır yükseklikleri ve sütun genişlikleri zaman paylarını izler."));
+
+SS_MSG(timing_click_hint,
+    EN("Click to pin this and switch views."),
+    JA("クリックすると固定して表示を切り替えられます。"),
+    ZH_HANS("点击可固定并切换视图。"),
+    ZH_HANT("點擊可固定並切換檢視。"),
+    KO("클릭하면 고정하고 보기를 바꿀 수 있습니다."),
+    DE("Klicken, um dies anzuheften und die Ansicht zu wechseln."),
+    FR("Cliquez pour l'épingler et changer de vue."),
+    ES("Haz clic para fijarlo y cambiar de vista."),
+    PT("Clique para fixar e trocar a visualização."),
+    IT("Fai clic per fissarlo e cambiare vista."),
+    NL("Klik om dit vast te zetten en van weergave te wisselen."),
+    RU("Нажмите, чтобы закрепить и переключить вид."),
+    TR("Sabitlemek ve görünümü değiştirmek için tıklayın."));
+
+SS_MSG(timing_part_render,
+    EN("Rendering"),
+    JA("レンダリング"),
+    ZH_HANS("渲染"),
+    ZH_HANT("渲染"),
+    KO("렌더링"),
+    DE("Rendern"),
+    FR("Rendu"),
+    ES("Renderizado"),
+    PT("Renderização"),
+    IT("Rendering"),
+    NL("Renderen"),
+    RU("Рендеринг"),
+    TR("İşleme"));
+
+SS_MSG(timing_part_backward,
+    EN("Backpropagation"),
+    JA("逆伝播"),
+    ZH_HANS("反向传播"),
+    ZH_HANT("反向傳播"),
+    KO("역전파"),
+    DE("Rückpropagation"),
+    FR("Rétropropagation"),
+    ES("Retropropagación"),
+    PT("Retropropagação"),
+    IT("Retropropagazione"),
+    NL("Terugpropagatie"),
+    RU("Обратное распространение"),
+    TR("Geri yayılım"));
+
+SS_MSG(timing_part_loss,
+    EN("Loss"),
+    JA("損失"),
+    ZH_HANS("损失"),
+    ZH_HANT("損失"),
+    KO("손실"),
+    DE("Verlust"),
+    FR("Perte"),
+    ES("Pérdida"),
+    PT("Perda"),
+    IT("Perdita"),
+    NL("Verlies"),
+    RU("Функция потерь"),
+    TR("Kayıp"));
+
+SS_MSG(timing_part_optimizer,
+    EN("Optimizer"),
+    JA("オプティマイザ"),
+    ZH_HANS("优化器"),
+    ZH_HANT("最佳化器"),
+    KO("옵티마이저"),
+    DE("Optimierer"),
+    FR("Optimiseur"),
+    ES("Optimizador"),
+    PT("Otimizador"),
+    IT("Ottimizzatore"),
+    NL("Optimizer"),
+    RU("Оптимизатор"),
+    TR("Optimize edici"));
+
+SS_MSG(timing_part_densify,
+    EN("Densification"),
+    JA("スプラット追加"),
+    ZH_HANS("增密"),
+    ZH_HANT("增密"),
+    KO("밀도화"),
+    DE("Verdichtung"),
+    FR("Densification"),
+    ES("Densificación"),
+    PT("Densificação"),
+    IT("Densificazione"),
+    NL("Verdichting"),
+    RU("Уплотнение"),
+    TR("Yoğunlaştırma"));
+
+SS_MSG(timing_part_calibration,
+    EN("Calibration correction"),
+    JA("キャリブレーション補正"),
+    ZH_HANS("标定校正"),
+    ZH_HANT("標定校正"),
+    KO("캘리브레이션 보정"),
+    DE("Kalibrierkorrektur"),
+    FR("Correction d'étalonnage"),
+    ES("Corrección de calibración"),
+    PT("Correção de calibração"),
+    IT("Correzione della calibrazione"),
+    NL("Kalibratiecorrectie"),
+    RU("Коррекция калибровки"),
+    TR("Kalibrasyon düzeltmesi"));
+
+SS_MSG(timing_part_geometry,
+    EN("Depth and normals"),
+    JA("深度と法線"),
+    ZH_HANS("深度与法线"),
+    ZH_HANT("深度與法線"),
+    KO("깊이와 법선"),
+    DE("Tiefe und Normalen"),
+    FR("Profondeur et normales"),
+    ES("Profundidad y normales"),
+    PT("Profundidade e normais"),
+    IT("Profondità e normali"),
+    NL("Diepte en normalen"),
+    RU("Глубина и нормали"),
+    TR("Derinlik ve normaller"));
+
+SS_MSG(timing_part_masks,
+    EN("Masks"),
+    JA("マスク"),
+    ZH_HANS("蒙版"),
+    ZH_HANT("遮罩"),
+    KO("마스크"),
+    DE("Masken"),
+    FR("Masques"),
+    ES("Máscaras"),
+    PT("Máscaras"),
+    IT("Maschere"),
+    NL("Maskers"),
+    RU("Маски"),
+    TR("Maskeler"));
+
+SS_MSG(timing_part_warp,
+    EN("Fisheye split"),
+    JA("魚眼の分割"),
+    ZH_HANS("鱼眼拆分"),
+    ZH_HANT("魚眼拆分"),
+    KO("어안 분할"),
+    DE("Fischaugen-Aufteilung"),
+    FR("Découpage du fisheye"),
+    ES("División del ojo de pez"),
+    PT("Divisão do olho de peixe"),
+    IT("Divisione del fisheye"),
+    NL("Fisheye-opsplitsing"),
+    RU("Разбиение фишая"),
+    TR("Balıkgözü bölme"));
+
+SS_MSG(timing_part_color_space,
+    EN("Color space"),
+    JA("色空間"),
+    ZH_HANS("色彩空间"),
+    ZH_HANT("色彩空間"),
+    KO("색 공간"),
+    DE("Farbraum"),
+    FR("Espace colorimétrique"),
+    ES("Espacio de color"),
+    PT("Espaço de cor"),
+    IT("Spazio colore"),
+    NL("Kleurruimte"),
+    RU("Цветовое пространство"),
+    TR("Renk uzayı"));
+
+SS_MSG(timing_part_background,
+    EN("Background"),
+    JA("背景"),
+    ZH_HANS("背景"),
+    ZH_HANT("背景"),
+    KO("배경"),
+    DE("Hintergrund"),
+    FR("Arrière-plan"),
+    ES("Fondo"),
+    PT("Fundo"),
+    IT("Sfondo"),
+    NL("Achtergrond"),
+    RU("Фон"),
+    TR("Arka plan"));
+
+SS_MSG(timing_part_regularizer,
+    EN("Regularizers"),
+    JA("正則化"),
+    ZH_HANS("正则化"),
+    ZH_HANT("正則化"),
+    KO("정규화"),
+    DE("Regularisierung"),
+    FR("Régularisations"),
+    ES("Regularizadores"),
+    PT("Regularizadores"),
+    IT("Regolarizzatori"),
+    NL("Regularisatie"),
+    RU("Регуляризаторы"),
+    TR("Düzenlileştirme"));
+
+SS_MSG(timing_part_unclassified,
+    EN("Unclassified kernels"),
+    JA("未分類のカーネル"),
+    ZH_HANS("未分类的内核"),
+    ZH_HANT("未分類的核心"),
+    KO("분류되지 않은 커널"),
+    DE("Nicht eingeordnete Kernels"),
+    FR("Noyaux non classés"),
+    ES("Kernels sin clasificar"),
+    PT("Kernels não classificados"),
+    IT("Kernel non classificati"),
+    NL("Niet-ingedeelde kernels"),
+    RU("Неклассифицированные ядра"),
+    TR("Sınıflandırılmamış çekirdekler"));
+
+SS_MSG(timing_part_loading,
+    EN("Image loading"),
+    JA("画像の読み込み"),
+    ZH_HANS("图像加载"),
+    ZH_HANT("影像載入"),
+    KO("이미지 불러오기"),
+    DE("Bilder laden"),
+    FR("Chargement des images"),
+    ES("Carga de imágenes"),
+    PT("Carregamento de imagens"),
+    IT("Caricamento immagini"),
+    NL("Beelden laden"),
+    RU("Загрузка изображений"),
+    TR("Görüntü yükleme"));
+
+SS_MSG(timing_part_saving,
+    EN("Checkpoints"),
+    JA("チェックポイント"),
+    ZH_HANS("检查点"),
+    ZH_HANT("檢查點"),
+    KO("체크포인트"),
+    DE("Checkpoints"),
+    FR("Points de sauvegarde"),
+    ES("Puntos de control"),
+    PT("Checkpoints"),
+    IT("Checkpoint"),
+    NL("Checkpoints"),
+    RU("Контрольные точки"),
+    TR("Kontrol noktaları"));
+
+SS_MSG(timing_part_validation,
+    EN("Validation"),
+    JA("検証"),
+    ZH_HANS("验证"),
+    ZH_HANT("驗證"),
+    KO("검증"),
+    DE("Validierung"),
+    FR("Validation"),
+    ES("Validación"),
+    PT("Validação"),
+    IT("Validazione"),
+    NL("Validatie"),
+    RU("Проверка"),
+    TR("Doğrulama"));
+
+SS_MSG(timing_unaccounted,
+    EN("Unaccounted"),
+    JA("未計上"),
+    ZH_HANS("未计入"),
+    ZH_HANT("未計入"),
+    KO("미집계"),
+    DE("Nicht zugeordnet"),
+    FR("Non attribué"),
+    ES("Sin asignar"),
+    PT("Não atribuído"),
+    IT("Non attribuito"),
+    NL("Niet toegewezen"),
+    RU("Неучтённое"),
+    TR("Hesaba katılmayan"));
+
+SS_MSG(timing_scale_splats_pixels,
+    EN("Splats × pixels"),
+    JA("スプラット × 画素"),
+    ZH_HANS("泼溅 × 像素"),
+    ZH_HANT("潑濺 × 像素"),
+    KO("스플랫 × 픽셀"),
+    DE("Splats × Pixel"),
+    FR("Splats × pixels"),
+    ES("Splats × píxeles"),
+    PT("Splats × pixels"),
+    IT("Splat × pixel"),
+    NL("Splats × pixels"),
+    RU("Сплаты × пиксели"),
+    TR("Splat × piksel"));
+
+SS_MSG(timing_scale_pixels,
+    EN("Pixels"),
+    JA("画素"),
+    ZH_HANS("像素"),
+    ZH_HANT("像素"),
+    KO("픽셀"),
+    DE("Pixel"),
+    FR("Pixels"),
+    ES("Píxeles"),
+    PT("Pixels"),
+    IT("Pixel"),
+    NL("Pixels"),
+    RU("Пиксели"),
+    TR("Pikseller"));
+
+SS_MSG(timing_scale_images,
+    EN("Training images"),
+    JA("学習画像の数"),
+    ZH_HANS("训练图像数"),
+    ZH_HANT("訓練影像數"),
+    KO("학습 이미지 수"),
+    DE("Trainingsbilder"),
+    FR("Images d'entraînement"),
+    ES("Imágenes de entrenamiento"),
+    PT("Imagens de treino"),
+    IT("Immagini di addestramento"),
+    NL("Trainingsbeelden"),
+    RU("Обучающие изображения"),
+    TR("Eğitim görüntüleri"));
+
+SS_MSG(timing_scale_fixed,
+    EN("Fixed"),
+    JA("一定"),
+    ZH_HANS("固定"),
+    ZH_HANT("固定"),
+    KO("고정"),
+    DE("Fest"),
+    FR("Fixe"),
+    ES("Fijo"),
+    PT("Fixo"),
+    IT("Fisso"),
+    NL("Vast"),
+    RU("Постоянное"),
+    TR("Sabit"));
+
+SS_MSG(timing_tips_title,
+    EN("Biggest savings"),
+    JA("大きく短縮できる方法"),
+    ZH_HANS("最能省时的方法"),
+    ZH_HANT("最能省時的方法"),
+    KO("가장 크게 줄이는 방법"),
+    DE("Größte Einsparungen"),
+    FR("Plus gros gains"),
+    ES("Mayores ahorros"),
+    PT("Maiores economias"),
+    IT("Risparmi maggiori"),
+    NL("Grootste besparingen"),
+    RU("Наибольшая экономия"),
+    TR("En büyük kazançlar"));
+
+SS_MSG(timing_tip_halve,
+    EN("Halve “{1}” in {2}: about {0}% less time"),
+    JA("{2}の「{1}」を半分に: 約 {0}% 短縮"),
+    ZH_HANS("将{2}中的“{1}”减半：约少用 {0}% 时间"),
+    ZH_HANT("將{2}中的「{1}」減半：約少用 {0}% 時間"),
+    KO("{2}의 '{1}'을(를) 절반으로: 시간 약 {0}% 단축"),
+    DE("„{1}“ in {2} halbieren: etwa {0} % weniger Zeit"),
+    FR("Diviser par deux « {1} » dans {2} : environ {0} % de temps en moins"),
+    ES("Reducir a la mitad «{1}» en {2}: un {0} % menos de tiempo aprox."),
+    PT("Reduzir pela metade “{1}” em {2}: cerca de {0}% menos tempo"),
+    IT("Dimezzare «{1}» in {2}: circa il {0}% di tempo in meno"),
+    NL("„{1}” halveren in {2}: ongeveer {0}% minder tijd"),
+    RU("Уменьшить вдвое «{1}» в разделе «{2}»: примерно на {0}% меньше времени"),
+    TR("{2} içinde “{1}” değerini yarıya indirin: yaklaşık %{0} daha az süre"));
+
+SS_MSG(timing_tip_off,
+    EN("Turn off “{1}” in {2}: about {0}% less time"),
+    JA("{2}の「{1}」をオフに: 約 {0}% 短縮"),
+    ZH_HANS("关闭{2}中的“{1}”：约少用 {0}% 时间"),
+    ZH_HANT("關閉{2}中的「{1}」：約少用 {0}% 時間"),
+    KO("{2}의 '{1}' 끄기: 시간 약 {0}% 단축"),
+    DE("„{1}“ in {2} ausschalten: etwa {0} % weniger Zeit"),
+    FR("Désactiver « {1} » dans {2} : environ {0} % de temps en moins"),
+    ES("Desactivar «{1}» en {2}: un {0} % menos de tiempo aprox."),
+    PT("Desativar “{1}” em {2}: cerca de {0}% menos tempo"),
+    IT("Disattivare «{1}» in {2}: circa il {0}% di tempo in meno"),
+    NL("„{1}” uitzetten in {2}: ongeveer {0}% minder tijd"),
+    RU("Отключить «{1}» в разделе «{2}»: примерно на {0}% меньше времени"),
+    TR("{2} içinde “{1}” seçeneğini kapatın: yaklaşık %{0} daha az süre"));
+
+SS_MSG(timing_tip_off_two,
+    EN("Turn off “{1}” and “{2}” in {3}: about {0}% less time"),
+    JA("{3}の「{1}」と「{2}」をオフに: 約 {0}% 短縮"),
+    ZH_HANS("关闭{3}中的“{1}”和“{2}”：约少用 {0}% 时间"),
+    ZH_HANT("關閉{3}中的「{1}」和「{2}」：約少用 {0}% 時間"),
+    KO("{3}의 '{1}', '{2}' 끄기: 시간 약 {0}% 단축"),
+    DE("„{1}“ und „{2}“ in {3} ausschalten: etwa {0} % weniger Zeit"),
+    FR("Désactiver « {1} » et « {2} » dans {3} : environ {0} % de temps en moins"),
+    ES("Desactivar «{1}» y «{2}» en {3}: un {0} % menos de tiempo aprox."),
+    PT("Desativar “{1}” e “{2}” em {3}: cerca de {0}% menos tempo"),
+    IT("Disattivare «{1}» e «{2}» in {3}: circa il {0}% di tempo in meno"),
+    NL("„{1}” en „{2}” uitzetten in {3}: ongeveer {0}% minder tijd"),
+    RU("Отключить «{1}» и «{2}» в разделе «{3}»: примерно на {0}% меньше времени"),
+    TR("{3} içinde “{1}” ve “{2}” seçeneklerini kapatın: yaklaşık %{0} daha az süre"));
+
+SS_MSG(timing_tip_set,
+    EN("Set “{1}” to “{2}” in {3}: about {0}% less time"),
+    JA("{3}の「{1}」を「{2}」に: 約 {0}% 短縮"),
+    ZH_HANS("将{3}中的“{1}”设为“{2}”：约少用 {0}% 时间"),
+    ZH_HANT("將{3}中的「{1}」設為「{2}」：約少用 {0}% 時間"),
+    KO("{3}의 '{1}'을(를) '{2}'(으)로: 시간 약 {0}% 단축"),
+    DE("„{1}“ in {3} auf „{2}“ stellen: etwa {0} % weniger Zeit"),
+    FR("Régler « {1} » sur « {2} » dans {3} : environ {0} % de temps en moins"),
+    ES("Poner «{1}» en «{2}» en {3}: un {0} % menos de tiempo aprox."),
+    PT("Definir “{1}” como “{2}” em {3}: cerca de {0}% menos tempo"),
+    IT("Impostare «{1}» su «{2}» in {3}: circa il {0}% di tempo in meno"),
+    NL("„{1}” op „{2}” zetten in {3}: ongeveer {0}% minder tijd"),
+    RU("Установить «{1}» в «{2}» в разделе «{3}»: примерно на {0}% меньше времени"),
+    TR("{3} içinde “{1}” değerini “{2}” yapın: yaklaşık %{0} daha az süre"));
+
+SS_MSG(timing_tip_raise,
+    EN("Raise “{1}” in {2}: about {0}% less time"),
+    JA("{2}の「{1}」を大きく: 約 {0}% 短縮"),
+    ZH_HANS("调高{2}中的“{1}”：约少用 {0}% 时间"),
+    ZH_HANT("調高{2}中的「{1}」：約少用 {0}% 時間"),
+    KO("{2}의 '{1}' 늘리기: 시간 약 {0}% 단축"),
+    DE("„{1}“ in {2} erhöhen: etwa {0} % weniger Zeit"),
+    FR("Augmenter « {1} » dans {2} : environ {0} % de temps en moins"),
+    ES("Subir «{1}» en {2}: un {0} % menos de tiempo aprox."),
+    PT("Aumentar “{1}” em {2}: cerca de {0}% menos tempo"),
+    IT("Aumentare «{1}» in {2}: circa il {0}% di tempo in meno"),
+    NL("„{1}” verhogen in {2}: ongeveer {0}% minder tijd"),
+    RU("Увеличить «{1}» в разделе «{2}»: примерно на {0}% меньше времени"),
+    TR("{2} içinde “{1}” değerini artırın: yaklaşık %{0} daha az süre"));
+
+SS_MSG(timing_tip_preset,
+    EN("Change “{1}” from “{2}” to “{3}”: about {0}% less time"),
+    JA("「{1}」を「{2}」から「{3}」に: 約 {0}% 短縮"),
+    ZH_HANS("将“{1}”从“{2}”改为“{3}”：约少用 {0}% 时间"),
+    ZH_HANT("將「{1}」從「{2}」改為「{3}」：約少用 {0}% 時間"),
+    KO("'{1}'을(를) '{2}'에서 '{3}'(으)로: 시간 약 {0}% 단축"),
+    DE("„{1}“ von „{2}“ auf „{3}“ ändern: etwa {0} % weniger Zeit"),
+    FR("Passer « {1} » de « {2} » à « {3} » : environ {0} % de temps en moins"),
+    ES("Cambiar «{1}» de «{2}» a «{3}»: un {0} % menos de tiempo aprox."),
+    PT("Mudar “{1}” de “{2}” para “{3}”: cerca de {0}% menos tempo"),
+    IT("Cambiare «{1}» da «{2}» a «{3}»: circa il {0}% di tempo in meno"),
+    NL("„{1}” van „{2}” naar „{3}”: ongeveer {0}% minder tijd"),
+    RU("Сменить «{1}» с «{2}» на «{3}»: примерно на {0}% меньше времени"),
+    TR("“{1}” ayarını “{2}” yerine “{3}” yapın: yaklaşık %{0} daha az süre"));
+
+SS_MSG(vram_tip_halve,
+    EN("Halve “{1}” in {2}: about {0} GiB less"),
+    JA("{2}の「{1}」を半分に: 約 {0} GiB 削減"),
+    ZH_HANS("将{2}中的“{1}”减半：约少 {0} GiB"),
+    ZH_HANT("將{2}中的「{1}」減半：約少 {0} GiB"),
+    KO("{2}의 '{1}'을(를) 절반으로: 약 {0} GiB 절감"),
+    DE("„{1}“ in {2} halbieren: etwa {0} GiB weniger"),
+    FR("Diviser par deux « {1} » dans {2} : environ {0} Gio de moins"),
+    ES("Reducir a la mitad «{1}» en {2}: unos {0} GiB menos"),
+    PT("Reduzir pela metade “{1}” em {2}: cerca de {0} GiB a menos"),
+    IT("Dimezzare «{1}» in {2}: circa {0} GiB in meno"),
+    NL("„{1}” halveren in {2}: ongeveer {0} GiB minder"),
+    RU("Уменьшить вдвое «{1}» в разделе «{2}»: примерно на {0} ГиБ меньше"),
+    TR("{2} içinde “{1}” değerini yarıya indirin: yaklaşık {0} GiB daha az"));
+
+SS_MSG(vram_tip_set,
+    EN("Set “{1}” to “{2}” in {3}: about {0} GiB less"),
+    JA("{3}の「{1}」を「{2}」に: 約 {0} GiB 削減"),
+    ZH_HANS("将{3}中的“{1}”设为“{2}”：约少 {0} GiB"),
+    ZH_HANT("將{3}中的「{1}」設為「{2}」：約少 {0} GiB"),
+    KO("{3}의 '{1}'을(를) '{2}'(으)로: 약 {0} GiB 절감"),
+    DE("„{1}“ in {3} auf „{2}“ stellen: etwa {0} GiB weniger"),
+    FR("Régler « {1} » sur « {2} » dans {3} : environ {0} Gio de moins"),
+    ES("Poner «{1}» en «{2}» en {3}: unos {0} GiB menos"),
+    PT("Definir “{1}” como “{2}” em {3}: cerca de {0} GiB a menos"),
+    IT("Impostare «{1}» su «{2}» in {3}: circa {0} GiB in meno"),
+    NL("„{1}” op „{2}” zetten in {3}: ongeveer {0} GiB minder"),
+    RU("Установить «{1}» в «{2}» в разделе «{3}»: примерно на {0} ГиБ меньше"),
+    TR("{3} içinde “{1}” değerini “{2}” yapın: yaklaşık {0} GiB daha az"));
+
+SS_MSG(vram_tip_preset,
+    EN("Change “{1}” from “{2}” to “{3}”: about {0} GiB less"),
+    JA("「{1}」を「{2}」から「{3}」に: 約 {0} GiB 削減"),
+    ZH_HANS("将“{1}”从“{2}”改为“{3}”：约少 {0} GiB"),
+    ZH_HANT("將「{1}」從「{2}」改為「{3}」：約少 {0} GiB"),
+    KO("'{1}'을(를) '{2}'에서 '{3}'(으)로: 약 {0} GiB 절감"),
+    DE("„{1}“ von „{2}“ auf „{3}“ ändern: etwa {0} GiB weniger"),
+    FR("Passer « {1} » de « {2} » à « {3} » : environ {0} Gio de moins"),
+    ES("Cambiar «{1}» de «{2}» a «{3}»: unos {0} GiB menos"),
+    PT("Mudar “{1}” de “{2}” para “{3}”: cerca de {0} GiB a menos"),
+    IT("Cambiare «{1}» da «{2}» a «{3}»: circa {0} GiB in meno"),
+    NL("„{1}” van „{2}” naar „{3}”: ongeveer {0} GiB minder"),
+    RU("Сменить «{1}» с «{2}» на «{3}»: примерно на {0} ГиБ меньше"),
+    TR("“{1}” ayarını “{2}” yerine “{3}” yapın: yaklaşık {0} GiB daha az"));
+
+SS_MSG(timing_tip_images,
+    EN("Half as many training images: about {0}% less time"),
+    JA("学習画像を半分に: 約 {0}% 短縮"),
+    ZH_HANS("训练图像减半：约少用 {0}% 时间"),
+    ZH_HANT("訓練影像減半：約少用 {0}% 時間"),
+    KO("학습 이미지를 절반으로: 시간 약 {0}% 단축"),
+    DE("Halb so viele Trainingsbilder: etwa {0} % weniger Zeit"),
+    FR("Deux fois moins d'images d'entraînement : environ {0} % de temps en moins"),
+    ES("La mitad de imágenes de entrenamiento: un {0} % menos de tiempo aprox."),
+    PT("Metade das imagens de treino: cerca de {0}% menos tempo"),
+    IT("Metà delle immagini di addestramento: circa il {0}% di tempo in meno"),
+    NL("Half zoveel trainingsbeelden: ongeveer {0}% minder tijd"),
+    RU("Вдвое меньше обучающих изображений: примерно на {0}% меньше времени"),
+    TR("Yarı sayıda eğitim görüntüsü: yaklaşık %{0} daha az süre"));
+
+SS_MSG(timing_tip_viewer,
+    EN("Untick “{1}” above the viewport while training: about {0}% less time"),
+    JA("学習中はビューポート上部の「{1}」をオフに: 約 {0}% 短縮"),
+    ZH_HANS("训练时取消勾选视口上方的“{1}”：约少用 {0}% 时间"),
+    ZH_HANT("訓練時取消勾選視窗上方的「{1}」：約少用 {0}% 時間"),
+    KO("학습 중 뷰포트 위의 '{1}' 해제: 시간 약 {0}% 단축"),
+    DE("Beim Training „{1}“ über der Ansicht abwählen: etwa {0} % weniger Zeit"),
+    FR("Décocher « {1} » au-dessus de la vue pendant l'entraînement : environ {0} % de temps en moins"),
+    ES("Desmarcar «{1}» sobre la vista durante el entrenamiento: un {0} % menos de tiempo aprox."),
+    PT("Desmarcar “{1}” acima da visualização durante o treino: cerca de {0}% menos tempo"),
+    IT("Deselezionare «{1}» sopra la vista durante l'addestramento: circa il {0}% di tempo in meno"),
+    NL("„{1}” boven de weergave uitvinken tijdens het trainen: ongeveer {0}% minder tijd"),
+    RU("Снять «{1}» над окном просмотра во время обучения: примерно на {0}% меньше времени"),
+    TR("Eğitim sırasında görüntü alanının üstündeki “{1}” işaretini kaldırın: yaklaşık %{0} daha az süre"));
+
+SS_MSG(timing_tip_loading,
+    EN("Waiting for images: {0}% of the time. Keeping the dataset on a faster disk helps."),
+    JA("画像の待ち時間が {0}%。データセットを高速なディスクに置くと改善します。"),
+    ZH_HANS("等待图像占 {0}% 时间。把数据集放在更快的磁盘上会有帮助。"),
+    ZH_HANT("等待影像占 {0}% 時間。把資料集放在更快的磁碟上會有幫助。"),
+    KO("이미지 대기가 시간의 {0}%. 데이터셋을 더 빠른 디스크에 두면 도움이 됩니다."),
+    DE("Warten auf Bilder: {0} % der Zeit. Den Datensatz auf eine schnellere Platte zu legen hilft."),
+    FR("Attente des images : {0} % du temps. Placer le jeu de données sur un disque plus rapide aide."),
+    ES("Espera de imágenes: {0} % del tiempo. Ayuda poner el conjunto de datos en un disco más rápido."),
+    PT("Espera por imagens: {0}% do tempo. Colocar o conjunto de dados num disco mais rápido ajuda."),
+    IT("Attesa delle immagini: {0}% del tempo. Aiuta tenere il dataset su un disco più veloce."),
+    NL("Wachten op beelden: {0}% van de tijd. De dataset op een snellere schijf zetten helpt."),
+    RU("Ожидание изображений: {0}% времени. Поможет более быстрый диск для набора данных."),
+    TR("Görüntü bekleme: sürenin %{0}'i. Veri kümesini daha hızlı bir diske koymak yardımcı olur."));
+
+SS_MSG(vram_tips_title,
+    EN("Biggest savings at the peak"),
+    JA("ピーク時に大きく減らせる方法"),
+    ZH_HANS("峰值时最能省显存的方法"),
+    ZH_HANT("峰值時最能省顯示記憶體的方法"),
+    KO("최대치에서 가장 크게 줄이는 방법"),
+    DE("Größte Einsparungen an der Spitze"),
+    FR("Plus gros gains au pic"),
+    ES("Mayores ahorros en el pico"),
+    PT("Maiores economias no pico"),
+    IT("Risparmi maggiori al picco"),
+    NL("Grootste besparingen op de piek"),
+    RU("Наибольшая экономия на пике"),
+    TR("Tepede en büyük kazançlar"));
 
 // ===========================================================================
 // Log panel
@@ -3354,38 +3801,19 @@ SS_MSG(viewport_region,
     TR("bölge"));
 
 SS_MSG(viewport_region_help,
-    EN("The region of interest this run trains, drawn as a tinted surface with a "
-       "dashed outline; fainter where the scene is in front of it. Splats outside "
-       "it are rarely densified."),
-    JA("この実行が学習する注目領域。色付きの面と破線の輪郭で描き、シーンの陰になる部分は薄く表示します。"
-       "領域外のスプラットはほとんど高密度化されません。"),
+    EN("The region of interest this run trains, drawn as a tinted surface with a dashed outline; fainter where the scene is in front of it. Splats outside it are rarely densified."),
+    JA("この実行が学習する注目領域。色付きの面と破線の輪郭で描き、シーンの陰になる部分は薄く表示します。領域外のスプラットはほとんど高密度化されません。"),
     ZH_HANS("本次训练的感兴趣区域，以着色表面和虚线轮廓显示；被场景遮挡的部分较淡。区域外的高斯点很少被加密。"),
     ZH_HANT("本次訓練的感興趣區域，以著色表面和虛線輪廓顯示；被場景遮擋的部分較淡。區域外的高斯點很少被加密。"),
-    KO("이 실행이 학습하는 관심 영역을 색칠된 면과 점선 윤곽으로 표시합니다. 장면에 가려진 부분은 흐리게 보입니다. "
-       "영역 밖의 스플랫은 거의 조밀화되지 않습니다."),
-    DE("Der Interessenbereich, den dieser Lauf trainiert, als getönte Fläche mit "
-       "gestrichelter Kontur; blasser, wo die Szene davor liegt. Splats außerhalb "
-       "werden kaum verdichtet."),
-    FR("La région d'intérêt que cet entraînement apprend, en surface teintée au "
-       "contour pointillé ; plus pâle là où la scène passe devant. Les splats hors "
-       "de la région sont rarement densifiés."),
-    ES("La región de interés que entrena esta ejecución, como superficie tintada con "
-       "contorno discontinuo; más tenue donde la escena queda delante. Los splats "
-       "fuera de ella apenas se densifican."),
-    PT("A região de interesse que esta execução treina, como superfície tingida com "
-       "contorno tracejado; mais clara onde a cena fica à frente. Splats fora dela "
-       "quase não são densificados."),
-    IT("La regione di interesse che questa esecuzione addestra, come superficie "
-       "colorata con contorno tratteggiato; più tenue dove la scena sta davanti. Gli "
-       "splat fuori da essa vengono densificati di rado."),
-    NL("Het interessegebied dat deze run traint, als getint oppervlak met een "
-       "gestippelde omtrek; vager waar de scène ervoor ligt. Splats erbuiten worden "
-       "zelden verdicht."),
-    RU("Область интереса этого обучения: тонированная поверхность с пунктирным "
-       "контуром, бледнее там, где сцена перед ней. Сплаты вне её почти не уплотняются."),
-    TR("Bu eğitimin ilgi bölgesi; renkli bir yüzey ve kesikli bir çerçeveyle çizilir, "
-       "sahnenin önünde kaldığı yerde daha soluktur. Dışındaki splat'ler nadiren "
-       "yoğunlaştırılır."));
+    KO("이 실행이 학습하는 관심 영역을 색칠된 면과 점선 윤곽으로 표시합니다. 장면에 가려진 부분은 흐리게 보입니다. 영역 밖의 스플랫은 거의 조밀화되지 않습니다."),
+    DE("Der Interessenbereich, den dieser Lauf trainiert, als getönte Fläche mit gestrichelter Kontur; blasser, wo die Szene davor liegt. Splats außerhalb werden kaum verdichtet."),
+    FR("La région d'intérêt que cet entraînement apprend, en surface teintée au contour pointillé ;\nplus pâle là où la scène passe devant. Les splats hors de la région sont rarement densifiés."),
+    ES("La región de interés que entrena esta ejecución, como superficie tintada con contorno discontinuo;\nmás tenue donde la escena queda delante. Los splats fuera de ella apenas se densifican."),
+    PT("A região de interesse que esta execução treina, como superfície tingida com contorno tracejado;\nmais clara onde a cena fica à frente. Splats fora dela quase não são densificados."),
+    IT("La regione di interesse che questa esecuzione addestra, come superficie colorata con contorno tratteggiato;\npiù tenue dove la scena sta davanti. Gli splat fuori da essa vengono densificati di rado."),
+    NL("Het interessegebied dat deze run traint, als getint oppervlak met een gestippelde omtrek; vager waar de scène ervoor ligt. Splats erbuiten worden zelden verdicht."),
+    RU("Область интереса этого обучения: тонированная поверхность с пунктирным контуром, бледнее там, где сцена перед ней. Сплаты вне её почти не уплотняются."),
+    TR("Bu eğitimin ilgi bölgesi; renkli bir yüzey ve kesikli bir çerçeveyle çizilir, sahnenin önünde kaldığı yerde daha soluktur. Dışındaki splat'ler nadiren yoğunlaştırılır."));
 
 SS_MSG(viewport_level_cameras,
     EN("auto-level"),    JA("自動水平"),      ZH_HANS("自动摆正"),  ZH_HANT("自動擺正"),
@@ -3395,45 +3823,19 @@ SS_MSG(viewport_level_cameras,
     RU("автовыравнивание"), TR("otom. tesviye"));
 
 SS_MSG(viewport_level_cameras_help,
-    EN("Turn the view so the cameras' average up axis points up. That is a "
-       "guess, and a poor one for a tilted or upside-down 360 capture; off "
-       "uses the model's own axes, which a measured orientation has levelled."),
-    JA("カメラの平均的な上方向が上を向くように視点を回転します。これは推定であり、"
-       "傾いた、または上下が逆の360度撮影では外れます。オフにするとモデル自身の"
-       "座標軸を使います。向きが実測されていれば、それはすでに水平です。"),
-    ZH_HANS("旋转视图，使各相机的平均朝上方向指向上方。这只是推测，对倾斜或倒置的"
-            "360 度拍摄往往不准；关闭后使用模型自身的坐标轴，若方向已实测则本就是"
-            "水平的。"),
-    ZH_HANT("旋轉檢視，使各相機的平均朝上方向指向上方。這只是推測，對傾斜或倒置的"
-            "360 度拍攝往往不準；關閉後使用模型自身的座標軸，若方向已實測則本就是"
-            "水平的。"),
-    KO("카메라들의 평균 위쪽 축이 위를 향하도록 시점을 돌립니다. 이는 추정이며 "
-       "기울거나 뒤집힌 360도 촬영에서는 잘 맞지 않습니다. 끄면 모델 자체의 축을 "
-       "쓰며, 방향이 측정된 모델은 이미 수평입니다."),
-    DE("Dreht die Ansicht so, dass die mittlere Oben-Achse der Kameras nach "
-       "oben zeigt. Das ist geraten und bei einer geneigten oder "
-       "kopfstehenden 360-Aufnahme schlecht; aus nutzt die Achsen des Modells."),
-    FR("Oriente la vue pour que l'axe haut moyen des caméras pointe vers le "
-       "haut. C'est une supposition, mauvaise pour une capture 360 inclinée ou "
-       "retournée ; désactivé, la vue suit les axes propres du modèle."),
-    ES("Gira la vista para que el eje superior medio de las cámaras apunte "
-       "hacia arriba. Es una suposición, mala en una captura 360 inclinada o "
-       "invertida; al desactivarla se usan los ejes propios del modelo."),
-    PT("Roda a vista para que o eixo superior médio das câmaras aponte para "
-       "cima. É uma suposição, má numa captura 360 inclinada ou invertida; "
-       "desligada, usa os eixos do próprio modelo."),
-    IT("Ruota la vista perché l'asse alto medio delle fotocamere punti verso "
-       "l'alto. È una supposizione, sbagliata in una ripresa 360 inclinata o "
-       "capovolta; disattivata, usa gli assi propri del modello."),
-    NL("Draait het beeld zodat de gemiddelde omhoog-as van de camera's omhoog "
-       "wijst. Dat is een gok, en een slechte bij een gekantelde of "
-       "omgekeerde 360-opname; uit gebruikt de assen van het model zelf."),
-    RU("Поворачивает вид так, чтобы средняя ось «вверх» камер смотрела вверх. "
-       "Это догадка, плохая для наклонной или перевёрнутой 360-съёмки; "
-       "выключено — используются собственные оси модели."),
-    TR("Görünümü, kameraların ortalama yukarı ekseni yukarı bakacak biçimde "
-       "döndürür. Bu bir tahmindir ve eğik ya da ters 360 çekimlerde kötüdür; "
-       "kapalıyken modelin kendi eksenleri kullanılır."));
+    EN("Turn the view so the cameras' average up axis points up.\n- That is a guess, and a poor one for a tilted or upside-down 360 capture;\n- off uses the model's own axes, which a measured orientation has levelled."),
+    JA("カメラの平均的な上方向が上を向くように視点を回転します。\n- これは推定であり、傾いた、または上下が逆の360度撮影では外れます。 オフにするとモデル自身の座標軸を使います。\n- 向きが実測されていれば、それはすでに水平です。"),
+    ZH_HANS("旋转视图，使各相机的平均朝上方向指向上方。这只是推测，对倾斜或倒置的360 度拍摄往往不准；关闭后使用模型自身的坐标轴，若方向已实测则本就是水平的。"),
+    ZH_HANT("旋轉檢視，使各相機的平均朝上方向指向上方。這只是推測，對傾斜或倒置的360 度拍攝往往不準；關閉後使用模型自身的座標軸，若方向已實測則本就是水平的。"),
+    KO("카메라들의 평균 위쪽 축이 위를 향하도록 시점을 돌립니다.\n- 이는 추정이며 기울거나 뒤집힌 360도 촬영에서는 잘 맞지 않습니다.\n- 끄면 모델 자체의 축을 쓰며, 방향이 측정된 모델은 이미 수평입니다."),
+    DE("Dreht die Ansicht so, dass die mittlere Oben-Achse der Kameras nach oben zeigt.\nDas ist geraten und bei einer geneigten oder kopfstehenden 360-Aufnahme schlecht; aus nutzt die Achsen des Modells."),
+    FR("Oriente la vue pour que l'axe haut moyen des caméras pointe vers le haut.\n- C'est une supposition, mauvaise pour une capture 360 inclinée ou retournée ;\n- désactivé, la vue suit les axes propres du modèle."),
+    ES("Gira la vista para que el eje superior medio de las cámaras apunte hacia arriba.\n- Es una suposición, mala en una captura 360 inclinada o invertida;\n- al desactivarla se usan los ejes propios del modelo."),
+    PT("Roda a vista para que o eixo superior médio das câmaras aponte para cima.\nÉ uma suposição, má numa captura 360 inclinada ou invertida; desligada, usa os eixos do próprio modelo."),
+    IT("Ruota la vista perché l'asse alto medio delle fotocamere punti verso l'alto.\nÈ una supposizione, sbagliata in una ripresa 360 inclinata o capovolta; disattivata, usa gli assi propri del modello."),
+    NL("Draait het beeld zodat de gemiddelde omhoog-as van de camera's omhoog wijst.\n- Dat is een gok, en een slechte bij een gekantelde of omgekeerde 360-opname;\n- uit gebruikt de assen van het model zelf."),
+    RU("Поворачивает вид так, чтобы средняя ось «вверх» камер смотрела вверх.\n- Это догадка, плохая для наклонной или перевёрнутой 360-съёмки;\n- выключено — используются собственные оси модели."),
+    TR("Görünümü, kameraların ortalama yukarı ekseni yukarı bakacak biçimde döndürür.\nBu bir tahmindir ve eğik ya da ters 360 çekimlerde kötüdür; kapalıyken modelin kendi eksenleri kullanılır."));
 
 SS_MSG(viewport_center,
     EN("center"),        JA("中心"),          ZH_HANS("中心"),     ZH_HANT("中心"),
@@ -3442,43 +3844,19 @@ SS_MSG(viewport_center,
     TR("merkez"));
 
 SS_MSG(viewport_center_help,
-    EN("The point the view orbits about and Reset view frames: a statistic of "
-       "the cameras or of the points, or the model's own origin. This moves "
-       "only the view, never the model."),
-    JA("視点が回転する中心であり、ビューのリセットで画面に収める点です。カメラ"
-       "または点の統計値か、モデル自身の原点を選びます。動くのは視点だけで、モデル"
-       "は動きません。"),
-    ZH_HANS("视图绕其旋转、重置视图时对准的点：相机或点的某种统计量，或模型自身的"
-            "原点。只移动视图，不移动模型。"),
-    ZH_HANT("檢視繞其旋轉、重設檢視時對準的點：相機或點的某種統計量，或模型自身的"
-            "原點。只移動檢視，不移動模型。"),
-    KO("시점이 회전하는 중심이자 뷰 재설정이 맞추는 점입니다. 카메라나 점의 "
-       "통계값, 또는 모델 자체의 원점 중에서 고릅니다. 시점만 움직이며 모델은 "
-       "움직이지 않습니다."),
-    DE("Der Punkt, um den die Ansicht kreist und den das Zurücksetzen einrahmt: "
-       "eine Statistik der Kameras oder der Punkte, oder der Ursprung des "
-       "Modells. Bewegt nur die Ansicht, nie das Modell."),
-    FR("Le point autour duquel la vue tourne et que la réinitialisation cadre : "
-       "une statistique des caméras ou des points, ou l'origine du modèle. Ne "
-       "déplace que la vue, jamais le modèle."),
-    ES("El punto alrededor del cual gira la vista y que el reinicio encuadra: "
-       "una estadística de las cámaras o de los puntos, o el origen del modelo. "
-       "Solo mueve la vista, nunca el modelo."),
-    PT("O ponto em torno do qual a vista gira e que o reinício enquadra: uma "
-       "estatística das câmeras ou dos pontos, ou a origem do modelo. Só move a "
-       "vista, nunca o modelo."),
-    IT("Il punto attorno a cui ruota la vista e che il ripristino inquadra: una "
-       "statistica delle camere o dei punti, oppure l'origine del modello. "
-       "Sposta solo la vista, mai il modello."),
-    NL("Het punt waar het beeld omheen draait en dat beeld herstellen in beeld "
-       "brengt: een statistiek van de camera's of de punten, of de oorsprong van "
-       "het model. Verplaatst alleen het beeld, nooit het model."),
-    RU("Точка, вокруг которой вращается вид и на которую его наводит сброс: "
-       "статистика камер или точек либо начало координат модели. Двигает только "
-       "вид, но не модель."),
-    TR("Görünümün etrafında döndüğü ve görünüm sıfırlamanın çerçevelediği "
-       "nokta: kameraların ya da noktaların bir istatistiği veya modelin kendi "
-       "başlangıcı. Yalnızca görünümü oynatır, modeli asla."));
+    EN("The point the view orbits about and Reset view frames: a statistic of the cameras or of the points, or the model's own origin. This moves only the view, never the model."),
+    JA("視点が回転する中心であり、ビューのリセットで画面に収める点です。カメラまたは点の統計値か、モデル自身の原点を選びます。動くのは視点だけで、モデルは動きません。"),
+    ZH_HANS("视图绕其旋转、重置视图时对准的点：相机或点的某种统计量，或模型自身的原点。只移动视图，不移动模型。"),
+    ZH_HANT("檢視繞其旋轉、重設檢視時對準的點：相機或點的某種統計量，或模型自身的原點。只移動檢視，不移動模型。"),
+    KO("시점이 회전하는 중심이자 뷰 재설정이 맞추는 점입니다. 카메라나 점의 통계값, 또는 모델 자체의 원점 중에서 고릅니다. 시점만 움직이며 모델은 움직이지 않습니다."),
+    DE("Orbit- und Rücksetzpunkt: Kamera- oder Punktstatistik oder Modellursprung. Ändert nur die Ansicht, nicht das Modell."),
+    FR("Centre d’orbite et de réinitialisation : statistique des caméras ou points, ou origine du modèle. Déplace seulement la vue."),
+    ES("El punto alrededor del cual gira la vista y que el reinicio encuadra: una estadística de las cámaras o de los puntos, o el origen del modelo. Solo mueve la vista, nunca el modelo."),
+    PT("O ponto em torno do qual a vista gira e que o reinício enquadra: uma estatística das câmeras ou dos pontos, ou a origem do modelo. Só move a vista, nunca o modelo."),
+    IT("Il punto attorno a cui ruota la vista e che il ripristino inquadra: una statistica delle camere o dei punti, oppure l'origine del modello. Sposta solo la vista, mai il modello."),
+    NL("Middelpunt voor draaien en herstellen: camera- of puntstatistiek of modeloorsprong. Verplaatst alleen het beeld."),
+    RU("Точка, вокруг которой вращается вид и на которую его наводит сброс: статистика камер или точек либо начало координат модели. Двигает только вид, но не модель."),
+    TR("Dönüş ve sıfırlama merkezi: kamera veya nokta istatistiği ya da model başlangıcı. Yalnız görünümü değiştirir."));
 
 SS_MSG(viewport_scale,
     EN("resolution"),    JA("解像度"),       ZH_HANS("分辨率"),   ZH_HANT("解析度"),
@@ -3526,44 +3904,19 @@ SS_MSG(viewport_fov_help,
        "önizleme kamerası -- veri kümesini de eğitimi de değiştirmez."));
 
 SS_MSG(viewport_scale_help,
-    EN("Render resolution relative to the viewport size. Lower is faster and "
-       "steals less time from training. Auto drops to half while you move the "
-       "camera and goes back to full once it settles."),
-    JA("ビューポートの大きさに対する描画解像度です。下げるほど速くなり、"
-       "学習から奪う時間も減ります。「自動」はカメラを動かしている間は半分に"
-       "落とし、止まると元に戻します。"),
-    ZH_HANS("相对于视口尺寸的渲染分辨率。调低更快，也少占用训练时间。"
-            "“自动”会在你移动相机时降到一半，停下后恢复。"),
-    ZH_HANT("相對於檢視區尺寸的算繪解析度。調低更快，也少佔用訓練時間。"
-            "「自動」會在你移動相機時降到一半，停下後恢復。"),
-    KO("뷰포트 크기에 대한 렌더 해상도입니다. 낮출수록 빠르고 학습 시간을 덜 "
-       "가져갑니다. \"자동\"은 카메라를 움직이는 동안 절반으로 낮췄다가 멈추면 "
-       "원래대로 돌아갑니다."),
-    DE("Renderauflösung relativ zur Fenstergröße. Niedriger ist schneller und "
-       "nimmt dem Training weniger Zeit weg. Auto halbiert sie, solange Sie "
-       "die Kamera bewegen, und geht zurück auf voll, sobald sie steht."),
-    FR("Résolution de rendu par rapport à la taille de la vue. Plus bas est "
-       "plus rapide et vole moins de temps à l'entraînement. Auto descend à la "
-       "moitié pendant que vous déplacez la caméra et remonte quand elle "
-       "s'arrête."),
-    ES("Resolución de render respecto al tamaño de la vista. Más baja es más "
-       "rápida y quita menos tiempo al entrenamiento. Auto baja a la mitad "
-       "mientras mueve la cámara y vuelve a plena cuando se detiene."),
-    PT("Resolução de renderização em relação ao tamanho da vista. Mais baixa "
-       "é mais rápida e rouba menos tempo do treinamento. Auto cai para "
-       "metade enquanto você move a câmera e volta ao cheio quando ela para."),
-    IT("Risoluzione di rendering rispetto alla dimensione della vista. Più "
-       "bassa è più rapida e ruba meno tempo all'addestramento. Auto scende a "
-       "metà mentre muove la fotocamera e torna piena quando si ferma."),
-    NL("Renderresolutie ten opzichte van de venstergrootte. Lager is sneller "
-       "en kost de training minder tijd. Auto halveert zolang u de camera "
-       "beweegt en gaat terug naar vol zodra die stilstaat."),
-    RU("Разрешение отрисовки относительно размера окна. Ниже — быстрее и "
-       "меньше отнимает времени у обучения. «Авто» снижает его вдвое, пока вы "
-       "двигаете камеру, и возвращает полное, когда она замирает."),
-    TR("Görünüm boyutuna göre işleme çözünürlüğü. Düşük olan daha hızlıdır ve "
-       "eğitimden daha az zaman çalar. \"Oto\", kamerayı hareket ettirdiğiniz "
-       "sürece yarıya iner ve durunca tama döner."));
+    EN("Render resolution relative to the viewport size. Lower is faster and steals less time from training.\nAuto drops to half while you move the camera and goes back to full once it settles."),
+    JA("ビューポートの大きさに対する描画解像度です。下げるほど速くなり、学習から奪う時間も減ります。「自動」はカメラを動かしている間は半分に落とし、止まると元に戻します。"),
+    ZH_HANS("相对于视口尺寸的渲染分辨率。调低更快，也少占用训练时间。“自动”会在你移动相机时降到一半，停下后恢复。"),
+    ZH_HANT("相對於檢視區尺寸的算繪解析度。調低更快，也少佔用訓練時間。「自動」會在你移動相機時降到一半，停下後恢復。"),
+    KO("뷰포트 크기에 대한 렌더 해상도입니다. 낮출수록 빠르고 학습 시간을 덜 가져갑니다. \"자동\"은 카메라를 움직이는 동안 절반으로 낮췄다가 멈추면 원래대로 돌아갑니다."),
+    DE("Renderauflösung relativ zur Fenstergröße. Niedriger ist schneller und nimmt dem Training weniger Zeit weg.\nAuto halbiert sie, solange Sie die Kamera bewegen, und geht zurück auf voll, sobald sie steht."),
+    FR("Résolution de rendu par rapport à la taille de la vue.\n- Plus bas est plus rapide et vole moins de temps à l'entraînement.\n- Auto descend à la moitié pendant que vous déplacez la caméra et remonte quand elle s'arrête."),
+    ES("Resolución de render respecto al tamaño de la vista. Más baja es más rápida y quita menos tiempo al entrenamiento.\nAuto baja a la mitad mientras mueve la cámara y vuelve a plena cuando se detiene."),
+    PT("Resolução de renderização em relação ao tamanho da vista.\n- Mais baixa é mais rápida e rouba menos tempo do treinamento.\n- Auto cai para metade enquanto você move a câmera e volta ao cheio quando ela para."),
+    IT("Risoluzione di rendering rispetto alla dimensione della vista.\n- Più bassa è più rapida e ruba meno tempo all'addestramento.\n- Auto scende a metà mentre muove la fotocamera e torna piena quando si ferma."),
+    NL("Renderresolutie ten opzichte van de venstergrootte. Lager is sneller en kost de training minder tijd.\nAuto halveert zolang u de camera beweegt en gaat terug naar vol zodra die stilstaat."),
+    RU("Разрешение отрисовки относительно размера окна. Ниже — быстрее и меньше отнимает времени у обучения.\n«Авто» снижает его вдвое, пока вы двигаете камеру, и возвращает полное, когда она замирает."),
+    TR("Görünüm boyutuna göre işleme çözünürlüğü. Düşük olan daha hızlıdır ve eğitimden daha az zaman çalar.\n\"Oto\", kamerayı hareket ettirdiğiniz sürece yarıya iner ve durunca tama döner."));
 
 SS_MSG(viewport_live,
     EN("live"),          JA("ライブ"),        ZH_HANS("实时"),     ZH_HANT("即時"),
@@ -3684,119 +4037,56 @@ SS_MSG(cam_equirectangular,
     TR("Eş dikdörtgen (360°)"));
 
 SS_MSG(viewport_nav_help,
-    EN("Navigation mode (identical to the web viewer):\n"
-       "{0} / {1} -- LMB orbit, RMB/MMB/Shift pan, wheel zoom "
-       "({1}: E/Q roll)\n"
-       "{2} / {3} -- LMB look, WASD/arrows move, E/Q up-down "
-       "({3}: E/Q roll)\nGamepad: left stick move, right stick look, "
-       "triggers up-down/roll."),
-    JA("操作モードです（ウェブビューアと同じ）:\n"
-       "{0} / {1} -- 左ドラッグで回転、右・中ドラッグや Shift で"
-       "平行移動、ホイールでズーム（{1}では E/Q はロール）\n"
-       "{2} / {3} -- 左ドラッグで視線、WASD／矢印で移動、E/Q で"
-       "上下（{3}では E/Q はロール）\n"
-       "ゲームパッド: 左スティックで移動、右スティックで視線、トリガーで"
-       "上下・ロール。"),
-    ZH_HANS("导航模式（与网页查看器一致）：\n"
-            "{0} / {1} —— 左键环绕，右键／中键／Shift 平移，滚轮缩放"
-            "（{1}下 E/Q 为滚转）\n"
-            "{2} / {3} —— 左键转视角，WASD／方向键移动，E/Q 升降"
-            "（{3}下 E/Q 为滚转）\n"
-            "手柄：左摇杆移动，右摇杆转视角，扳机升降／滚转。"),
-    ZH_HANT("導覽模式（與網頁檢視器一致）：\n"
-            "{0} / {1} —— 左鍵環繞，右鍵／中鍵／Shift 平移，滾輪縮放"
-            "（{1}下 E/Q 為滾轉）\n"
-            "{2} / {3} —— 左鍵轉視角，WASD／方向鍵移動，E/Q 升降"
-            "（{3}下 E/Q 為滾轉）\n"
-            "手把：左搖桿移動，右搖桿轉視角，扳機升降／滾轉。"),
-    KO("이동 방식입니다(웹 뷰어와 동일):\n"
-       "{0} / {1} -- 왼쪽 드래그로 궤도 회전, 오른쪽·가운데·Shift로 "
-       "이동, 휠로 확대·축소({1}에서는 E/Q가 롤)\n"
-       "{2} / {3} -- 왼쪽 드래그로 시선, WASD·화살표로 이동, "
-       "E/Q로 상하({3}에서는 E/Q가 롤)\n"
-       "게임패드: 왼쪽 스틱 이동, 오른쪽 스틱 시선, 트리거 상하·롤."),
-    DE("Navigationsmodus (wie im Web-Betrachter):\n"
-       "{0} / {1} -- linke Maustaste umkreisen, rechte/mittlere "
-       "Taste oder Umschalt schwenken, Rad zoomen ({1}: E/Q rollen)\n"
-       "{2} / {3} -- linke Maustaste umsehen, WASD/Pfeile "
-       "bewegen, E/Q hoch-runter ({3}: E/Q rollen)\n"
-       "Gamepad: linker Stick bewegen, rechter Stick umsehen, Trigger "
-       "hoch-runter/rollen."),
-    FR("Mode de navigation (identique à la visionneuse web) :\n"
-       "{0} / {1} -- clic gauche pour orbiter, clic droit/milieu "
-       "ou Maj pour translater, molette pour zoomer ({1} : E/Q roulis)\n"
-       "{2} / {3} -- clic gauche pour regarder, WASD/flèches "
-       "pour se déplacer, E/Q pour monter-descendre ({3} : E/Q roulis)\n"
-       "Manette : stick gauche déplacement, stick droit regard, gâchettes "
-       "montée-descente/roulis."),
-    ES("Modo de navegación (igual que en el visor web):\n"
-       "{0} / {1}: botón izquierdo para orbitar, derecho/central "
-       "o Mayús para desplazar, rueda para acercar (en {1}, E/Q alabean)\n"
-       "{2} / {3}: botón izquierdo para mirar, WASD/flechas "
-       "para moverse, E/Q para subir y bajar (en {3}, E/Q alabean)\n"
-       "Mando: stick izquierdo mover, stick derecho mirar, gatillos "
-       "subir-bajar/alabear."),
-    PT("Modo de navegação (igual ao visualizador web):\n"
-       "{0} / {1} -- botão esquerdo orbita, direito/meio ou Shift "
-       "desloca, roda aproxima (em {1}, E/Q rolam)\n"
-       "{2} / {3} -- botão esquerdo olha, WASD/setas movem, E/Q "
-       "sobem e descem (em {3}, E/Q rolam)\n"
-       "Controle: analógico esquerdo move, direito olha, gatilhos "
-       "sobem-descem/rolam."),
-    IT("Modalità di navigazione (uguale al visualizzatore web):\n"
-       "{0} / {1} -- tasto sinistro per orbitare, destro/centrale "
-       "o Maiusc per traslare, rotellina per lo zoom (in {1} E/Q rollano)\n"
-       "{2} / {3} -- tasto sinistro per guardare, WASD/frecce "
-       "per muoversi, E/Q su-giù (in {3} E/Q rollano)\n"
-       "Gamepad: levetta sinistra movimento, destra sguardo, grilletti "
-       "su-giù/rollio."),
-    NL("Navigatiemodus (gelijk aan de webviewer):\n"
-       "{0} / {1} -- linkermuisknop draaien, rechter/midden of "
-       "Shift verschuiven, wiel zoomen ({1}: E/Q rollen)\n"
-       "{2} / {3} -- linkermuisknop kijken, WASD/pijlen "
-       "bewegen, E/Q omhoog-omlaag ({3}: E/Q rollen)\n"
-       "Gamepad: linkerstick bewegen, rechterstick kijken, triggers "
-       "omhoog-omlaag/rollen."),
-    RU("Режим навигации (как в веб-просмотрщике):\n"
-       "{0} / {1} — левая кнопка вращает, правая/средняя или Shift "
-       "сдвигают, колесо приближает (в режиме «{1}» E/Q — крен)\n"
-       "{2} / {3} — левая кнопка поворачивает взгляд, WASD и "
-       "стрелки перемещают, E/Q вверх-вниз (в режиме «{3}» E/Q — крен)\n"
-       "Геймпад: левый стик — движение, правый — взгляд, триггеры — "
-       "вверх-вниз и крен."),
-    TR("Gezinme kipi (web görüntüleyicisiyle aynı):\n"
-       "{0} / {1} -- sol tuş yörünge, sağ/orta tuş veya Shift "
-       "kaydırma, tekerlek yakınlaştırma ({1} kipinde E/Q yalpalama)\n"
-       "{2} / {3} -- sol tuş bakış, WASD/oklar hareket, E/Q "
-       "yukarı-aşağı ({3} kipinde E/Q yalpalama)\n"
-       "Oyun kolu: sol çubuk hareket, sağ çubuk bakış, tetikler "
-       "yukarı-aşağı/yalpalama."));
+    EN("Navigation mode (identical to the web viewer):\n- {0} / {1} -- LMB orbit, RMB/MMB/Shift pan, wheel zoom ({1}: E/Q roll)\n- {2} / {3} -- LMB look, WASD/arrows move, E/Q up-down ({3}: E/Q roll)\n- Gamepad: left stick move, right stick look, triggers up-down/roll."),
+    JA("操作モードです（ウェブビューアと同じ）:\n- {0} / {1} -- 左ドラッグで回転、右・中ドラッグや Shift で平行移動、ホイールでズーム（{1}では E/Q はロール）\n- {2} / {3} -- 左ドラッグで視線、WASD／矢印で移動、E/Q で上下（{3}では E/Q はロール）\n- ゲームパッド: 左スティックで移動、右スティックで視線、トリガーで上下・ロール。"),
+    ZH_HANS("导航模式（与网页查看器一致）：\n- {0} / {1} —— 左键环绕，右键／中键／Shift 平移，滚轮缩放（{1}下 E/Q 为滚转）\n- {2} / {3} —— 左键转视角，WASD／方向键移动，E/Q 升降（{3}下 E/Q 为滚转）\n- 手柄：左摇杆移动，右摇杆转视角，扳机升降／滚转。"),
+    ZH_HANT("導覽模式（與網頁檢視器一致）：\n- {0} / {1} —— 左鍵環繞，右鍵／中鍵／Shift 平移，滾輪縮放（{1}下 E/Q 為滾轉）\n- {2} / {3} —— 左鍵轉視角，WASD／方向鍵移動，E/Q 升降（{3}下 E/Q 為滾轉）\n- 手把：左搖桿移動，右搖桿轉視角，扳機升降／滾轉。"),
+    KO("이동 방식입니다(웹 뷰어와 동일):\n- {0} / {1} -- 왼쪽 드래그로 궤도 회전, 오른쪽·가운데·Shift로 이동, 휠로 확대·축소({1}에서는 E/Q가 롤)\n- {2} / {3} -- 왼쪽 드래그로 시선, WASD·화살표로 이동, E/Q로 상하({3}에서는 E/Q가 롤)\n- 게임패드: 왼쪽 스틱 이동, 오른쪽 스틱 시선, 트리거 상하·롤."),
+    DE("Navigation wie im Web-Betrachter.\n- {0} / {1}: links umkreisen, rechts/mittig/Umschalt schwenken, Rad zoomen ({1}: E/Q rollen).\n- {2} / {3}: links umsehen, WASD/Pfeile bewegen, E/Q hoch/runter ({3}: rollen).\n- Gamepad: linker Stick bewegt, rechter schaut, Trigger hoch/runter oder rollen."),
+    FR("Navigation identique à la visionneuse web.\n- {0} / {1} : clic gauche orbite, droit/milieu/Maj translate, molette zoome ({1} : roulis E/Q).\n- {2} / {3} : clic gauche regarde, WASD/flèches déplacent, E/Q monte/descend ({3} : roulis).\n- Manette : stick gauche déplace, droit regarde, gâchettes hauteur/roulis."),
+    ES("Navegación igual que en el visor web.\n- {0} / {1}: izq. orbita, der./centro/Mayús desplaza, rueda acerca ({1}: alabeo E/Q).\n- {2} / {3}: izq. mira, WASD/flechas mueven, E/Q sube/baja ({3}: alabeo).\n- Mando: stick izq. mueve, der. mira, gatillos ajustan altura o alabeo."),
+    PT("Modo de navegação (igual ao visualizador web):\n- {0} / {1} -- botão esquerdo orbita, direito/meio ou Shift desloca, roda aproxima (em {1}, E/Q rolam)\n- {2} / {3} -- botão esquerdo olha, WASD/setas movem, E/Q sobem e descem (em {3}, E/Q rolam)\n- Controle: analógico esquerdo move, direito olha, gatilhos sobem-descem/rolam."),
+    IT("Navigazione come nel visualizzatore web.\n- {0} / {1}: sinistro orbita, destro/centro/Maiusc trasla, rotella zoom ({1}: rollio E/Q).\n- {2} / {3}: sinistro guarda, WASD/frecce muovono, E/Q su/giù ({3}: rollio).\n- Gamepad: levetta sinistra muove, destra guarda, grilletti su/giù o rollio."),
+    NL("Navigatiemodus (gelijk aan de webviewer):\n- {0} / {1} -- linkermuisknop draaien, rechter/midden of Shift verschuiven, wiel zoomen ({1}: E/Q rollen)\n- {2} / {3} -- linkermuisknop kijken, WASD/pijlen bewegen, E/Q omhoog-omlaag ({3}: E/Q rollen)\n- Gamepad: linkerstick bewegen, rechterstick kijken, triggers omhoog-omlaag/rollen."),
+    RU("Навигация как в веб-просмотрщике.\n- {0} / {1}: левая кнопка вращает, правая/средняя/Shift сдвигает, колесо приближает ({1}: крен E/Q).\n- {2} / {3}: левая кнопка смотрит, WASD/стрелки перемещают, E/Q вверх/вниз ({3}: крен).\n- Геймпад: левый стик движет, правый поворачивает, триггеры меняют высоту или крен."),
+    TR("Gezinme web görüntüleyicisindeki gibidir.\n- {0} / {1}: sol tuş döndürür, sağ/orta/Shift kaydırır, tekerlek yakınlaştırır ({1}: E/Q yalpa).\n- {2} / {3}: sol tuş bakar, WASD/oklar hareket eder, E/Q yukarı/aşağı ({3}: yalpa).\n- Oyun kolu: sol çubuk hareket, sağ çubuk bakış, tetikler yükseklik/yalpa."));
 
 SS_MSG(viewport_speed_help,
     EN("Move speed for pan / keyboard / gamepad (log scale; the web viewer's "
-       "Move Speed slider)."),
+       "Move Speed slider). Hold a movement key and turn the wheel to change it."),
     JA("平行移動・キーボード・ゲームパッドの移動速度です（対数スケール。"
-       "ウェブビューアの Move Speed スライダーと同じ）。"),
-    ZH_HANS("平移／键盘／手柄的移动速度（对数刻度；即网页查看器的 Move Speed 滑块）。"),
-    ZH_HANT("平移／鍵盤／手把的移動速度（對數刻度；即網頁檢視器的 Move Speed 滑桿）。"),
+       "ウェブビューアの Move Speed スライダーと同じ）。移動キーを押しながら"
+       "ホイールを回すと変えられます。"),
+    ZH_HANS("平移／键盘／手柄的移动速度（对数刻度；即网页查看器的 Move Speed 滑块）。"
+            "按住移动键时，滚轮即可调速。"),
+    ZH_HANT("平移／鍵盤／手把的移動速度（對數刻度；即網頁檢視器的 Move Speed 滑桿）。"
+            "按住移動鍵時，滾輪即可調整速度。"),
     KO("이동·키보드·게임패드의 이동 속도입니다(로그 눈금, 웹 뷰어의 Move Speed "
-       "슬라이더와 같습니다)."),
+       "슬라이더와 같습니다). 이동 키를 누른 채 휠을 돌리면 바뀝니다."),
     DE("Bewegungsgeschwindigkeit für Schwenken, Tastatur und Gamepad "
-       "(logarithmisch; der Move-Speed-Regler des Web-Betrachters)."),
+       "(logarithmisch; der Move-Speed-Regler des Web-Betrachters). "
+       "Mausrad bei gedrückter Bewegungstaste."),
     FR("Vitesse de déplacement pour la translation, le clavier et la manette "
-       "(échelle logarithmique ; le curseur Move Speed de la visionneuse web)."),
+       "(échelle logarithmique ; le curseur Move Speed de la visionneuse web). "
+       "Molette : touche de déplacement tenue."),
     ES("Velocidad de desplazamiento para el paneo, el teclado y el mando "
-       "(escala logarítmica; el deslizador Move Speed del visor web)."),
+       "(escala logarítmica; el deslizador Move Speed del visor web). "
+       "Rueda con una tecla de movimiento pulsada."),
     PT("Velocidade de deslocamento para o pan, o teclado e o controle (escala "
-       "logarítmica; o controle deslizante Move Speed do visualizador web)."),
+       "logarítmica; o controle deslizante Move Speed do visualizador web). "
+       "Roda com a tecla de movimento."),
     IT("Velocità di spostamento per traslazione, tastiera e gamepad (scala "
-       "logaritmica; il cursore Move Speed del visualizzatore web)."),
+       "logaritmica; il cursore Move Speed del visualizzatore web). "
+       "Rotellina con tasto di movimento premuto."),
     NL("Bewegingssnelheid voor verschuiven, toetsenbord en gamepad "
-       "(logaritmisch; de Move Speed-schuif van de webviewer)."),
+       "(logaritmisch; de Move Speed-schuif van de webviewer). "
+       "Wiel met bewegingstoets ingedrukt."),
     RU("Скорость перемещения для сдвига, клавиатуры и геймпада "
-       "(логарифмическая шкала; ползунок Move Speed в веб-просмотрщике)."),
+       "(логарифмическая шкала; ползунок Move Speed в веб-просмотрщике). "
+       "Колесо при зажатой клавише движения."),
     TR("Kaydırma, klavye ve oyun kolu için hareket hızı (logaritmik ölçek; web "
-       "görüntüleyicisindeki Move Speed sürgüsü)."));
+       "görüntüleyicisindeki Move Speed sürgüsü). Hareket tuşu basılıyken "
+       "tekerlek."));
 
 SS_MSG(viewport_projection_help,
     EN("Projection used for the viewport (preview and training render)."),
@@ -3880,6 +4170,17 @@ SS_MSG(cfg_tier_advanced,
     KO("고급"),           DE("Erweitert"),    FR("Avancé"),       ES("Avanzado"),
     PT("Avançado"),      IT("Avanzate"),     NL("Geavanceerd"),  RU("Дополнительные"),
     TR("Gelişmiş"));
+
+SS_MSG(mesh_preview_surface,
+    EN("Surface preview"), JA("表面プレビュー"), ZH_HANS("表面预览"), ZH_HANT("表面預覽"),
+    KO("표면 미리보기"), DE("Oberflächenvorschau"), FR("Aperçu de surface"), ES("Vista previa de la superficie"),
+    PT("Prévia da superfície"), RU("Предпросмотр поверхности"), IT("Anteprima superficie"),
+    TR("Yüzey önizlemesi"), NL("Oppervlaktevoorbeeld"));
+
+SS_MSG(mesh_tier_expert,
+    EN("Expert"), JA("エキスパート"), ZH_HANS("专家"), ZH_HANT("專家"),
+    KO("전문가"), DE("Experte"), FR("Expert"), ES("Experto"), PT("Especialista"),
+    RU("Эксперт"), IT("Esperto"), TR("Uzman"), NL("Expert"));
 
 SS_MSG(cfg_tier_all,
     EN("Everything"),    JA("すべて"),        ZH_HANS("全部"),     ZH_HANT("全部"),
@@ -4154,42 +4455,19 @@ SS_MSG(home_open_splat,
     TR("Bir model veya yeniden yapım aç"));
 
 SS_MSG(home_open_splat_help,
-    EN("A .ply file, a checkpoint, a run folder, or a reconstruction -- its "
-       "dataset folder, or any one of the files that define it. Look around "
-       "it, and clean it up."),
-    JA("PLYファイル、チェックポイント、実行フォルダ、または再構成 -- そのデータ"
-       "セットフォルダでも、それを定めるファイルのどれか一つでも構いません。"
-       "自由に見て回り、不要なところを取り除けます。"),
-    ZH_HANS("可以是 .ply 文件、检查点、运行文件夹，或一个重建——它的数据集文件夹，"
-            "或定义它的任意一个文件。可以随意观察，也可以清理。"),
-    ZH_HANT("可以是 .ply 檔案、檢查點、執行資料夾，或一個重建——它的資料集資料夾，"
-            "或定義它的任意一個檔案。可以隨意觀察，也可以清理。"),
-    KO(".ply 파일, 체크포인트, 실행 폴더, 또는 복원 -- 그 데이터셋 폴더나 그것을 "
-       "이루는 파일 중 하나. 둘러보고 정리할 수 있습니다."),
-    DE("Eine .ply-Datei, ein Prüfpunkt, ein Laufordner oder eine Rekonstruktion "
-       "-- ihr Datensatzordner oder eine der Dateien, die sie ausmachen. Darin "
-       "umsehen und aufräumen."),
-    FR("Un fichier .ply, un point de sauvegarde, un dossier d'exécution ou une "
-       "reconstruction -- son dossier de jeu de données, ou l'un des fichiers "
-       "qui la définissent. À parcourir, et à nettoyer."),
-    ES("Un archivo .ply, un punto de control, una carpeta de ejecución o una "
-       "reconstrucción: su carpeta de datos, o cualquiera de los archivos que "
-       "la definen. Para recorrerla y para limpiarla."),
-    PT("Um arquivo .ply, um ponto de verificação, uma pasta de execução ou uma "
-       "reconstrução -- a pasta do conjunto, ou qualquer um dos arquivos que a "
-       "definem. Para percorrer e para limpar."),
-    IT("Un file .ply, un punto di controllo, una cartella di esecuzione o una "
-       "ricostruzione -- la sua cartella di dati, o uno qualsiasi dei file che "
-       "la definiscono. Da percorrere e da ripulire."),
-    NL("Een .ply-bestand, een checkpoint, een uitvoermap of een reconstructie "
-       "-- de gegevensmap ervan, of een van de bestanden die hem vormen. Om in "
-       "rond te kijken en om op te ruimen."),
-    RU("Файл .ply, контрольная точка, папка запуска или реконструкция -- её "
-       "папка набора данных или любой из файлов, которые её задают. Чтобы "
-       "осмотреться и чтобы почистить."),
-    TR("Bir .ply dosyası, bir kontrol noktası, bir çalışma klasörü ya da bir "
-       "yeniden yapım -- veri kümesi klasörü veya onu tanımlayan dosyalardan "
-       "herhangi biri. İçinde gezinmek ve temizlemek için."));
+    EN("A .ply file, a checkpoint, a run folder, or a reconstruction -- its dataset folder, or any one of the files that define it. Look around it, and clean it up."),
+    JA("PLY、チェックポイント、実行フォルダ、または再構成のデータセットフォルダや構成ファイルを開いて、表示・編集します。"),
+    ZH_HANS("可以是 .ply 文件、检查点、运行文件夹，或一个重建——它的数据集文件夹，或定义它的任意一个文件。可以随意观察，也可以清理。"),
+    ZH_HANT("可以是 .ply 檔案、檢查點、執行資料夾，或一個重建——它的資料集資料夾，或定義它的任意一個檔案。可以隨意觀察，也可以清理。"),
+    KO(".ply 파일, 체크포인트, 실행 폴더, 또는 복원 -- 그 데이터셋 폴더나 그것을 이루는 파일 중 하나. 둘러보고 정리할 수 있습니다."),
+    DE("Eine .ply-Datei, ein Prüfpunkt, ein Laufordner oder eine Rekonstruktion -- ihr Datensatzordner oder eine der Dateien, die sie ausmachen. Darin umsehen und aufräumen."),
+    FR("Ouvrir et nettoyer un .ply, un point de contrôle, un dossier d’exécution ou une reconstruction (dossier ou fichier du modèle)."),
+    ES("Abre y limpia un .ply, un punto de control, una carpeta de ejecución o una reconstrucción (carpeta o archivo del modelo)."),
+    PT("Abra e limpe um .ply, checkpoint, pasta de execução ou reconstrução (pasta ou ficheiro do modelo)."),
+    IT("Apri e ripulisci un .ply, checkpoint, cartella di esecuzione o ricostruzione (cartella o file del modello)."),
+    NL("Open en bewerk een .ply, checkpoint, run-map of reconstructie (datasetmap of een modelbestand)."),
+    RU("Файл .ply, контрольная точка, папка запуска или реконструкция -- её папка набора данных или любой из файлов, которые её задают. Чтобы осмотреться и чтобы почистить."),
+    TR("Bir .ply, kontrol noktası, çalışma klasörü veya yeniden yapımı (veri klasörü ya da model dosyası) açıp temizleyin."));
 
 SS_MSG(viewer_pick_file,
     EN("Choose a splat file, checkpoint or run folder"),
@@ -4627,43 +4905,19 @@ SS_MSG(compare_align_first,
     TR("İlk modelin çerçevesine yerleştir"));
 
 SS_MSG(compare_align_first_help,
-    EN("Two reconstructions of one scene share coordinates, so this lines them "
-       "up exactly. Turn it off for a model that has nothing to do with the "
-       "first one, and it is framed on its own instead."),
-    JA("同じシーンを再構成した2つのモデルは座標を共有するので、これでぴったり"
-       "重なります。最初のモデルと無関係なモデルではオフにすると、それ自体に"
-       "合わせて表示されます。"),
-    ZH_HANS("同一场景的两次重建共用坐标，打开它就能精确对齐。若这个模型与第一个"
-            "毫无关系，请关掉它，模型会按自身范围取景。"),
-    ZH_HANT("同一場景的兩次重建共用座標，開啟它就能精確對齊。若這個模型與第一個"
-            "毫無關係，請關掉它，模型會依自身範圍取景。"),
-    KO("같은 장면을 두 번 복원한 모델은 좌표가 같으므로 이것으로 정확히 "
-       "겹칩니다. 첫 모델과 무관한 모델이라면 꺼 두세요. 그러면 그 모델 자체에 "
-       "맞춰 보여 줍니다."),
-    DE("Zwei Rekonstruktionen einer Szene teilen sich die Koordinaten, das "
-       "bringt sie genau zur Deckung. Für ein Modell, das mit dem ersten "
-       "nichts zu tun hat, ausschalten -- dann wird es für sich gerahmt."),
-    FR("Deux reconstructions d'une même scène partagent leurs coordonnées : "
-       "cela les superpose exactement. Désactivez-le pour un modèle sans "
-       "rapport avec le premier, il sera alors cadré pour lui-même."),
-    ES("Dos reconstrucciones de una misma escena comparten coordenadas, así "
-       "que esto las superpone con exactitud. Desactívelo para un modelo que "
-       "no tenga que ver con el primero: se encuadrará por sí solo."),
-    PT("Duas reconstruções de uma mesma cena partilham coordenadas, então isto "
-       "as sobrepõe com exatidão. Desligue para um modelo que nada tenha a ver "
-       "com o primeiro: ele será enquadrado por si só."),
-    IT("Due ricostruzioni della stessa scena condividono le coordinate, quindi "
-       "così si sovrappongono esattamente. Lo disattivi per un modello che con "
-       "il primo non c'entra: verrà inquadrato per conto suo."),
-    NL("Twee reconstructies van dezelfde scène delen coördinaten, dus hiermee "
-       "vallen ze precies samen. Zet het uit voor een model dat niets met het "
-       "eerste te maken heeft; dat wordt dan op zichzelf ingekaderd."),
-    RU("Две реконструкции одной сцены имеют общие координаты, поэтому так они "
-       "совпадут точно. Для модели, не связанной с первой, выключите -- она "
-       "будет вписана сама по себе."),
-    TR("Aynı sahnenin iki yeniden oluşturması koordinatları paylaşır, bu da "
-       "onları tam olarak üst üste getirir. İlkiyle ilgisi olmayan bir model "
-       "için kapatın; o zaman kendi başına çerçevelenir."));
+    EN("Two reconstructions of one scene share coordinates, so this lines them up exactly.\nTurn it off for a model that has nothing to do with the first one, and it is framed on its own instead."),
+    JA("同じシーンを再構成した2つのモデルは座標を共有するので、これでぴったり重なります。最初のモデルと無関係なモデルではオフにすると、それ自体に合わせて表示されます。"),
+    ZH_HANS("同一场景的两次重建共用坐标，打开它就能精确对齐。若这个模型与第一个毫无关系，请关掉它，模型会按自身范围取景。"),
+    ZH_HANT("同一場景的兩次重建共用座標，開啟它就能精確對齊。若這個模型與第一個毫無關係，請關掉它，模型會依自身範圍取景。"),
+    KO("같은 장면을 두 번 복원한 모델은 좌표가 같으므로 이것으로 정확히 겹칩니다. 첫 모델과 무관한 모델이라면 꺼 두세요. 그러면 그 모델 자체에 맞춰 보여 줍니다."),
+    DE("Zwei Rekonstruktionen einer Szene teilen sich die Koordinaten, das bringt sie genau zur Deckung.\nFür ein Modell, das mit dem ersten nichts zu tun hat, ausschalten -- dann wird es für sich gerahmt."),
+    FR("Deux reconstructions d'une même scène partagent leurs coordonnées : cela les superpose exactement.\nDésactivez-le pour un modèle sans rapport avec le premier, il sera alors cadré pour lui-même."),
+    ES("Dos reconstrucciones de una misma escena comparten coordenadas, así que esto las superpone con exactitud.\nDesactívelo para un modelo que no tenga que ver con el primero: se encuadrará por sí solo."),
+    PT("Duas reconstruções de uma mesma cena partilham coordenadas, então isto as sobrepõe com exatidão.\nDesligue para um modelo que nada tenha a ver com o primeiro: ele será enquadrado por si só."),
+    IT("Due ricostruzioni della stessa scena condividono le coordinate, quindi così si sovrappongono esattamente.\nLo disattivi per un modello che con il primo non c'entra: verrà inquadrato per conto suo."),
+    NL("Twee reconstructies van dezelfde scène delen coördinaten, dus hiermee vallen ze precies samen.\nZet het uit voor een model dat niets met het eerste te maken heeft; dat wordt dan op zichzelf ingekaderd."),
+    RU("Две реконструкции одной сцены имеют общие координаты, поэтому так они совпадут точно. Для модели, не связанной с первой, выключите -- она будет вписана сама по себе."),
+    TR("Aynı sahnenin iki yeniden oluşturması koordinatları paylaşır, bu da onları tam olarak üst üste getirir.\nİlkiyle ilgisi olmayan bir model için kapatın; o zaman kendi başına çerçevelenir."));
 
 SS_MSG(compare_position,
     EN("Position"),
@@ -4833,52 +5087,19 @@ SS_MSG(preset_save,
     RU("Сохранить как пресет…"),
     TR("Hazır ayar olarak kaydet…"));
 SS_MSG(preset_save_help,
-    EN("Write every option on this screen to a preset file, so the same settings "
-       "can be loaded onto another dataset or pointed at from a batch run. The "
-       "dataset and the output folder are not part of a preset."),
-    JA("この画面の設定をすべてプリセットファイルに書き出します。同じ設定を別の"
-       "データセットに読み込んだり、バッチ実行から指定したりできます。"
-       "データセットと出力先フォルダーはプリセットに含まれません。"),
-    ZH_HANS("把这个页面上的所有选项写入一个预设文件，这样同一套设置就能加载到"
-            "别的数据集上，或者在批量训练里直接指向它。数据集和输出文件夹不属于"
-            "预设的一部分。"),
-    ZH_HANT("把這個頁面上的所有選項寫入一個預設檔，這樣同一套設定就能載入到"
-            "別的資料集上，或者在批次訓練裡直接指向它。資料集和輸出資料夾不屬於"
-            "預設的一部分。"),
-    KO("이 화면의 모든 옵션을 프리셋 파일로 씁니다. 같은 설정을 다른 데이터셋에 "
-       "불러오거나 일괄 실행에서 가리킬 수 있습니다. 데이터셋과 출력 폴더는 "
-       "프리셋에 들어가지 않습니다."),
-    DE("Alle Einstellungen dieses Bildschirms in eine Voreinstellungsdatei "
-       "schreiben, damit dieselben Werte auf einen anderen Datensatz geladen "
-       "oder aus einem Stapellauf angesteuert werden können. Datensatz und "
-       "Ausgabeordner gehören nicht dazu."),
-    FR("Écrire toutes les options de cet écran dans un fichier de préréglage, "
-       "pour charger les mêmes valeurs sur un autre jeu de données ou les viser "
-       "depuis un traitement par lots. Le jeu de données et le dossier de "
-       "sortie n'en font pas partie."),
-    ES("Escribir todas las opciones de esta pantalla en un archivo de ajuste, "
-       "para cargar los mismos valores en otro conjunto de datos o apuntar a "
-       "ellos desde una ejecución por lotes. El conjunto de datos y la carpeta "
-       "de salida no forman parte del ajuste."),
-    PT("Escrever todas as opções desta tela em um arquivo de predefinição, para "
-       "carregar os mesmos valores em outro conjunto de dados ou apontar para "
-       "eles a partir de uma execução em lote. O conjunto de dados e a pasta de "
-       "saída não fazem parte da predefinição."),
-    IT("Scrivere tutte le opzioni di questa schermata in un file di "
-       "preimpostazione, così gli stessi valori si possono caricare su un altro "
-       "set di dati o richiamare da un'esecuzione in batch. Il set di dati e la "
-       "cartella di uscita non ne fanno parte."),
-    NL("Alle opties op dit scherm naar een voorinstellingsbestand schrijven, "
-       "zodat dezelfde waarden op een andere dataset geladen of vanuit een "
-       "batchrun aangewezen kunnen worden. De dataset en de uitvoermap horen er "
-       "niet bij."),
-    RU("Записать все параметры этого экрана в файл пресета, чтобы те же "
-       "значения можно было загрузить на другой набор данных или указать из "
-       "пакетного запуска. Набор данных и папка вывода в пресет не входят."),
-    TR("Bu ekrandaki bütün seçenekleri bir hazır ayar dosyasına yazar; böylece "
-       "aynı değerler başka bir veri kümesine yüklenebilir ya da toplu "
-       "çalıştırmadan gösterilebilir. Veri kümesi ve çıktı klasörü hazır ayara "
-       "dahil değildir."));
+    EN("Saves these options for another dataset or batch run. Dataset and output paths are excluded."),
+    JA("この設定を別のデータセットやバッチ実行用に保存します。データセットと出力先のパスは含みません。"),
+    ZH_HANS("保存当前选项，供其他数据集或批量任务使用。不保存数据集和输出路径。"),
+    ZH_HANT("儲存目前選項，供其他資料集或批次任務使用。不儲存資料集與輸出路徑。"),
+    KO("다른 데이터셋이나 일괄 실행에 쓸 옵션을 저장합니다. 데이터셋과 출력 경로는 제외됩니다."),
+    DE("Speichert diese Optionen für andere Datensätze oder Stapelläufe. Datensatz- und Ausgabepfade sind ausgenommen."),
+    FR("Enregistre ces options pour un autre jeu de données ou un lot. Les chemins des données et de sortie sont exclus."),
+    ES("Guarda estas opciones para otro conjunto de datos o lote. Excluye las rutas de datos y salida."),
+    PT("Guarda estas opções para outro conjunto de dados ou lote. Exclui os caminhos dos dados e da saída."),
+    IT("Salva queste opzioni per altri dati o esecuzioni in batch. Esclude i percorsi dei dati e di output."),
+    NL("Bewaart deze opties voor een andere dataset of batch. Dataset- en uitvoerpaden worden niet opgeslagen."),
+    RU("Сохраняет настройки для другого набора данных или пакетного запуска. Пути к данным и результатам не включаются."),
+    TR("Bu seçenekleri başka bir veri kümesi veya toplu çalışma için kaydeder. Veri ve çıktı yolları dahil edilmez."));
 SS_MSG(preset_load,
     EN("Load preset..."),
     JA("プリセットを読み込む…"),
@@ -4894,47 +5115,19 @@ SS_MSG(preset_load,
     RU("Загрузить пресет…"),
     TR("Hazır ayar yükle…"));
 SS_MSG(preset_load_help,
-    EN("Read a preset file, or the config.json of a run that came out well. "
-       "Options the file does not mention come up at their defaults, and "
-       "options it names that this build does not have are ignored."),
-    JA("プリセットファイル、またはうまくいった実行の config.json を読み込みます。"
-       "ファイルに書かれていない設定は既定値になり、このビルドに存在しない設定名は"
-       "無視されます。"),
-    ZH_HANS("读取一个预设文件，或者某次效果不错的运行留下的 config.json。文件里"
-            "没提到的选项按默认值来，文件里提到但本版本没有的选项会被忽略。"),
-    ZH_HANT("讀取一個預設檔，或者某次效果不錯的執行留下的 config.json。檔案裡"
-            "沒提到的選項按預設值來，檔案裡提到但本版本沒有的選項會被忽略。"),
-    KO("프리셋 파일이나 결과가 좋았던 실행의 config.json을 읽습니다. 파일에 없는 "
-       "옵션은 기본값으로 뜨고, 파일에 있지만 이 빌드에 없는 옵션은 무시합니다."),
-    DE("Eine Voreinstellungsdatei lesen -- oder die config.json eines Laufs, "
-       "der gut geworden ist. Optionen, die die Datei nicht nennt, stehen auf "
-       "ihrem Standard; Optionen, die sie nennt und die es in diesem Build "
-       "nicht gibt, werden übergangen."),
-    FR("Lire un fichier de préréglage, ou le config.json d'une exécution "
-       "réussie. Les options absentes du fichier reprennent leur valeur par "
-       "défaut, et celles qu'il nomme mais qui n'existent pas dans cette "
-       "version sont ignorées."),
-    ES("Leer un archivo de ajuste, o el config.json de una ejecución que salió "
-       "bien. Las opciones que el archivo no menciona quedan en su valor por "
-       "defecto, y las que nombra pero no existen en esta versión se ignoran."),
-    PT("Ler um arquivo de predefinição, ou o config.json de uma execução que "
-       "saiu bem. As opções que o arquivo não menciona ficam no valor padrão, e "
-       "as que ele nomeia mas não existem nesta versão são ignoradas."),
-    IT("Legge un file di preimpostazione, o il config.json di un'esecuzione "
-       "riuscita. Le opzioni che il file non nomina restano al valore "
-       "predefinito, e quelle che nomina ma che questa build non ha vengono "
-       "ignorate."),
-    NL("Een voorinstellingsbestand lezen, of de config.json van een run die "
-       "goed uitpakte. Opties die het bestand niet noemt, komen op hun "
-       "standaardwaarde; opties die het wel noemt maar die deze build niet "
-       "heeft, worden genegeerd."),
-    RU("Прочитать файл пресета или config.json удачного запуска. Параметры, "
-       "которых в файле нет, останутся со значением по умолчанию, а названные в "
-       "нём параметры, которых нет в этой сборке, будут пропущены."),
-    TR("Bir hazır ayar dosyasını ya da iyi sonuç veren bir çalıştırmanın "
-       "config.json dosyasını okur. Dosyada geçmeyen seçenekler varsayılan "
-       "değerleriyle gelir; dosyanın adını verdiği ama bu sürümde bulunmayan "
-       "seçenekler yok sayılır."));
+    EN("Loads a preset or a run’s config.json. Missing options use defaults; options unsupported by this build are ignored."),
+    JA("プリセットまたは実行の config.json を読み込みます。未指定の項目は既定値を使い、このビルドにない項目は無視します。"),
+    ZH_HANS("加载预设或运行的 config.json。缺失选项使用默认值；本版本不支持的选项会被忽略。"),
+    ZH_HANT("載入預設或執行的 config.json。缺少的選項使用預設值；本版本不支援的選項會被忽略。"),
+    KO("프리셋이나 실행의 config.json을 불러옵니다. 없는 옵션은 기본값을 쓰며 이 빌드가 지원하지 않는 옵션은 무시합니다."),
+    DE("Lädt ein Preset oder die config.json eines Laufs. Fehlende Optionen nutzen Vorgaben; hier nicht unterstützte Optionen werden ignoriert."),
+    FR("Charge un préréglage ou le config.json d’une exécution. Options absentes : valeurs par défaut ; options non prises en charge : ignorées."),
+    ES("Carga un preajuste o el config.json de una ejecución. Las opciones ausentes usan valores por defecto; las no compatibles se ignoran."),
+    PT("Carrega uma predefinição ou o config.json de uma execução. Opções ausentes usam valores padrão; as não suportadas são ignoradas."),
+    IT("Carica un preset o il config.json di una sessione. Le opzioni assenti usano i valori predefiniti; quelle non supportate sono ignorate."),
+    NL("Laadt een preset of config.json van een run. Ontbrekende opties krijgen standaardwaarden; niet-ondersteunde opties worden genegeerd."),
+    RU("Загружает пресет или config.json запуска. Пропущенные параметры получают значения по умолчанию; неподдерживаемые игнорируются."),
+    TR("Bir önayar veya çalışmanın config.json dosyasını yükler. Eksik seçenekler varsayılanı kullanır; desteklenmeyenler yok sayılır."));
 SS_MSG(preset_drop_hint,
     EN("Tip: a preset (or a run's config.json) can be dropped onto this window."),
     JA("ヒント: プリセット（や実行の config.json）はこのウィンドウにドラッグ＆"
@@ -5184,39 +5377,19 @@ SS_MSG(preset_delete,
     RU("Удалить этот пресет…"),
     TR("Bu hazır ayarı sil…"));
 SS_MSG(preset_delete_help,
-    EN("Remove the selected preset's file. The options on screen are left as "
-       "they are -- this deletes the saved copy, not what you are working on."),
-    JA("選んでいるプリセットのファイルを消します。画面上の設定はそのままです。"
-       "消えるのは保存された控えであって、いま編集中の内容ではありません。"),
-    ZH_HANS("删除所选预设对应的文件。屏幕上的选项保持不变——删掉的是保存下来的"
-            "那份副本，不是你正在改的内容。"),
-    ZH_HANT("刪除所選預設對應的檔案。畫面上的選項保持不變——刪掉的是儲存下來的"
-            "那份副本，不是你正在改的內容。"),
-    KO("선택한 프리셋의 파일을 지웁니다. 화면의 옵션은 그대로 둡니다. 지워지는 "
-       "것은 저장해 둔 사본이지, 지금 작업 중인 내용이 아닙니다."),
-    DE("Die Datei der gewählten Voreinstellung entfernen. Die Einstellungen auf "
-       "dem Bildschirm bleiben, wie sie sind -- gelöscht wird die gespeicherte "
-       "Kopie, nicht das, woran Sie gerade arbeiten."),
-    FR("Supprimer le fichier du préréglage sélectionné. Les options à l'écran "
-       "ne bougent pas : c'est la copie enregistrée qui disparaît, pas ce sur "
-       "quoi vous travaillez."),
-    ES("Eliminar el archivo del ajuste seleccionado. Las opciones en pantalla "
-       "no cambian: se borra la copia guardada, no aquello en lo que estás "
-       "trabajando."),
-    PT("Remover o arquivo da predefinição selecionada. As opções na tela ficam "
-       "como estão: some a cópia salva, não aquilo em que você está "
-       "trabalhando."),
-    IT("Elimina il file della preimpostazione selezionata. Le opzioni a schermo "
-       "restano come sono: sparisce la copia salvata, non ciò su cui stai "
-       "lavorando."),
-    NL("Het bestand van de gekozen voorinstelling verwijderen. De opties op het "
-       "scherm blijven staan -- weg gaat de opgeslagen kopie, niet waar je mee "
-       "bezig bent."),
-    RU("Удалить файл выбранного пресета. Параметры на экране останутся как "
-       "есть: пропадает сохранённая копия, а не то, над чем вы работаете."),
-    TR("Seçili hazır ayarın dosyasını siler. Ekrandaki seçenekler olduğu gibi "
-       "kalır -- silinen, kaydedilmiş kopyadır; üzerinde çalıştığınız şey "
-       "değil."));
+    EN("Remove the selected preset's file. The options on screen are left as they are -- this deletes the saved copy, not what you are working on."),
+    JA("選んでいるプリセットのファイルを消します。画面上の設定はそのままです。消えるのは保存された控えであって、いま編集中の内容ではありません。"),
+    ZH_HANS("删除所选预设对应的文件。屏幕上的选项保持不变——删掉的是保存下来的那份副本，不是你正在改的内容。"),
+    ZH_HANT("刪除所選預設對應的檔案。畫面上的選項保持不變——刪掉的是儲存下來的那份副本，不是你正在改的內容。"),
+    KO("선택한 프리셋의 파일을 지웁니다. 화면의 옵션은 그대로 둡니다. 지워지는 것은 저장해 둔 사본이지, 지금 작업 중인 내용이 아닙니다."),
+    DE("Löscht die gewählte Preset-Datei. Die aktuellen Einstellungen auf dem Bildschirm bleiben erhalten."),
+    FR("Supprimer le fichier du préréglage sélectionné. Les options à l'écran ne bougent pas : c'est la copie enregistrée qui disparaît, pas ce sur quoi vous travaillez."),
+    ES("Eliminar el archivo del ajuste seleccionado. Las opciones en pantalla no cambian: se borra la copia guardada, no aquello en lo que estás trabajando."),
+    PT("Remover o arquivo da predefinição selecionada. As opções na tela ficam como estão: some a cópia salva, não aquilo em que você está trabalhando."),
+    IT("Elimina il file della preimpostazione selezionata. Le opzioni a schermo restano come sono: sparisce la copia salvata, non ciò su cui stai lavorando."),
+    NL("Het bestand van de gekozen voorinstelling verwijderen. De opties op het scherm blijven staan -- weg gaat de opgeslagen kopie, niet waar je mee bezig bent."),
+    RU("Удалить файл выбранного пресета. Параметры на экране останутся как есть: пропадает сохранённая копия, а не то, над чем вы работаете."),
+    TR("Seçili hazır ayarın dosyasını siler. Ekrandaki seçenekler olduğu gibi kalır -- silinen, kaydedilmiş kopyadır; üzerinde çalıştığınız şey değil."));
 SS_MSG(preset_delete_title,
     EN("Delete Preset"),
     JA("プリセットを削除"),
@@ -5350,45 +5523,19 @@ SS_MSG(batch_title,
     RU("Пакетная обработка"),
     TR("Toplu işleme"));
 SS_MSG(batch_intro,
-    EN("Each row can build a dataset, train it any number of times, and mesh "
-       "what came out. None of that has to exist yet. A task that fails is "
-       "recorded and the next one starts anyway."),
-    JA("各行はデータセットの作成、その学習 "
-       "(何回でも)、できたモデルのメッシュ化を行えます。どれもまだ存在していなくて構いません。失敗した作業は記録され、次の作業はそのまま始まります。"),
+    EN("Each row can build a dataset, train it any number of times, and mesh what came out. None of that has to exist yet. A task that fails is recorded and the next one starts anyway."),
+    JA("各行はデータセットの作成、その学習 (何回でも)、できたモデルのメッシュ化を行えます。どれもまだ存在していなくて構いません。失敗した作業は記録され、次の作業はそのまま始まります。"),
     ZH_HANS("每一行都可以建数据集、把它训练任意多次，再为训练结果生成网格。这些东西现在都还不必存在。失败的作业会被记录下来，下一个照常开始。"),
     ZH_HANT("每一列都可以建資料集、把它訓練任意多次，再為訓練結果產生網格。這些東西現在都還不必存在。失敗的作業會被記錄下來，下一個照常開始。"),
-    KO("각 행은 데이터셋을 만들고, 원하는 횟수만큼 학습하고, 그 결과로 메시를 만들 수 있습니다. 어느 것도 아직 존재할 필요가 "
-       "없습니다. 실패한 작업은 기록해 두고 다음 작업을 그대로 시작합니다."),
-    DE("Jede Zeile kann einen Datensatz bauen, ihn beliebig oft trainieren und "
-       "das Ergebnis meshen. Nichts davon muss schon vorhanden sein. Eine "
-       "gescheiterte Aufgabe wird vermerkt, die nächste startet trotzdem."),
-    FR("Chaque ligne peut construire un jeu de données, l'entraîner autant de "
-       "fois qu'on veut et mailler le résultat. Rien de tout cela n'a besoin "
-       "d'exister encore. Une tâche en échec est notée et la suivante démarre "
-       "quand même."),
-    ES("Cada fila puede construir un conjunto de datos, entrenarlo cuantas "
-       "veces haga falta y mallar el resultado. Nada de eso tiene que existir "
-       "todavía. Una tarea que falla queda anotada y la siguiente arranca "
-       "igualmente."),
-    PT("Cada linha pode construir um conjunto de dados, treiná-lo quantas "
-       "vezes quiser e gerar a malha do resultado. Nada disso precisa existir "
-       "ainda. Uma tarefa que falha fica registrada e a seguinte começa assim "
-       "mesmo."),
-    IT("Ogni riga può costruire un set di dati, addestrarlo quante volte si "
-       "vuole e generare la mesh del risultato. Niente di tutto ciò deve già "
-       "esistere. Un'attività fallita viene annotata e la successiva parte "
-       "comunque."),
-    NL("Elke rij kan een dataset bouwen, die zo vaak trainen als je wilt en "
-       "het resultaat meshen. Niets daarvan hoeft al te bestaan. Een taak die "
-       "mislukt wordt genoteerd en de volgende start toch."),
-    RU("Каждая строка может собрать набор данных, обучить его сколько угодно "
-       "раз и построить полигоны по результату. Ничего из этого ещё не обязано "
-       "существовать. Сорвавшаяся задача записывается, а следующая всё равно "
-       "запускается."),
-    TR("Her satır bir veri kümesi kurabilir, onu istediğiniz kadar eğitebilir "
-       "ve çıkan modelden ağ oluşturabilir. Bunların hiçbirinin şimdiden var "
-       "olması gerekmez. Başarısız olan iş kaydedilir ve sıradaki yine de "
-       "başlar."));
+    KO("각 행은 데이터셋 생성, 반복 학습, 메시 생성을 수행할 수 있습니다. 미리 만들 필요는 없습니다. 실패를 기록하고 다음 작업을 계속합니다."),
+    DE("Jede Zeile kann Daten erstellen, mehrfach trainieren und meshen. Nichts muss vorher existieren. Fehler werden vermerkt; die nächste Aufgabe läuft weiter."),
+    FR("Chaque ligne peut créer les données, entraîner plusieurs fois et mailler. Rien ne doit préexister. Les échecs sont notés et la tâche suivante démarre."),
+    ES("Cada fila puede crear datos, entrenar varias veces y generar mallas. No hace falta crearlos antes. Se registran los fallos y sigue la siguiente tarea."),
+    PT("Cada linha pode criar dados, treinar várias vezes e gerar malhas. Nada precisa existir antes. As falhas são registadas e segue a próxima tarefa."),
+    IT("Ogni riga può creare dati, addestrare più volte e generare mesh. Non serve prepararli prima. Gli errori sono registrati e si passa all’attività successiva."),
+    NL("Elke rij kan data maken, herhaald trainen en meshen. Vooraf aanmaken hoeft niet. Fouten worden genoteerd en de volgende taak gaat door."),
+    RU("Строка может создать данные, обучить несколько раз и построить сетку. Готовить их заранее не нужно. Ошибки записываются, очередь продолжается."),
+    TR("Her satır veri oluşturabilir, tekrar eğitebilir ve ağ üretebilir. Önceden hazır olmaları gerekmez. Hatalar kaydedilir ve sonraki işe geçilir."));
 SS_MSG(batch_drop_hint,
     EN("Drop videos, photo folders, datasets or models here to add rows."),
     JA("動画・写真フォルダー・データセット・モデルをここにドロップすると行が増えます。"),
@@ -5623,41 +5770,19 @@ SS_MSG(batch_check,
     RU("Проверить настройки"),
     TR("Ayarları denetle"));
 SS_MSG(batch_check_help,
-    EN("Look for the reasons a row is going to fail -- a folder with no "
-       "reconstruction in it, a preset that has gone missing, an option the "
-       "trainer does not implement -- without starting anything."),
-    JA("何も動かさずに、行が失敗しそうな理由を探します。再構成が入っていない"
-       "フォルダー、なくなったプリセット、学習側が実装していない設定などです。"),
-    ZH_HANS("先不启动任何东西，只找出各行会失败的原因：文件夹里没有重建结果、"
-            "预设文件不见了、用到了训练端没实现的选项等等。"),
-    ZH_HANT("先不啟動任何東西，只找出各行會失敗的原因：資料夾裡沒有重建結果、"
-            "預設檔不見了、用到了訓練端沒實作的選項等等。"),
-    KO("아무것도 시작하지 않고, 행이 실패할 만한 이유를 찾습니다. 재구성이 없는 "
-       "폴더, 사라진 프리셋, 학습기가 구현하지 않은 옵션 같은 것들입니다."),
-    DE("Ohne etwas zu starten nach den Gründen suchen, aus denen eine Zeile "
-       "scheitern wird: ein Ordner ohne Rekonstruktion, eine verschwundene "
-       "Voreinstellung, eine Option, die das Training nicht umsetzt."),
-    FR("Chercher, sans rien lancer, les raisons pour lesquelles une ligne va "
-       "échouer : un dossier sans reconstruction, un préréglage disparu, une "
-       "option que l'entraînement n'implémente pas."),
-    ES("Buscar, sin arrancar nada, los motivos por los que una fila va a "
-       "fallar: una carpeta sin reconstrucción, un ajuste que ha desaparecido, "
-       "una opción que el entrenamiento no implementa."),
-    PT("Procurar, sem iniciar nada, os motivos pelos quais uma linha vai "
-       "falhar: uma pasta sem reconstrução, uma predefinição que sumiu, uma "
-       "opção que o treinamento não implementa."),
-    IT("Cercare, senza avviare nulla, i motivi per cui una riga fallirà: una "
-       "cartella senza ricostruzione, una preimpostazione sparita, un'opzione "
-       "che l'addestramento non implementa."),
-    NL("Zonder iets te starten zoeken naar de redenen waarom een rij zal "
-       "mislukken: een map zonder reconstructie, een verdwenen voorinstelling, "
-       "een optie die de training niet kent."),
-    RU("Не запуская ничего, найти причины, по которым строка сорвётся: папка без "
-       "реконструкции, пропавший пресет, параметр, который обучение не "
-       "поддерживает."),
-    TR("Hiçbir şey başlatmadan, bir satırın neden başarısız olacağını arar: "
-       "içinde yeniden oluşturma bulunmayan bir klasör, kaybolmuş bir hazır "
-       "ayar, eğitimin gerçeklemediği bir seçenek."));
+    EN("Checks tasks for missing data, presets or unsupported options without running them."),
+    JA("実行せずに、データやプリセットの不足、未対応の設定を確認します。"),
+    ZH_HANS("检查任务是否缺少数据、预设或使用了不支持的选项，不会运行任务。"),
+    ZH_HANT("檢查任務是否缺少資料、預設或使用了不支援的選項，不會執行任務。"),
+    KO("작업을 실행하지 않고 누락된 데이터, 프리셋 또는 미지원 옵션을 확인합니다."),
+    DE("Prüft Aufgaben auf fehlende Daten, Presets oder nicht unterstützte Optionen, ohne sie auszuführen."),
+    FR("Vérifie les données et préréglages manquants ou les options non prises en charge, sans lancer les tâches."),
+    ES("Busca datos o preajustes ausentes y opciones no compatibles sin ejecutar las tareas."),
+    PT("Verifica dados ou predefinições em falta e opções não suportadas sem executar tarefas."),
+    IT("Controlla dati o preset mancanti e opzioni non supportate senza eseguire le attività."),
+    NL("Controleert ontbrekende data of presets en niet-ondersteunde opties zonder taken uit te voeren."),
+    RU("Проверяет отсутствие данных и пресетов и неподдерживаемые параметры, не запуская задачи."),
+    TR("Görevleri çalıştırmadan eksik veri, önayar veya desteklenmeyen seçenekleri denetler."));
 SS_MSG(batch_start,
     EN("Start batch"),
     JA("バッチを開始"),
@@ -5793,8 +5918,72 @@ SS_MSG(batch_dataset_hint,
     NL("pad naar een gereconstrueerde dataset"),
     RU("путь к реконструированному набору данных"),
     TR("yeniden oluşturulmuş bir veri kümesinin yolu"));
-// The three columns that save making a near-identical preset for every
-// combination of the numbers people actually change.
+SS_MSG(floater_per_preset,
+    EN("Floater suppression per preset"),
+    JA("浮遊ノイズの抑制：プリセットに従う"),
+    ZH_HANS("抑制漂浮物：按预设"), ZH_HANT("抑制漂浮物：依預設"),
+    KO("프리셋에 따른 부유물 억제"),
+    DE("Schwebeteilunterdrückung laut Voreinstellung"),
+    FR("Suppression des artefacts flottants selon le préréglage"),
+    ES("Supresión de restos flotantes según el ajuste"),
+    PT("Supressão de resíduos flutuantes conforme a predefinição"),
+    IT("Soppressione dei frammenti fluttuanti da preimpostazione"),
+    NL("Zwevende artefacten onderdrukken volgens voorinstelling"),
+    RU("Подавление «летающих» артефактов по пресету"),
+    TR("Hazır ayara göre uçuşan artıkların bastırılması"));
+SS_MSG(floater_off,
+    EN("Floater suppression off"),
+    JA("浮遊ノイズの抑制：オフ"),
+    ZH_HANS("抑制漂浮物：关闭"), ZH_HANT("抑制漂浮物：關閉"),
+    KO("부유물 억제 끄기"),
+    DE("Schwebeteilunterdrückung aus"),
+    FR("Suppression des artefacts flottants désactivée"),
+    ES("Supresión de restos flotantes desactivada"),
+    PT("Supressão de resíduos flutuantes desativada"),
+    IT("Soppressione dei frammenti fluttuanti disattivata"),
+    NL("Onderdrukking van zwevende artefacten uit"),
+    RU("Подавление «летающих» артефактов выключено"),
+    TR("Uçuşan artıkların bastırılması kapalı"));
+SS_MSG(floater_mild,
+    EN("Mild floater suppression"),
+    JA("浮遊ノイズの抑制：弱"),
+    ZH_HANS("轻度抑制漂浮物"), ZH_HANT("輕度抑制漂浮物"),
+    KO("약한 부유물 억제"),
+    DE("Milde Schwebeteilunterdrückung"),
+    FR("Suppression légère des artefacts flottants"),
+    ES("Supresión leve de restos flotantes"),
+    PT("Supressão leve de resíduos flutuantes"),
+    IT("Soppressione lieve dei frammenti fluttuanti"),
+    NL("Milde onderdrukking van zwevende artefacten"),
+    RU("Мягкое подавление «летающих» артефактов"),
+    TR("Hafif uçuşan artık bastırma"));
+SS_MSG(floater_moderate,
+    EN("Moderate floater suppression"),
+    JA("浮遊ノイズの抑制：中"),
+    ZH_HANS("中度抑制漂浮物"), ZH_HANT("中度抑制漂浮物"),
+    KO("보통 부유물 억제"),
+    DE("Mittlere Schwebeteilunterdrückung"),
+    FR("Suppression modérée des artefacts flottants"),
+    ES("Supresión moderada de restos flotantes"),
+    PT("Supressão moderada de resíduos flutuantes"),
+    IT("Soppressione moderata dei frammenti fluttuanti"),
+    NL("Gematigde onderdrukking van zwevende artefacten"),
+    RU("Умеренное подавление «летающих» артефактов"),
+    TR("Orta düzey uçuşan artık bastırma"));
+SS_MSG(floater_strong,
+    EN("Strong floater suppression"),
+    JA("浮遊ノイズの抑制：強"),
+    ZH_HANS("强力抑制漂浮物"), ZH_HANT("強力抑制漂浮物"),
+    KO("강한 부유물 억제"),
+    DE("Starke Schwebeteilunterdrückung"),
+    FR("Suppression forte des artefacts flottants"),
+    ES("Supresión fuerte de restos flotantes"),
+    PT("Supressão forte de resíduos flutuantes"),
+    IT("Soppressione forte dei frammenti fluttuanti"),
+    NL("Sterke onderdrukking van zwevende artefacten"),
+    RU("Сильное подавление «летающих» артефактов"),
+    TR("Güçlü uçuşan artık bastırma"));
+
 SS_MSG(batch_override_hint,
     EN("preset"),        JA("プリセット"),     ZH_HANS("预设"),     ZH_HANT("預設"),
     KO("프리셋"),         DE("Voreinstellung"), FR("préréglage"),  ES("ajuste"),
@@ -5839,41 +6028,19 @@ SS_MSG(batch_output_hint,
     RU("по умолчанию: <набор данных>/outputs"),
     TR("varsayılan: <veri kümesi>/outputs"));
 SS_MSG(batch_output_help,
-    EN("Runs go into this folder, each in its own timestamped subfolder. Leave "
-       "it empty to write beside the dataset, which is what the trainer screen "
-       "does."),
-    JA("実行結果はこのフォルダーの中に、それぞれ日時のついたサブフォルダーとして"
-       "入ります。空にすると、学習画面と同じくデータセットの隣に書き出します。"),
-    ZH_HANS("每次运行都会放进这个文件夹，各自占一个带时间戳的子文件夹。留空则写在"
-            "数据集旁边，和训练页面的做法一样。"),
-    ZH_HANT("每次執行都會放進這個資料夾，各自佔一個帶時間戳的子資料夾。留空則寫在"
-            "資料集旁邊，和訓練頁面的做法一樣。"),
-    KO("실행 결과는 이 폴더 안에 각각 시각이 붙은 하위 폴더로 들어갑니다. 비워 "
-       "두면 학습 화면과 마찬가지로 데이터셋 옆에 씁니다."),
-    DE("Läufe kommen in diesen Ordner, jeder in einen eigenen Unterordner mit "
-       "Zeitstempel. Leer lassen, um neben dem Datensatz zu schreiben -- so wie "
-       "es der Trainingsbildschirm tut."),
-    FR("Les exécutions vont dans ce dossier, chacune dans un sous-dossier "
-       "horodaté. Laisser vide pour écrire à côté du jeu de données, comme le "
-       "fait l'écran d'entraînement."),
-    ES("Las ejecuciones van a esta carpeta, cada una en su subcarpeta con "
-       "fecha y hora. Déjalo vacío para escribir junto al conjunto de datos, "
-       "que es lo que hace la pantalla de entrenamiento."),
-    PT("As execuções vão para esta pasta, cada uma em sua subpasta com data e "
-       "hora. Deixe vazio para escrever ao lado do conjunto de dados, como faz "
-       "a tela de treinamento."),
-    IT("Le esecuzioni finiscono in questa cartella, ciascuna in una "
-       "sottocartella con data e ora. Lascialo vuoto per scrivere accanto al "
-       "set di dati, come fa la schermata di addestramento."),
-    NL("Runs komen in deze map, elk in een eigen submap met tijdstempel. Laat "
-       "het leeg om naast de dataset te schrijven, zoals het trainingsscherm "
-       "doet."),
-    RU("Запуски попадают в эту папку, каждый в свою подпапку с меткой времени. "
-       "Оставьте пустым, чтобы писать рядом с набором данных, как делает экран "
-       "обучения."),
-    TR("Çalıştırmalar bu klasöre, her biri zaman damgalı kendi alt klasörüne "
-       "gider. Veri kümesinin yanına yazmak için boş bırakın; eğitim ekranı da "
-       "böyle yapar."));
+    EN("Runs go into this folder, each in its own timestamped subfolder. Leave it empty to write beside the dataset, which is what the trainer screen does."),
+    JA("実行結果はこのフォルダーの中に、それぞれ日時のついたサブフォルダーとして入ります。空にすると、学習画面と同じくデータセットの隣に書き出します。"),
+    ZH_HANS("每次运行都会放进这个文件夹，各自占一个带时间戳的子文件夹。留空则写在数据集旁边，和训练页面的做法一样。"),
+    ZH_HANT("每次執行都會放進這個資料夾，各自佔一個帶時間戳的子資料夾。留空則寫在資料集旁邊，和訓練頁面的做法一樣。"),
+    KO("실행 결과는 이 폴더 안에 각각 시각이 붙은 하위 폴더로 들어갑니다. 비워 두면 학습 화면과 마찬가지로 데이터셋 옆에 씁니다."),
+    DE("Läufe kommen in diesen Ordner, jeder in einen eigenen Unterordner mit Zeitstempel.\nLeer lassen, um neben dem Datensatz zu schreiben -- so wie es der Trainingsbildschirm tut."),
+    FR("Les exécutions vont dans ce dossier, chacune dans un sous-dossier horodaté. Laisser vide pour écrire à côté du jeu de données, comme le fait l'écran d'entraînement."),
+    ES("Las ejecuciones van a esta carpeta, cada una en su subcarpeta con fecha y hora.\nDéjalo vacío para escribir junto al conjunto de datos, que es lo que hace la pantalla de entrenamiento."),
+    PT("As execuções vão para esta pasta, cada uma em sua subpasta com data e hora. Deixe vazio para escrever ao lado do conjunto de dados, como faz a tela de treinamento."),
+    IT("Le esecuzioni finiscono in questa cartella, ciascuna in una sottocartella con data e ora.\nLascialo vuoto per scrivere accanto al set di dati, come fa la schermata di addestramento."),
+    NL("Runs komen in deze map, elk in een eigen submap met tijdstempel. Laat het leeg om naast de dataset te schrijven, zoals het trainingsscherm doet."),
+    RU("Запуски попадают в эту папку, каждый в свою подпапку с меткой времени. Оставьте пустым, чтобы писать рядом с набором данных, как делает экран обучения."),
+    TR("Çalıştırmalar bu klasöre, her biri zaman damgalı kendi alt klasörüne gider. Veri kümesinin yanına yazmak için boş bırakın; eğitim ekranı da böyle yapar."));
 SS_MSG(batch_preset_from_file,
     EN("From a file..."),
     JA("ファイルから…"),
@@ -6221,55 +6388,19 @@ SS_MSG(batch_cmd_title,
     RU("Когда пакет завершится"),
     TR("Toplu iş bittiğinde"));
 SS_MSG(batch_cmd_help,
-    EN("Runs when the last task is over, however it ended. {message} is "
-       "replaced by a one-line summary, and always arrives as a single "
-       "argument whether it is quoted or not. The command is run directly, "
-       "not through a shell."),
-    JA("最後の作業が終わったときに、どのような終わり方であっても実行します。"
-       "{message} は結果を1行にまとめた文に置き換わり、引用符の有無にかかわ"
-       "らず必ず1つの引数として渡されます。コマンドはシェルを通さずそのまま"
-       "実行します。"),
-    ZH_HANS("最后一个作业结束时运行，无论以何种方式结束。{message} 会替换为"
-            "一行结果摘要，无论是否加引号，都作为单个参数传入。命令直接运行，"
-            "不经过 shell。"),
-    ZH_HANT("最後一個作業結束時執行，無論以何種方式結束。{message} 會替換為"
-            "一行結果摘要，無論有沒有加引號，都會當成單一引數傳入。命令會直接"
-            "執行，不經過 shell。"),
-    KO("마지막 작업이 어떻게 끝나든, 끝나면 실행합니다. {message} 는 결과를 "
-       "한 줄로 요약한 문장으로 바뀌며, 따옴표가 있든 없든 항상 인수 하나로 "
-       "전달됩니다. 명령은 셸을 거치지 않고 바로 실행합니다."),
-    DE("Läuft, wenn die letzte Aufgabe vorbei ist, wie sie auch endete. "
-       "{message} wird durch eine einzeilige Zusammenfassung ersetzt und "
-       "kommt immer als ein einziges Argument an, in Anführungszeichen oder "
-       "nicht. Der Befehl läuft direkt, nicht über eine Shell."),
-    FR("S’exécute quand la dernière tâche est finie, quelle qu’en soit "
-       "l’issue. {message} est remplacé par un résumé d’une ligne et arrive "
-       "toujours comme un seul argument, entre guillemets ou non. La "
-       "commande est lancée directement, sans passer par un shell."),
-    ES("Se ejecuta cuando la última tarea termina, sea como sea. {message} "
-       "se sustituye por un resumen de una línea y siempre llega como un "
-       "solo argumento, esté entrecomillado o no. El comando se ejecuta "
-       "directamente, sin pasar por un shell."),
-    PT("É executado quando a última tarefa termina, seja como for. {message} "
-       "é substituído por um resumo de uma linha e chega sempre como um "
-       "único argumento, entre aspas ou não. O comando é executado "
-       "diretamente, sem passar por um shell."),
-    IT("Parte quando l’ultima attività è finita, comunque sia finita. "
-       "{message} viene sostituito da un riassunto di una riga e arriva "
-       "sempre come un solo argomento, tra virgolette o no. Il comando viene "
-       "eseguito direttamente, senza passare da una shell."),
-    NL("Draait als de laatste taak voorbij is, hoe die ook afliep. {message} "
-       "wordt vervangen door een samenvatting van één regel en komt altijd "
-       "als één argument aan, met of zonder aanhalingstekens. De opdracht "
-       "draait rechtstreeks, niet via een shell."),
-    RU("Запускается, когда последняя задача закончилась, чем бы она ни "
-       "кончилась. {message} заменяется однострочной сводкой и всегда "
-       "приходит одним аргументом, в кавычках или без. Команда запускается "
-       "напрямую, без оболочки."),
-    TR("Son iş nasıl biterse bitsin, bittiğinde çalışır. {message} tek "
-       "satırlık bir özetle değiştirilir ve tırnak içinde olsun olmasın her "
-       "zaman tek bir argüman olarak gelir. Komut kabuk üzerinden değil, "
-       "doğrudan çalıştırılır."));
+    EN("Runs after the last task, even if it failed.\n- {message} becomes a one-line summary, always passed as one argument.\n- Executes without a shell; quotes around the summary are optional."),
+    JA("最後のタスクの後に、失敗した場合も実行します。\n- {message} は1行の要約に置き換わり、常に1つの引数になります。\n- シェルを使わず直接実行します。要約を囲む引用符は任意です。"),
+    ZH_HANS("最后一个任务结束后运行，即使失败也会执行。\n- {message} 替换为单行摘要，始终作为一个参数传递。\n- 直接执行，不通过 shell；摘要可加或不加引号。"),
+    ZH_HANT("最後一個任務結束後執行，即使失敗也會執行。\n- {message} 替換為單行摘要，始終作為一個參數傳遞。\n- 直接執行，不經 shell；摘要可加或不加引號。"),
+    KO("마지막 작업 후 실패 여부와 관계없이 실행됩니다.\n- {message}는 한 줄 요약이 되며 항상 단일 인수로 전달됩니다.\n- 셸 없이 직접 실행합니다. 요약을 감싸는 따옴표는 선택 사항입니다."),
+    DE("Läuft nach der letzten Aufgabe, auch bei Fehlern.\n- {message} wird zur einzeiligen Zusammenfassung, immer als ein Argument.\n- Direkte Ausführung ohne Shell; Anführungszeichen um die Zusammenfassung sind optional."),
+    FR("S’exécute après la dernière tâche, même en cas d’échec.\n- {message} devient un résumé sur une ligne, toujours passé en un seul argument.\n- Exécution sans shell ; les guillemets autour du résumé sont facultatifs."),
+    ES("Se ejecuta tras la última tarea, incluso si falla.\n- {message} se sustituye por un resumen de una línea, siempre como un argumento.\n- Ejecución sin shell; las comillas alrededor del resumen son opcionales."),
+    PT("Executa após a última tarefa, mesmo que falhe.\n- {message} torna-se um resumo de uma linha, sempre passado como um argumento.\n- Execução sem shell; aspas à volta do resumo são opcionais."),
+    IT("Esegue dopo l’ultima attività, anche se fallita.\n- {message} diventa un riepilogo su una riga, sempre come singolo argomento.\n- Esecuzione senza shell; virgolette attorno al riepilogo facoltative."),
+    NL("Wordt na de laatste taak uitgevoerd, ook bij fouten.\n- {message} wordt een samenvatting op één regel, altijd als één argument.\n- Uitvoering zonder shell; aanhalingstekens rond de samenvatting zijn optioneel."),
+    RU("Выполняется после последней задачи, даже при ошибке.\n- {message} заменяется однострочным итогом, всегда как один аргумент.\n- Запуск без оболочки; кавычки вокруг итога необязательны."),
+    TR("Son görevden sonra, başarısız olsa bile çalışır.\n- {message} tek satırlık özete dönüşür ve daima tek argüman olarak iletilir.\n- Kabuk olmadan çalışır; özeti tırnak içine almak isteğe bağlıdır."));
 SS_MSG(batch_cmd_test,
     EN("Test"),
     JA("テスト"),
@@ -6346,77 +6477,6 @@ SS_MSG(batch_cmd_message,
        "{1}, не завершено: {2}."),
     TR("Spirula Studio: toplu işlem bitti. Biten: {0}, başarısız: {1}, "
        "tamamlanmayan: {2}."));
-SS_MSG(batch_cmd_running,
-    EN("Running the finish command: {0}"),
-    JA("終了時のコマンドを実行します: {0}"),
-    ZH_HANS("正在运行结束命令：{0}"),
-    ZH_HANT("正在執行結束命令：{0}"),
-    KO("종료 명령을 실행합니다: {0}"),
-    DE("Abschlussbefehl wird ausgeführt: {0}"),
-    FR("Exécution de la commande de fin : {0}"),
-    ES("Ejecutando el comando de fin: {0}"),
-    PT("Executando o comando de fim: {0}"),
-    IT("Esecuzione del comando di fine: {0}"),
-    NL("De afsluitopdracht draait: {0}"),
-    RU("Запускается команда завершения: {0}"),
-    TR("Bitiş komutu çalıştırılıyor: {0}"));
-SS_MSG(batch_cmd_missing,
-    EN("Could not run the finish command: {0} was not found."),
-    JA("終了時のコマンドを実行できませんでした: {0} が見つかりません。"),
-    ZH_HANS("无法运行结束命令：找不到 {0}。"),
-    ZH_HANT("無法執行結束命令：找不到 {0}。"),
-    KO("종료 명령을 실행할 수 없습니다: {0} 을(를) 찾을 수 없습니다."),
-    DE("Der Abschlussbefehl ließ sich nicht ausführen: {0} wurde nicht "
-       "gefunden."),
-    FR("Impossible de lancer la commande de fin : {0} est introuvable."),
-    ES("No se ha podido ejecutar el comando de fin: no se encuentra {0}."),
-    PT("Não foi possível executar o comando de fim: {0} não foi encontrado."),
-    IT("Non è stato possibile eseguire il comando di fine: {0} non si trova."),
-    NL("De afsluitopdracht kon niet draaien: {0} is niet gevonden."),
-    RU("Не удалось выполнить команду завершения: {0} не найден."),
-    TR("Bitiş komutu çalıştırılamadı: {0} bulunamadı."));
-SS_MSG(batch_cmd_exit,
-    EN("The finish command exited with code {0}."),
-    JA("終了時のコマンドが終了コード {0} で終わりました。"),
-    ZH_HANS("结束命令退出，返回码 {0}。"),
-    ZH_HANT("結束命令結束，回傳碼 {0}。"),
-    KO("종료 명령이 코드 {0}(으)로 끝났습니다."),
-    DE("Der Abschlussbefehl endete mit Code {0}."),
-    FR("La commande de fin s’est terminée avec le code {0}."),
-    ES("El comando de fin ha terminado con el código {0}."),
-    PT("O comando de fim terminou com o código {0}."),
-    IT("Il comando di fine è terminato con codice {0}."),
-    NL("De afsluitopdracht eindigde met code {0}."),
-    RU("Команда завершения закончилась с кодом {0}."),
-    TR("Bitiş komutu {0} koduyla sona erdi."));
-SS_MSG(batch_cmd_ok,
-    EN("The finish command finished."),
-    JA("終了時のコマンドが完了しました。"),
-    ZH_HANS("结束命令已完成。"),
-    ZH_HANT("結束命令已完成。"),
-    KO("종료 명령이 끝났습니다."),
-    DE("Der Abschlussbefehl ist durch."),
-    FR("La commande de fin est terminée."),
-    ES("El comando de fin ha terminado."),
-    PT("O comando de fim terminou."),
-    IT("Il comando di fine è finito."),
-    NL("De afsluitopdracht is klaar."),
-    RU("Команда завершения выполнена."),
-    TR("Bitiş komutu tamamlandı."));
-SS_MSG(batch_cmd_busy,
-    EN("The finish command is already running; this one was not started."),
-    JA("終了時のコマンドはすでに実行中です。今回は実行しませんでした。"),
-    ZH_HANS("结束命令已经在运行，这一次没有再启动。"),
-    ZH_HANT("結束命令已經在執行，這一次沒有再啟動。"),
-    KO("종료 명령이 이미 실행 중이어서 이번에는 실행하지 않았습니다."),
-    DE("Der Abschlussbefehl läuft schon; dieser wurde nicht gestartet."),
-    FR("La commande de fin est déjà en cours ; celle-ci n’a pas été lancée."),
-    ES("El comando de fin ya se está ejecutando; este no se ha iniciado."),
-    PT("O comando de fim já está em execução; este não foi iniciado."),
-    IT("Il comando di fine è già in esecuzione; questo non è stato avviato."),
-    NL("De afsluitopdracht draait al; deze is niet gestart."),
-    RU("Команда завершения уже выполняется; эта не запущена."),
-    TR("Bitiş komutu zaten çalışıyor; bu çalıştırılmadı."));
 
 // ---- what a pre-flight can find ----
 SS_MSG(chk_dataset_empty,
@@ -6734,51 +6794,19 @@ SS_MSG(home_make_mesh,
     TR("Splat'lardan ağ oluştur"));
 
 SS_MSG(home_make_mesh_help,
-    EN("Turn a trained model into a triangle surface you can open in Blender, "
-       "3D print, or drop into a game engine. Uses the training photos when "
-       "they are still on disk, which makes the surface much cleaner."),
-    JA("学習済みモデルを三角形の面に変換します。Blenderで開く、3Dプリントする、"
-       "ゲームエンジンに読み込む、といった使い方ができます。学習に使った写真が"
-       "残っていればそれも使い、面がずっときれいになります。"),
-    ZH_HANS("把训练好的模型变成三角面片，可以在 Blender 里打开、3D 打印，或者放进"
-            "游戏引擎。如果训练用的照片还在，也会一起使用，表面会干净很多。"),
-    ZH_HANT("把訓練好的模型變成三角面片，可以在 Blender 裡開啟、3D 列印，或者放進"
-            "遊戲引擎。如果訓練用的相片還在，也會一起使用，表面會乾淨很多。"),
-    KO("학습한 모델을 삼각형 표면으로 바꿉니다. Blender에서 열거나 3D 프린트하거나 "
-       "게임 엔진에 넣을 수 있습니다. 학습에 쓴 사진이 남아 있으면 함께 사용해서 "
-       "표면이 훨씬 깨끗해집니다."),
-    DE("Macht aus einem trainierten Modell eine Dreiecksfläche, die sich in "
-       "Blender öffnen, 3D-drucken oder in eine Spiel-Engine laden lässt. "
-       "Nutzt die Trainingsfotos, wenn sie noch da sind -- das macht die "
-       "Oberfläche deutlich sauberer."),
-    FR("Transforme un modèle entraîné en une surface de triangles, à ouvrir "
-       "dans Blender, à imprimer en 3D ou à charger dans un moteur de jeu. "
-       "Utilise les photos d'entraînement si elles sont encore là, ce qui rend "
-       "la surface bien plus propre."),
-    ES("Convierte un modelo entrenado en una superficie de triángulos que "
-       "puedes abrir en Blender, imprimir en 3D o cargar en un motor de "
-       "juego. Usa las fotos de entrenamiento si siguen ahí, lo que deja la "
-       "superficie mucho más limpia."),
-    PT("Transforma um modelo treinado em uma superfície de triângulos que você "
-       "pode abrir no Blender, imprimir em 3D ou carregar em um motor de "
-       "jogo. Usa as fotos de treinamento se ainda estiverem lá, o que deixa a "
-       "superfície bem mais limpa."),
-    IT("Trasforma un modello addestrato in una superficie di triangoli da "
-       "aprire in Blender, stampare in 3D o caricare in un motore di gioco. "
-       "Usa le foto di addestramento se ci sono ancora, e la superficie viene "
-       "molto più pulita."),
-    NL("Maakt van een getraind model een driehoeksoppervlak dat je in Blender "
-       "kunt openen, 3D kunt printen of in een game-engine kunt laden. Gebruikt "
-       "de trainingsfoto's als die er nog zijn; dat maakt het oppervlak veel "
-       "schoner."),
-    RU("Превращает обученную модель в треугольную поверхность: её можно открыть "
-       "в Blender, напечатать на 3D-принтере или загрузить в игровой движок. "
-       "Если фотографии обучения ещё на диске, они тоже используются, и "
-       "поверхность выходит гораздо чище."),
-    TR("Eğitilmiş bir modeli, Blender'da açabileceğiniz, 3B yazdırabileceğiniz "
-       "ya da bir oyun motoruna alabileceğiniz üçgen yüzeye dönüştürür. Eğitim "
-       "fotoğrafları hâlâ diskteyse onları da kullanır ve yüzey çok daha temiz "
-       "çıkar."));
+    EN("Create a mesh from a trained model for Blender, printing or games. Available training photos improve the surface."),
+    JA("学習済みモデルからBlender、印刷、ゲーム用のメッシュを作成します。学習写真が残っていれば表面が改善します。"),
+    ZH_HANS("将训练好的模型生成用于 Blender、打印或游戏的网格。保留的训练照片可改善表面。"),
+    ZH_HANT("將訓練好的模型產生用於 Blender、列印或遊戲的網格。保留的訓練照片可改善表面。"),
+    KO("학습 모델로 Blender, 인쇄 또는 게임용 메시를 만듭니다. 학습 사진이 남아 있으면 표면 품질이 좋아집니다."),
+    DE("Erstellt ein Mesh für Blender, Druck oder Spiele aus dem trainierten Modell. Vorhandene Trainingsfotos verbessern die Oberfläche."),
+    FR("Crée un maillage pour Blender, l’impression ou les jeux. Les photos d’entraînement disponibles améliorent la surface."),
+    ES("Crea una malla del modelo entrenado para Blender, impresión o juegos. Las fotos de entrenamiento mejoran la superficie si están disponibles."),
+    PT("Cria uma malha do modelo treinado para Blender, impressão ou jogos. As fotos de treino disponíveis melhoram a superfície."),
+    IT("Crea una mesh dal modello addestrato per Blender, stampa o giochi. Le foto di addestramento disponibili migliorano la superficie."),
+    NL("Maak een mesh van een getraind model voor Blender, printen of games. Beschikbare trainingsfoto’s verbeteren het oppervlak."),
+    RU("Создаёт сетку обученной модели для Blender, печати или игр. Сохранившиеся обучающие фото улучшают поверхность."),
+    TR("Eğitilmiş modelden Blender, baskı veya oyun için ağ oluşturur. Mevcut eğitim fotoğrafları yüzeyi iyileştirir."));
 
 SS_MSG(viewport_shading,
     EN("Shading"),
@@ -6875,48 +6903,19 @@ SS_MSG(viewport_mesh_color_help,
        "incelemek için en iyisi budur."));
 
 SS_MSG(viewport_primitive_help,
-    EN("How each Gaussian is drawn. 3DGS is what most models are trained as; "
-       "Mip antialiases; 3DGUT evaluates the Gaussian along each pixel's ray "
-       "and is the honest one for fisheye and 360 views."),
-    JA("ガウシアンの描き方です。3DGSはほとんどのモデルの学習方法、Mipは"
-       "アンチエイリアスあり、3DGUTはピクセルごとの光線に沿って評価するもので、"
-       "魚眼や360度の表示ではこれが正確です。"),
-    ZH_HANS("每个高斯怎么画。3DGS 是大多数模型的训练方式；Mip 会抗锯齿；"
-            "3DGUT 沿每个像素的光线求值，鱼眼和 360 度视图下最准确。"),
-    ZH_HANT("每個高斯怎麼畫。3DGS 是大多數模型的訓練方式；Mip 會抗鋸齒；"
-            "3DGUT 沿每個像素的光線求值，魚眼和 360 度檢視下最準確。"),
-    KO("가우시안을 어떻게 그릴지입니다. 3DGS는 대부분의 모델이 학습된 방식, "
-       "Mip은 계단 현상을 줄이고, 3DGUT는 픽셀마다 광선을 따라 계산해서 어안과 "
-       "360도 화면에서 가장 정확합니다."),
-    DE("Wie jede Gauß-Verteilung gezeichnet wird. 3DGS ist, womit die meisten "
-       "Modelle trainiert werden; Mip glättet Kanten; 3DGUT wertet entlang des "
-       "Strahls jedes Pixels aus und ist bei Fisheye- und 360-Grad-Ansichten "
-       "das ehrliche Verfahren."),
-    FR("Comment chaque gaussienne est dessinée. 3DGS est ce avec quoi la "
-       "plupart des modèles sont entraînés ; Mip lisse les bords ; 3DGUT "
-       "évalue le long du rayon de chaque pixel et c'est le procédé honnête "
-       "en fisheye et en 360 degrés."),
-    ES("Cómo se dibuja cada gaussiana. 3DGS es con lo que se entrena la "
-       "mayoría de los modelos; Mip suaviza los bordes; 3DGUT evalúa a lo "
-       "largo del rayo de cada píxel y es el honesto en ojo de pez y 360 "
-       "grados."),
-    PT("Como cada gaussiana é desenhada. 3DGS é com o que a maioria dos "
-       "modelos é treinada; Mip suaviza as bordas; 3DGUT avalia ao longo do "
-       "raio de cada pixel e é o honesto em olho de peixe e 360 graus."),
-    IT("Come viene disegnata ogni gaussiana. 3DGS è ciò con cui viene "
-       "addestrata la maggior parte dei modelli; Mip attenua i bordi; 3DGUT "
-       "valuta lungo il raggio di ogni pixel ed è quello onesto in fisheye e "
-       "a 360 gradi."),
-    NL("Hoe elke Gaussiaan wordt getekend. 3DGS is waarmee de meeste modellen "
-       "getraind zijn; Mip haalt kartelranden weg; 3DGUT rekent langs de "
-       "straal van elke pixel en is de eerlijke keuze bij fisheye en 360 "
-       "graden."),
-    RU("Как рисуется каждая гауссиана. 3DGS -- то, на чём обучено большинство "
-       "моделей; Mip сглаживает края; 3DGUT считает вдоль луча каждого "
-       "пикселя и честнее всего работает на «рыбьем глазе» и в 360 градусах."),
-    TR("Her gauss'un nasıl çizileceği. 3DGS çoğu modelin eğitildiği yöntem; "
-       "Mip kenar pürüzlerini giderir; 3DGUT her pikselin ışını boyunca hesap "
-       "yapar ve balıkgözü ile 360 derece görünümlerde dürüst olanıdır."));
+    EN("- 3DGS: standard drawing.\n- Mip: antialiasing.\n- 3DGUT: ray-based drawing for fisheye and 360 views.\n- 2DGS: flat discs, for 2DGS models."),
+    JA("- 3DGS：標準描画。\n- Mip：アンチエイリアス。\n- 3DGUT：魚眼や360度表示用のレイに基づく描画。\n- 2DGS：2DGSモデル用の平らな円盤。"),
+    ZH_HANS("- 3DGS：标准绘制。\n- Mip：抗锯齿。\n- 3DGUT：用于鱼眼和 360 视图的射线绘制。\n- 2DGS：扁平圆盘，用于 2DGS 模型。"),
+    ZH_HANT("- 3DGS：標準繪製。\n- Mip：反鋸齒。\n- 3DGUT：用於魚眼和 360 視圖的射線繪製。\n- 2DGS：扁平圓盤，用於 2DGS 模型。"),
+    KO("- 3DGS: 표준 렌더링.\n- Mip: 안티앨리어싱.\n- 3DGUT: 어안 및 360 뷰용 광선 기반 렌더링.\n- 2DGS: 2DGS 모델용 평평한 원반."),
+    DE("- 3DGS: Standarddarstellung.\n- Mip: Kantenglättung.\n- 3DGUT: strahlbasierte Darstellung für Fischauge und 360°.\n- 2DGS: flache Scheiben, für 2DGS-Modelle."),
+    FR("- 3DGS : rendu standard.\n- Mip : anticrénelage.\n- 3DGUT : rendu par rayons pour fisheye et vues à 360°.\n- 2DGS : disques plats, pour les modèles 2DGS."),
+    ES("- 3DGS: dibujo estándar.\n- Mip: suavizado.\n- 3DGUT: dibujo por rayos para ojo de pez y vistas de 360°.\n- 2DGS: discos planos, para modelos 2DGS."),
+    PT("- 3DGS: desenho padrão.\n- Mip: antisserrilhamento.\n- 3DGUT: desenho por raios para olho de peixe e vistas de 360°.\n- 2DGS: discos planos, para modelos 2DGS."),
+    IT("- 3DGS: disegno standard.\n- Mip: antialiasing.\n- 3DGUT: disegno a raggi per fisheye e viste a 360°.\n- 2DGS: dischi piatti, per modelli 2DGS."),
+    NL("- 3DGS: standaardweergave.\n- Mip: antialiasing.\n- 3DGUT: stralenweergave voor fisheye en 360°-beelden.\n- 2DGS: platte schijven, voor 2DGS-modellen."),
+    RU("- 3DGS: обычная отрисовка.\n- Mip: сглаживание.\n- 3DGUT: лучевая отрисовка для рыбьего глаза и видов 360°.\n- 2DGS: плоские диски, для моделей 2DGS."),
+    TR("- 3DGS: standart çizim.\n- Mip: kenar yumuşatma.\n- 3DGUT: balıkgözü ve 360° görünümler için ışın tabanlı çizim.\n- 2DGS: düz diskler, 2DGS modelleri için."));
 
 SS_MSG(viewport_sh_degree,
     EN("SH"),
@@ -7057,49 +7056,19 @@ SS_MSG(viewport_linear_help,
        "kullanıldıysa onu seçin (--splat-color-is-linear)."));
 
 SS_MSG(viewport_transfer_help,
-    EN("The curve the model's values leave through on their way to the screen. "
-       "`aces`, `filmic` and `uncharted2` roll the highlights off instead of "
-       "clipping them. Set it to what the run was trained with "
-       "(--splat-color-transfer)."),
-    JA("モデルの値が画面へ出ていくときに通るカーブです。aces・filmic・"
-       "uncharted2 はハイライトを切り捨てずになだらかに丸めます。学習時の設定"
-       "（--splat-color-transfer）に合わせてください。"),
-    ZH_HANS("模型数值送到屏幕时经过的曲线。aces、filmic、uncharted2 会把高光平滑"
-            "压下来而不是直接截断。设成训练时用的那个"
-            "（--splat-color-transfer）。"),
-    ZH_HANT("模型數值送到螢幕時經過的曲線。aces、filmic、uncharted2 會把高光平滑"
-            "壓下來而不是直接截斷。設成訓練時用的那個"
-            "（--splat-color-transfer）。"),
-    KO("모델 값이 화면으로 나갈 때 지나는 곡선입니다. aces, filmic, uncharted2는 "
-       "밝은 부분을 잘라내지 않고 완만하게 눌러 줍니다. 학습할 때 쓴 것"
-       "(--splat-color-transfer)으로 맞추세요."),
-    DE("Die Kurve, über die die Werte des Modells zum Bildschirm gehen. `aces`, "
-       "`filmic` und `uncharted2` rollen die Lichter ab, statt sie "
-       "abzuschneiden. Auf den Trainingswert einstellen "
-       "(--splat-color-transfer)."),
-    FR("La courbe par laquelle les valeurs du modèle sortent vers l'écran. "
-       "« aces », « filmic » et « uncharted2 » adoucissent les hautes lumières "
-       "au lieu de les écrêter. Réglez-le sur celui de l'entraînement "
-       "(--splat-color-transfer)."),
-    ES("La curva por la que los valores del modelo salen hacia la pantalla. "
-       "«aces», «filmic» y «uncharted2» suavizan las altas luces en vez de "
-       "recortarlas. Ponlo como se entrenó (--splat-color-transfer)."),
-    PT("A curva por que os valores do modelo saem para a tela. «aces», «filmic» "
-       "e «uncharted2» suavizam as altas luzes em vez de as cortar. Coloque como "
-       "foi treinado (--splat-color-transfer)."),
-    IT("La curva da cui i valori del modello escono verso lo schermo. «aces», "
-       "«filmic» e «uncharted2» addolciscono le alte luci invece di troncarle. "
-       "Impostalo come l'addestramento (--splat-color-transfer)."),
-    NL("De kromme waarlangs de waarden van het model naar het scherm gaan. "
-       "`aces`, `filmic` en `uncharted2` laten de hoge lichten aflopen in plaats "
-       "van ze af te kappen. Zet het op waarmee de run getraind is "
-       "(--splat-color-transfer)."),
-    RU("Кривая, через которую значения модели уходят на экран. «aces», «filmic» "
-       "и «uncharted2» плавно сводят света вместо обрезки. Поставьте то, с "
-       "которым шло обучение (--splat-color-transfer)."),
-    TR("Modelin değerlerinin ekrana çıkarken geçtiği eğri. `aces`, `filmic` ve "
-       "`uncharted2` parlak bölgeleri kırpmak yerine yumuşatarak indirir. "
-       "Eğitimde ne kullanıldıysa onu seçin (--splat-color-transfer)."));
+    EN("The curve the model's values leave through on their way to the screen.\n- `aces`, `filmic` and `uncharted2` roll the highlights off instead of clipping them.\n- Set it to what the run was trained with (--splat-color-transfer)."),
+    JA("モデルの値が画面へ出ていくときに通るカーブです。aces・filmic・uncharted2 はハイライトを切り捨てずになだらかに丸めます。学習時の設定（--splat-color-transfer）に合わせてください。"),
+    ZH_HANS("模型数值送到屏幕时经过的曲线。aces、filmic、uncharted2 会把高光平滑压下来而不是直接截断。设成训练时用的那个（--splat-color-transfer）。"),
+    ZH_HANT("模型數值送到螢幕時經過的曲線。aces、filmic、uncharted2 會把高光平滑壓下來而不是直接截斷。設成訓練時用的那個（--splat-color-transfer）。"),
+    KO("모델 값이 화면으로 나갈 때 지나는 곡선입니다. aces, filmic, uncharted2는 밝은 부분을 잘라내지 않고 완만하게 눌러 줍니다. 학습할 때 쓴 것(--splat-color-transfer)으로 맞추세요."),
+    DE("Die Kurve, über die die Werte des Modells zum Bildschirm gehen.\n- `aces`, `filmic` und `uncharted2` rollen die Lichter ab, statt sie abzuschneiden.\n- Auf den Trainingswert einstellen (--splat-color-transfer)."),
+    FR("La courbe par laquelle les valeurs du modèle sortent vers l'écran.\n- « aces », « filmic » et « uncharted2 » adoucissent les hautes lumières au lieu de les écrêter.\n- Réglez-le sur celui de l'entraînement (--splat-color-transfer)."),
+    ES("La curva por la que los valores del modelo salen hacia la pantalla.\n- «aces», «filmic» y «uncharted2» suavizan las altas luces en vez de recortarlas.\n- Ponlo como se entrenó (--splat-color-transfer)."),
+    PT("A curva por que os valores do modelo saem para a tela.\n- «aces», «filmic» e «uncharted2» suavizam as altas luzes em vez de as cortar.\n- Coloque como foi treinado (--splat-color-transfer)."),
+    IT("La curva da cui i valori del modello escono verso lo schermo.\n- «aces», «filmic» e «uncharted2» addolciscono le alte luci invece di troncarle.\n- Impostalo come l'addestramento (--splat-color-transfer)."),
+    NL("De kromme waarlangs de waarden van het model naar het scherm gaan.\n- `aces`, `filmic` en `uncharted2` laten de hoge lichten aflopen in plaats van ze af te kappen.\n- Zet het op waarmee de run getraind is (--splat-color-transfer)."),
+    RU("Кривая, через которую значения модели уходят на экран.\n- «aces», «filmic» и «uncharted2» плавно сводят света вместо обрезки.\n- Поставьте то, с которым шло обучение (--splat-color-transfer)."),
+    TR("Modelin değerlerinin ekrana çıkarken geçtiği eğri.\n- `aces`, `filmic` ve `uncharted2` parlak bölgeleri kırpmak yerine yumuşatarak indirir.\n- Eğitimde ne kullanıldıysa onu seçin (--splat-color-transfer)."));
 
 SS_MSG(viewport_gamut_none,
     EN("Rec.709 / sRGB"),
@@ -7200,41 +7169,19 @@ SS_MSG(mesh_use_photos,
     TR("Eğitim fotoğraflarını kullan"));
 
 SS_MSG(mesh_use_photos_help,
-    EN("The surface is carved from what the cameras actually saw, which "
-       "removes interior fog and gives much better color. Turn this off to "
-       "mesh from the Gaussians alone."),
-    JA("カメラが実際に見たものから面を削り出します。内部のもやが消え、色も"
-       "ずっと良くなります。オフにするとガウシアンだけからメッシュを作ります。"),
-    ZH_HANS("用相机真正看到的内容来雕出表面，可以去掉内部的雾，颜色也好很多。"
-            "关掉的话就只用高斯本身生成网格。"),
-    ZH_HANT("用相機真正看到的內容來雕出表面，可以去掉內部的霧，顏色也好很多。"
-            "關掉的話就只用高斯本身產生網格。"),
-    KO("카메라가 실제로 본 것에서 표면을 깎아냅니다. 내부의 안개가 사라지고 색도 "
-       "훨씬 좋아집니다. 끄면 가우시안만으로 메시를 만듭니다."),
-    DE("Die Oberfläche wird aus dem geschnitten, was die Kameras wirklich "
-       "gesehen haben: kein Nebel im Inneren und deutlich bessere Farben. "
-       "Ausschalten, um nur aus den Gauß-Verteilungen zu vernetzen."),
-    FR("La surface est taillée dans ce que les caméras ont vraiment vu : plus "
-       "de brume à l'intérieur et de bien meilleures couleurs. Désactivez pour "
-       "mailler à partir des seules gaussiennes."),
-    ES("La superficie se talla a partir de lo que las cámaras vieron de "
-       "verdad: quita la niebla interior y da mucho mejor color. Desactívalo "
-       "para mallar solo con las gaussianas."),
-    PT("A superfície é esculpida a partir do que as câmeras realmente viram: "
-       "tira a névoa interna e dá cores bem melhores. Desligue para gerar a "
-       "malha só com as gaussianas."),
-    IT("La superficie viene scavata da ciò che le fotocamere hanno visto "
-       "davvero: niente nebbia interna e colori molto migliori. Disattiva per "
-       "creare la mesh dalle sole gaussiane."),
-    NL("Het oppervlak wordt uitgesneden uit wat de camera's echt zagen: geen "
-       "mist binnenin en veel betere kleuren. Zet dit uit om alleen uit de "
-       "Gaussianen een mesh te maken."),
-    RU("Поверхность вырезается по тому, что действительно видели камеры: "
-       "исчезает внутренний туман и цвет получается заметно лучше. Выключите, "
-       "чтобы строить меш только по гауссианам."),
-    TR("Yüzey, kameraların gerçekten gördüğünden oyulur: içerideki sis gider "
-       "ve renk çok daha iyi olur. Yalnızca gauss'lardan ağ oluşturmak için "
-       "kapatın."));
+    EN("The surface is carved from what the cameras actually saw, which removes interior fog and gives much better color. Turn this off to mesh from the Gaussians alone."),
+    JA("カメラが実際に見たものから面を削り出します。内部のもやが消え、色もずっと良くなります。オフにするとガウシアンだけからメッシュを作ります。"),
+    ZH_HANS("用相机真正看到的内容来雕出表面，可以去掉内部的雾，颜色也好很多。关掉的话就只用高斯本身生成网格。"),
+    ZH_HANT("用相機真正看到的內容來雕出表面，可以去掉內部的霧，顏色也好很多。關掉的話就只用高斯本身產生網格。"),
+    KO("카메라가 실제로 본 것에서 표면을 깎아냅니다. 내부의 안개가 사라지고 색도 훨씬 좋아집니다. 끄면 가우시안만으로 메시를 만듭니다."),
+    DE("Formt die Oberfläche nach den Fotos: weniger innerer Nebel und bessere Farben. Aus erzeugt das Mesh nur aus Gauß-Verteilungen."),
+    FR("Utilise les photos pour réduire la brume interne et améliorer les couleurs. Désactiver pour mailler les gaussiennes seules."),
+    ES("La superficie se talla a partir de lo que las cámaras vieron de verdad: quita la niebla interior y da mucho mejor color. Desactívalo para mallar solo con las gaussianas."),
+    PT("A superfície é esculpida a partir do que as câmeras realmente viram: tira a névoa interna e dá cores bem melhores. Desligue para gerar a malha só com as gaussianas."),
+    IT("La superficie viene scavata da ciò che le fotocamere hanno visto davvero: niente nebbia interna e colori molto migliori. Disattiva per creare la mesh dalle sole gaussiane."),
+    NL("Het oppervlak wordt uitgesneden uit wat de camera's echt zagen: geen mist binnenin en veel betere kleuren. Zet dit uit om alleen uit de Gaussianen een mesh te maken."),
+    RU("Поверхность вырезается по тому, что действительно видели камеры: исчезает внутренний туман и цвет получается заметно лучше. Выключите, чтобы строить меш только по гауссианам."),
+    TR("Yüzey, kameraların gerçekten gördüğünden oyulur: içerideki sis gider ve renk çok daha iyi olur. Yalnızca gauss'lardan ağ oluşturmak için kapatın."));
 
 SS_MSG(mesh_photos_dir,
     EN("Photo folder"),
@@ -7478,41 +7425,79 @@ SS_MSG(mesh_max_cameras,
     TR("Kullanılacak fotoğraflar"));
 
 SS_MSG(mesh_max_cameras_help,
-    EN("0 uses every photo, which is best but can be slow on a dataset with "
-       "many of them. A smaller positive number picks a well-spread subset."),
-    JA("0 ならすべての写真を使います。いちばん良い結果になりますが、写真の"
-       "多いデータセットでは時間がかかります。正の小さい数にすると満遍なく"
-       "散らばった一部だけを使います。"),
-    ZH_HANS("0 表示用上全部照片，效果最好，但照片很多的数据集会比较慢。"
-            "填一个较小的正数会挑一批分布均匀的照片。"),
-    ZH_HANT("0 表示用上全部相片，效果最好，但相片很多的資料集會比較慢。"
-            "填一個較小的正數會挑一批分布均勻的相片。"),
-    KO("0이면 사진을 모두 씁니다. 결과는 가장 좋지만 사진이 많은 데이터셋에서는 "
-       "느릴 수 있습니다. 작은 양수를 넣으면 고르게 퍼진 일부만 고릅니다."),
-    DE("0 nutzt jedes Foto -- das beste Ergebnis, bei einem Datensatz mit "
-       "vielen Fotos aber langsam. Eine kleinere positive Zahl wählt eine gut "
-       "verteilte Teilmenge."),
-    FR("0 utilise toutes les photos : c'est le meilleur résultat, mais cela "
-       "peut être lent sur un jeu de données qui en compte beaucoup. Un "
-       "nombre positif plus petit choisit un sous-ensemble bien réparti."),
-    ES("0 usa todas las fotos: es lo mejor, pero puede ser lento en un "
-       "conjunto con muchas. Un número positivo menor elige un subconjunto "
-       "bien repartido."),
-    PT("0 usa todas as fotos: é o melhor, mas pode ser lento num conjunto com "
-       "muitas. Um número positivo menor escolhe um subconjunto bem "
-       "espalhado."),
-    IT("0 usa tutte le foto: è il risultato migliore, ma può essere lento su "
-       "un set di dati che ne contiene molte. Un numero positivo più piccolo "
-       "sceglie un sottoinsieme ben distribuito."),
-    NL("0 gebruikt elke foto: dat is het best, maar bij een dataset met veel "
-       "foto's kan het traag zijn. Een kleiner positief getal kiest een goed "
-       "verspreide selectie."),
-    RU("0 берёт все фотографии — результат лучший, но на наборе с большим их "
-       "числом это медленно. Меньшее положительное число выбирает равномерно "
-       "разбросанное подмножество."),
-    TR("0 tüm fotoğrafları kullanır; en iyi sonuç budur ama fotoğrafı çok "
-       "olan bir veri kümesinde yavaş olabilir. Daha küçük bir pozitif sayı "
-       "iyi dağılmış bir alt küme seçer."));
+    EN("0 uses every photo, which is best but can be slow on a dataset with many of them. A smaller positive number picks a well-spread subset."),
+    JA("0 ならすべての写真を使います。いちばん良い結果になりますが、写真の多いデータセットでは時間がかかります。正の小さい数にすると満遍なく散らばった一部だけを使います。"),
+    ZH_HANS("0 表示用上全部照片，效果最好，但照片很多的数据集会比较慢。填一个较小的正数会挑一批分布均匀的照片。"),
+    ZH_HANT("0 表示用上全部相片，效果最好，但相片很多的資料集會比較慢。填一個較小的正數會挑一批分布均勻的相片。"),
+    KO("0이면 사진을 모두 씁니다. 결과는 가장 좋지만 사진이 많은 데이터셋에서는 느릴 수 있습니다. 작은 양수를 넣으면 고르게 퍼진 일부만 고릅니다."),
+    DE("0 nutzt jedes Foto -- das beste Ergebnis, bei einem Datensatz mit vielen Fotos aber langsam. Eine kleinere positive Zahl wählt eine gut verteilte Teilmenge."),
+    FR("0 utilise toutes les photos : meilleur résultat, mais plus lent. Une valeur positive plus petite choisit un sous-ensemble bien réparti."),
+    ES("0 usa todas las fotos: es lo mejor, pero puede ser lento en un conjunto con muchas. Un número positivo menor elige un subconjunto bien repartido."),
+    PT("0 usa todas as fotos: é o melhor, mas pode ser lento num conjunto com muitas. Um número positivo menor escolhe um subconjunto bem espalhado."),
+    IT("0 usa tutte le foto: risultato migliore, ma più lento. Un valore positivo inferiore sceglie un sottoinsieme ben distribuito."),
+    NL("0 gebruikt elke foto: dat is het best, maar bij een dataset met veel foto's kan het traag zijn. Een kleiner positief getal kiest een goed verspreide selectie."),
+    RU("0 берёт все фотографии — результат лучший, но на наборе с большим их числом это медленно. Меньшее положительное число выбирает равномерно разбросанное подмножество."),
+    TR("0 tüm fotoğrafları kullanır; en iyi sonuç budur ama fotoğrafı çok olan bir veri kümesinde yavaş olabilir. Daha küçük bir pozitif sayı iyi dağılmış bir alt küme seçer."));
+
+SS_MSG(mesh_method,
+    EN("Surface method"),
+    JA("面の求め方"),
+    ZH_HANS("表面提取方式"),
+    ZH_HANT("表面擷取方式"),
+    KO("표면 추출 방식"),
+    DE("Oberflächenverfahren"),
+    FR("Méthode de surface"),
+    ES("Método de superficie"),
+    PT("Método de superfície"),
+    IT("Metodo di superficie"),
+    NL("Oppervlaktemethode"),
+    RU("Способ поверхности"),
+    TR("Yüzey yöntemi"));
+
+SS_MSG(mesh_method_opacity,
+    EN("Opacity field"),
+    JA("不透明度の場"),
+    ZH_HANS("不透明度场"),
+    ZH_HANT("不透明度場"),
+    KO("불투명도 장"),
+    DE("Opazitätsfeld"),
+    FR("Champ d'opacité"),
+    ES("Campo de opacidad"),
+    PT("Campo de opacidade"),
+    IT("Campo di opacità"),
+    NL("Opaciteitsveld"),
+    RU("Поле непрозрачности"),
+    TR("Opaklık alanı"));
+
+SS_MSG(mesh_method_tsdf,
+    EN("Depth fusion (TSDF)"),
+    JA("深度の統合（TSDF）"),
+    ZH_HANS("深度融合（TSDF）"),
+    ZH_HANT("深度融合（TSDF）"),
+    KO("깊이 융합(TSDF)"),
+    DE("Tiefenfusion (TSDF)"),
+    FR("Fusion de profondeur (TSDF)"),
+    ES("Fusión de profundidad (TSDF)"),
+    PT("Fusão de profundidade (TSDF)"),
+    IT("Fusione della profondità (TSDF)"),
+    NL("Dieptefusie (TSDF)"),
+    RU("Слияние глубины (TSDF)"),
+    TR("Derinlik birleştirme (TSDF)"));
+
+SS_MSG(mesh_method_help,
+    EN("- Opacity field: the default, for any model.\n- Depth fusion: 2D Gaussian Splatting's method; use it with 2dgs models only."),
+    JA("- 不透明度の場：既定の方法で、どのモデルにも使えます。\n- 深度の統合：2D Gaussian Splatting の方法です。2dgs モデルにだけ使ってください。"),
+    ZH_HANS("- 不透明度场：默认方式，适用于任何模型。\n- 深度融合：2D Gaussian Splatting 的方法，只用于 2dgs 模型。"),
+    ZH_HANT("- 不透明度場：預設方式，適用於任何模型。\n- 深度融合：2D Gaussian Splatting 的方法，只用於 2dgs 模型。"),
+    KO("- 불투명도 장: 기본 방식이며 어떤 모델에도 쓸 수 있습니다.\n- 깊이 융합: 2D Gaussian Splatting의 방식입니다. 2dgs 모델에만 쓰세요."),
+    DE("- Opazitätsfeld: die Voreinstellung, für jedes Modell.\n- Tiefenfusion: das Verfahren von 2D Gaussian Splatting; nur für 2dgs-Modelle."),
+    FR("- Champ d'opacité : le choix par défaut, pour tout modèle.\n- Fusion de profondeur : la méthode de 2D Gaussian Splatting ; seulement pour les modèles 2dgs."),
+    ES("- Campo de opacidad: la opción por defecto, para cualquier modelo.\n- Fusión de profundidad: el método de 2D Gaussian Splatting; solo para modelos 2dgs."),
+    PT("- Campo de opacidade: a opção padrão, para qualquer modelo.\n- Fusão de profundidade: o método do 2D Gaussian Splatting; só para modelos 2dgs."),
+    IT("- Campo di opacità: la scelta predefinita, per qualsiasi modello.\n- Fusione della profondità: il metodo di 2D Gaussian Splatting; solo per modelli 2dgs."),
+    NL("- Opaciteitsveld: de standaard, voor elk model.\n- Dieptefusie: de methode van 2D Gaussian Splatting; alleen voor 2dgs-modellen."),
+    RU("- Поле непрозрачности: по умолчанию, для любой модели.\n- Слияние глубины: метод 2D Gaussian Splatting; только для моделей 2dgs."),
+    TR("- Opaklık alanı: varsayılan; her model için.\n- Derinlik birleştirme: 2D Gaussian Splatting'in yöntemi; yalnızca 2dgs modelleri için."));
 
 SS_MSG(mesh_texture_size,
     EN("Texture size"),
@@ -7750,21 +7735,6 @@ SS_MSG(mesh_side_mesh,
     RU("Меш"),
     TR("Ağ"));
 
-SS_MSG(mesh_open_in_viewer,
-    EN("Open the mesh on its own"),
-    JA("メッシュだけを開く"),
-    ZH_HANS("单独打开网格"),
-    ZH_HANT("單獨開啟網格"),
-    KO("메시만 따로 열기"),
-    DE("Nur das Netz öffnen"),
-    FR("Ouvrir le maillage seul"),
-    ES("Abrir solo la malla"),
-    PT("Abrir só a malha"),
-    IT("Apri solo la mesh"),
-    NL("Alleen de mesh openen"),
-    RU("Открыть только меш"),
-    TR("Yalnızca ağı aç"));
-
 SS_MSG(mesh_pick_model,
     EN("Pick a trained model"),
     JA("学習済みモデルを選ぶ"),
@@ -7923,6 +7893,61 @@ SS_MSG(overlay_grid_relative,
 // Photograph vs render (src/app/gui/ImageCompare.h)
 // ===========================================================================
 
+SS_MSG(compare_separate,
+    EN("Separate images"), JA("画像を並べる"), ZH_HANS("分开显示"), ZH_HANT("分開顯示"),
+    KO("이미지 나란히"), DE("Einzelbilder"), FR("Images séparées"), ES("Imágenes separadas"),
+    PT("Imagens separadas"), IT("Immagini separate"), NL("Afzonderlijke beelden"),
+    RU("Отдельные изображения"), TR("Ayrı görüntüler"));
+
+SS_MSG(compare_blend,
+    EN("Blend"), JA("重ね合わせ"), ZH_HANS("混合"), ZH_HANT("混合"),
+    KO("혼합"), DE("Überblenden"), FR("Fondu"), ES("Mezcla"),
+    PT("Mistura"), IT("Fusione"), NL("Overvloeien"), RU("Смешивание"), TR("Karıştır"));
+
+SS_MSG(compare_separate_help,
+    EN("Show the photograph and render side by side, with optional reference and rendered depth, normals, and the detail error map."),
+    JA("写真とレンダリングを並べて表示します。参照とレンダリングの深度・法線、詳細の誤差マップも表示できます。"),
+    ZH_HANS("并排显示照片和渲染结果，可选显示参考与渲染的深度、法线及细节误差图。"),
+    ZH_HANT("並排顯示照片和算繪結果，可選顯示參考與算繪的深度、法線及細節誤差圖。"),
+    KO("사진과 렌더링을 나란히 표시합니다. 참조 및 렌더링 깊이, 법선, 디테일 오차 맵도 선택하여 표시할 수 있습니다."),
+    DE("Foto und Rendering nebeneinander anzeigen, optional mit Referenz- und gerenderter Tiefe, Normalen und Detailfehlerkarte."),
+    FR("Affiche la photo et le rendu côte à côte, avec en option les profondeurs et normales de référence et rendues, ainsi que la carte d'erreur de détail."),
+    ES("Muestra la foto y el render en paralelo, con profundidad y normales de referencia y renderizadas, y el mapa de error de detalle opcionales."),
+    PT("Mostra a foto e a renderização lado a lado, com profundidade e normais de referência e renderizadas, e o mapa de erro de detalhe opcionais."),
+    IT("Mostra foto e render affiancati, con profondità e normali di riferimento e del render e la mappa dell'errore di dettaglio opzionali."),
+    NL("Toon foto en render naast elkaar, met optioneel referentie- en gerenderde diepte, normalen en de detailfoutkaart."),
+    RU("Показ снимка и рендера рядом, с дополнительным показом эталонной глубины и нормалей, глубины и нормалей рендера и карты ошибки детализации."),
+    TR("Fotoğraf ve görüntülemeyi yan yana gösterir; isteğe bağlı olarak referans ve görüntülenen derinlik, normaller ve ayrıntı hatası haritasını da gösterir."));
+
+SS_MSG(compare_blend_help,
+    EN("Overlays the selected photo/render, error, depth or normals pair. Adjust the blend to check alignment."),
+    JA("選んだ写真と描画、誤差、深度、法線のペアを重ねます。混合を調整して位置合わせを確認できます。"),
+    ZH_HANS("叠加选定的照片与渲染、误差、深度或法线对。调整混合比例以检查对齐。"),
+    ZH_HANT("疊加選定的照片與算繪、誤差、深度或法線對。調整混合比例以檢查對齊。"),
+    KO("선택한 사진/렌더링, 오차, 깊이 또는 법선 쌍을 겹칩니다. 혼합 비율로 정렬을 확인하세요."),
+    DE("Überlagert das gewählte Foto/Render-, Fehler-, Tiefen- oder Normalenpaar. Mischung anpassen, um die Ausrichtung zu prüfen."),
+    FR("Superpose la paire choisie : photo/rendu, erreur, profondeur ou normales. Ajuster le mélange pour vérifier l’alignement."),
+    ES("Superpone el par elegido de foto/render, error, profundidad o normales. Ajusta la mezcla para comprobar la alineación."),
+    PT("Sobrepõe o par escolhido de foto/render, erro, profundidade ou normais. Ajuste a mistura para verificar o alinhamento."),
+    IT("Sovrappone la coppia scelta di foto/render, errore, profondità o normali. Regola la miscela per verificare l’allineamento."),
+    NL("Legt het gekozen foto/render-, fout-, diepte- of normalenpaar over elkaar. Pas de menging aan om uitlijning te controleren."),
+    RU("Накладывает выбранную пару фото/рендера, ошибки, глубины или нормалей. Меняйте смесь для проверки совмещения."),
+    TR("Seçilen fotoğraf/işleme, hata, derinlik veya normal çiftini üst üste koyar. Hizalamayı denetlemek için karışımı ayarlayın."));
+
+SS_MSG(compare_error_unavailable,
+    EN("This run does not produce a detail error map."),
+    JA("この学習では詳細の誤差マップを生成しません。"),
+    ZH_HANS("本次训练不生成细节误差图。"), ZH_HANT("本次訓練不產生細節誤差圖。"),
+    KO("이 학습에서는 디테일 오차 맵을 생성하지 않습니다."),
+    DE("Dieser Trainingslauf erzeugt keine Detailfehlerkarte."),
+    FR("Cet entraînement ne produit pas de carte d'erreur de détail."),
+    ES("Este entrenamiento no genera un mapa de error de detalle."),
+    PT("Este treinamento não produz um mapa de erro de detalhe."),
+    IT("Questo addestramento non produce una mappa dell'errore di dettaglio."),
+    NL("Deze training maakt geen detailfoutkaart."),
+    RU("В этом запуске карта ошибки детализации не создаётся."),
+    TR("Bu eğitim ayrıntı hatası haritası üretmez."));
+
 SS_MSG(preview_mode_3d,
     EN("3D view"),       JA("3Dビュー"),      ZH_HANS("3D 视图"),  ZH_HANT("3D 檢視"),
     KO("3D 보기"),        DE("3D-Ansicht"),   FR("Vue 3D"),       ES("Vista 3D"),
@@ -7964,41 +7989,19 @@ SS_MSG(preview_mode_help,
        "aynı kameranın görüntüsünün yanında."));
 
 SS_MSG(compare_navigate_help,
-    EN("Previous and next training image. The left and right arrow keys do the "
-       "same; Page Up and Page Down move ten at a time, Home and End go to the "
-       "first and the last."),
-    JA("前後の学習画像に移動します。左右の矢印キーでも同じことができ、Page Up と "
-       "Page Down は10枚ずつ、Home と End は最初と最後に移動します。"),
-    ZH_HANS("切换到上一张或下一张训练图像。左右方向键作用相同；Page Up 和 "
-            "Page Down 一次跳十张，Home 和 End 跳到第一张和最后一张。"),
-    ZH_HANT("切換到上一張或下一張訓練影像。左右方向鍵作用相同；Page Up 和 "
-            "Page Down 一次跳十張，Home 和 End 跳到第一張和最後一張。"),
-    KO("이전·다음 학습 이미지로 이동합니다. 좌우 화살표 키도 같은 일을 하고, "
-       "Page Up과 Page Down은 열 장씩, Home과 End는 처음과 끝으로 갑니다."),
-    DE("Vorheriges und nächstes Trainingsbild. Die Pfeiltasten links und rechts "
-       "tun dasselbe; Bild auf und Bild ab springen zehn weiter, Pos1 und Ende "
-       "an den Anfang und ans Ende."),
-    FR("Image d'entraînement précédente et suivante. Les flèches gauche et "
-       "droite font la même chose ; Page précédente et Page suivante avancent "
-       "de dix, Origine et Fin vont au début et à la fin."),
-    ES("Imagen de entrenamiento anterior y siguiente. Las flechas izquierda y "
-       "derecha hacen lo mismo; Re Pág y Av Pág saltan de diez en diez, Inicio "
-       "y Fin van al principio y al final."),
-    PT("Imagem de treinamento anterior e seguinte. As setas para a esquerda e "
-       "para a direita fazem o mesmo; Page Up e Page Down saltam de dez em dez, "
-       "Home e End vão ao início e ao fim."),
-    IT("Immagine di addestramento precedente e successiva. Le frecce sinistra e "
-       "destra fanno lo stesso; Pag su e Pag giù saltano di dieci, Inizio e "
-       "Fine vanno al principio e alla fine."),
-    NL("Vorig en volgend trainingsbeeld. De pijltjestoetsen links en rechts "
-       "doen hetzelfde; Page Up en Page Down springen tien verder, Home en End "
-       "naar het begin en het einde."),
-    RU("Предыдущий и следующий обучающий снимок. Стрелки влево и вправо делают "
-       "то же самое; Page Up и Page Down перемещают на десять, Home и End — в "
-       "начало и в конец."),
-    TR("Önceki ve sonraki eğitim görüntüsü. Sol ve sağ ok tuşları da aynı işi "
-       "yapar; Page Up ve Page Down onar atlar, Home ve End başa ve sona "
-       "gider."));
+    EN("Previous and next training image. The left and right arrow keys do the same; Page Up and Page Down move ten at a time, Home and End go to the first and the last."),
+    JA("前後の学習画像に移動します。左右の矢印キーでも同じことができ、Page Up と Page Down は10枚ずつ、Home と End は最初と最後に移動します。"),
+    ZH_HANS("切换到上一张或下一张训练图像。左右方向键作用相同；Page Up 和 Page Down 一次跳十张，Home 和 End 跳到第一张和最后一张。"),
+    ZH_HANT("切換到上一張或下一張訓練影像。左右方向鍵作用相同；Page Up 和 Page Down 一次跳十張，Home 和 End 跳到第一張和最後一張。"),
+    KO("이전·다음 학습 이미지로 이동합니다. 좌우 화살표 키도 같은 일을 하고, Page Up과 Page Down은 열 장씩, Home과 End는 처음과 끝으로 갑니다."),
+    DE("Vorheriges und nächstes Trainingsbild. Die Pfeiltasten links und rechts tun dasselbe; Bild auf und Bild ab springen zehn weiter, Pos1 und Ende an den Anfang und ans Ende."),
+    FR("Image d'entraînement précédente et suivante. Les flèches gauche et droite font la même chose ;\nPage précédente et Page suivante avancent de dix, Origine et Fin vont au début et à la fin."),
+    ES("Imagen de entrenamiento anterior y siguiente. Las flechas izquierda y derecha hacen lo mismo; Re Pág y Av Pág saltan de diez en diez, Inicio y Fin van al principio y al final."),
+    PT("Imagem de treinamento anterior e seguinte. As setas para a esquerda e para a direita fazem o mesmo; Page Up e Page Down saltam de dez em dez, Home e End vão ao início e ao fim."),
+    IT("Immagine di addestramento precedente e successiva. Le frecce sinistra e destra fanno lo stesso; Pag su e Pag giù saltano di dieci, Inizio e Fine vanno al principio e alla fine."),
+    NL("Vorig en volgend trainingsbeeld. De pijltjestoetsen links en rechts doen hetzelfde; Page Up en Page Down springen tien verder, Home en End naar het begin en het einde."),
+    RU("Предыдущий и следующий обучающий снимок. Стрелки влево и вправо делают то же самое; Page Up и Page Down перемещают на десять, Home и End — в начало и в конец."),
+    TR("Önceki ve sonraki eğitim görüntüsü. Sol ve sağ ok tuşları da aynı işi yapar; Page Up ve Page Down onar atlar, Home ve End başa ve sona gider."));
 
 SS_MSG(compare_slider_help,
     EN("Which training image is shown. They are in file-name order."),
@@ -8075,42 +8078,19 @@ SS_MSG(compare_mask_hide,
     TR("Maske: siyah"));
 
 SS_MSG(compare_mask_help,
-    EN("How the part of the image the mask excludes is drawn. Training does not "
-       "look at it at all, so both sides mark it the same way -- and the score "
-       "below counts only what is left."),
-    JA("マスクで除外された部分の描き方です。学習はその部分をまったく見ないので、"
-       "両側とも同じ印を付けます。下のスコアも残った部分だけで計算します。"),
-    ZH_HANS("遮罩排除的部分怎么显示。训练完全不看这部分，所以两边用同样的方式"
-            "标出；下面的分数也只统计剩下的部分。"),
-    ZH_HANT("遮罩排除的部分怎麼顯示。訓練完全不看這部分，所以兩邊用同樣的方式"
-            "標出；下面的分數也只統計剩下的部分。"),
-    KO("마스크가 제외한 부분을 어떻게 그릴지 정합니다. 학습은 그 부분을 전혀 "
-       "보지 않으므로 양쪽에 같은 표시를 하고, 아래 점수도 남은 부분만으로 "
-       "계산합니다."),
-    DE("Wie der von der Maske ausgeschlossene Teil gezeichnet wird. Das "
-       "Training sieht ihn gar nicht, also markieren ihn beide Seiten gleich -- "
-       "und der Wert darunter zählt nur den Rest."),
-    FR("Comment est dessinée la partie que le masque exclut. L'entraînement ne "
-       "la voit pas du tout, donc les deux côtés la marquent de la même façon, "
-       "et le score ci-dessous ne compte que le reste."),
-    ES("Cómo se dibuja la parte que la máscara excluye. El entrenamiento no la "
-       "ve en absoluto, así que ambos lados la marcan igual, y la puntuación de "
-       "abajo solo cuenta el resto."),
-    PT("Como é desenhada a parte que a máscara exclui. O treinamento não a vê, "
-       "então os dois lados a marcam do mesmo jeito, e a pontuação abaixo conta "
-       "apenas o resto."),
-    IT("Come viene disegnata la parte che la maschera esclude. L'addestramento "
-       "non la vede affatto, quindi entrambi i lati la segnano allo stesso modo "
-       "e il punteggio sotto conta solo il resto."),
-    NL("Hoe het deel dat het masker uitsluit wordt getekend. Het trainen ziet "
-       "dat deel helemaal niet, dus beide kanten markeren het gelijk, en de "
-       "score eronder telt alleen de rest."),
-    RU("Как рисуется часть, исключённая маской. Обучение её вовсе не видит, "
-       "поэтому обе стороны помечают её одинаково, а оценка ниже считает только "
-       "остальное."),
-    TR("Maskenin dışladığı bölümün nasıl çizileceği. Eğitim orayı hiç görmez, "
-       "bu yüzden iki taraf da aynı biçimde işaretler ve aşağıdaki puan "
-       "yalnızca kalanı sayar."));
+    EN("Display of excluded areas. Both panes mark them alike; training and the score ignore them."),
+    JA("マスクで除外された部分の描き方です。学習はその部分をまったく見ないので、両側とも同じ印を付けます。下のスコアも残った部分だけで計算します。"),
+    ZH_HANS("遮罩排除的部分怎么显示。训练完全不看这部分，所以两边用同样的方式标出；下面的分数也只统计剩下的部分。"),
+    ZH_HANT("遮罩排除的部分怎麼顯示。訓練完全不看這部分，所以兩邊用同樣的方式標出；下面的分數也只統計剩下的部分。"),
+    KO("마스크가 제외한 부분을 어떻게 그릴지 정합니다. 학습은 그 부분을 전혀 보지 않으므로 양쪽에 같은 표시를 하고, 아래 점수도 남은 부분만으로 계산합니다."),
+    DE("Wie der von der Maske ausgeschlossene Teil gezeichnet wird. Das Training sieht ihn gar nicht, also markieren ihn beide Seiten gleich -- und der Wert darunter zählt nur den Rest."),
+    FR("Affichage des zones exclues. Les deux vues les marquent de même ; entraînement et score les ignorent."),
+    ES("Cómo se dibuja la parte que la máscara excluye. El entrenamiento no la ve en absoluto, así que ambos lados la marcan igual, y la puntuación de abajo solo cuenta el resto."),
+    PT("Como é desenhada a parte que a máscara exclui. O treinamento não a vê, então os dois lados a marcam do mesmo jeito, e a pontuação abaixo conta apenas o resto."),
+    IT("Aspetto delle aree escluse. Entrambe le viste le segnano allo stesso modo; addestramento e punteggio le ignorano."),
+    NL("Weergave van uitgesloten gebieden. Beide beelden markeren ze gelijk; training en score negeren ze."),
+    RU("Как рисуется часть, исключённая маской. Обучение её вовсе не видит, поэтому обе стороны помечают её одинаково, а оценка ниже считает только остальное."),
+    TR("Maskenin dışladığı bölümün nasıl çizileceği. Eğitim orayı hiç görmez, bu yüzden iki taraf da aynı biçimde işaretler ve aşağıdaki puan yalnızca kalanı sayar."));
 
 SS_MSG(compare_color_match,
     EN("Colour match"), JA("色を合わせる"),   ZH_HANS("匹配色彩"), ZH_HANT("比對色彩"),
@@ -8221,6 +8201,44 @@ SS_MSG(compare_source_gt_split,
     TR("Bölünmüş bir görüntüde kullanılamaz: kaybın gördüğü görünümler tek bir "
        "kaynak kareyle örtüşmez."));
 
+SS_MSG(compare_calib_warp,
+    EN("Calibration warp"), JA("キャリブレーションワープ"),
+    ZH_HANS("标定形变"), ZH_HANT("校準形變"),
+    KO("캘리브레이션 워프"), DE("Kalibrierverzerrung"),
+    FR("Déformation d'étalonnage"), ES("Deformación de calibración"),
+    PT("Deformação de calibração"), IT("Deformazione di calibrazione"),
+    NL("Kalibratievervorming"), RU("Деформация калибровки"),
+    TR("Kalibrasyon bükmesi"));
+
+SS_MSG(compare_calib_warp_help,
+    EN("Show the reference through this image's calibration warp, as the loss "
+       "reads it. The mask, depth and normals follow."),
+    JA("損失が読むのと同じく、この画像のキャリブレーションワープを通した参照を"
+       "表示します。マスク・深度・法線も同様です。"),
+    ZH_HANS("像损失读取时那样，显示经过这张图像标定形变的参考图。掩码、深度和法线"
+            "也一样。"),
+    ZH_HANT("像損失讀取時那樣，顯示經過這張影像校準形變的參考圖。遮罩、深度和法線"
+            "也一樣。"),
+    KO("손실이 읽는 그대로, 이 이미지의 캘리브레이션 워프를 거친 참조를 "
+       "보여줍니다. 마스크, 깊이, 법선도 같습니다."),
+    DE("Die Referenz durch die Kalibrierverzerrung dieses Bildes zeigen, so wie "
+       "der Verlust sie liest. Maske, Tiefe und Normalen ebenso."),
+    FR("Montrer la référence à travers la déformation d'étalonnage de cette "
+       "image, telle que la perte la lit. Masque, profondeur et normales aussi."),
+    ES("Mostrar la referencia a través de la deformación de calibración de esta "
+       "imagen, como la lee la pérdida. También máscara, profundidad y normales."),
+    PT("Mostrar a referência através da deformação de calibração desta imagem, "
+       "como a perda a lê. Também máscara, profundidade e normais."),
+    IT("Mostrare il riferimento attraverso la deformazione di calibrazione di "
+       "questa immagine, come lo legge la perdita. Anche maschera, profondità e "
+       "normali."),
+    NL("De referentie tonen door de kalibratievervorming van dit beeld, zoals "
+       "het verlies die leest. Masker, diepte en normalen ook."),
+    RU("Показать эталон через деформацию калибровки этого снимка — так, как его "
+       "читает функция потерь. Маска, глубина и нормали тоже."),
+    TR("Referansı, kaybın okuduğu gibi bu görüntünün kalibrasyon bükmesinden "
+       "geçirerek göster. Maske, derinlik ve normaller de öyle."));
+
 SS_MSG(compare_smooth,
     EN("Smooth"),        JA("なめらか"),      ZH_HANS("平滑"),     ZH_HANT("平滑"),
     KO("부드럽게"),       DE("Weich"),        FR("Lissé"),        ES("Suave"),
@@ -8252,31 +8270,6 @@ SS_MSG(compare_smooth_help,
        "отдельные пиксели."),
     TR("Yakınlaştırırken pikseller arasında ara değer hesapla. Kapalıyken "
        "pikseller tek tek görünür."));
-
-SS_MSG(compare_live_help,
-    EN("Re-render the shown image while training, so the comparison keeps up "
-       "with the optimization."),
-    JA("学習中も表示中の画像を描き直し、比較が最適化に追いつくようにします。"),
-    ZH_HANS("训练时不断重新渲染当前图像，让对比跟上优化过程。"),
-    ZH_HANT("訓練時不斷重新算繪目前影像，讓比較跟上最佳化過程。"),
-    KO("학습 중에도 보고 있는 이미지를 다시 렌더링해서 비교가 최적화를 "
-       "따라가게 합니다."),
-    DE("Das gezeigte Bild während des Trainings neu rendern, damit der "
-       "Vergleich der Optimierung folgt."),
-    FR("Refaire le rendu de l'image affichée pendant l'entraînement, pour que "
-       "la comparaison suive l'optimisation."),
-    ES("Volver a renderizar la imagen mostrada durante el entrenamiento, para "
-       "que la comparación siga a la optimización."),
-    PT("Renderizar de novo a imagem mostrada durante o treinamento, para que a "
-       "comparação acompanhe a otimização."),
-    IT("Rifare il render dell'immagine mostrata durante l'addestramento, così "
-       "il confronto segue l'ottimizzazione."),
-    NL("Het getoonde beeld tijdens het trainen opnieuw renderen, zodat de "
-       "vergelijking de optimalisatie volgt."),
-    RU("Перерисовывать показанный снимок во время обучения, чтобы сравнение "
-       "поспевало за оптимизацией."),
-    TR("Eğitim sürerken gösterilen görüntüyü yeniden oluştur, böylece "
-       "karşılaştırma eniyilemeye ayak uydurur."));
 
 SS_MSG(compare_reset_zoom,
     EN("Fit"),           JA("全体表示"),      ZH_HANS("适应窗口"), ZH_HANT("符合視窗"),
@@ -8369,61 +8362,19 @@ SS_MSG(compare_show_error,
     RU("Карта ошибки"),  TR("Hata haritası"));
 
 SS_MSG(compare_show_error_help,
-    EN("The error map this run hands to the backward pass, where it becomes "
-       "each splat's need-more-detail score. It is multi-scale and "
-       "post-processed exactly as the detail error measure sets it, so the "
-       "warm colours are where new splats will go."),
-    JA("この学習が逆伝播に渡している誤差マップそのものです。各スプラットの"
-       "「もっと細かくすべき」スコアはここから積み上がります。詳細の誤差の測り方"
-       "の設定どおりに多重解像度と後処理を通してあるので、暖色の場所に新しい"
-       "スプラットが足されます。"),
-    ZH_HANS("本次训练真正送入反向传播的误差图，每个泼溅的“需要更多细节”评分就是"
-            "从这里累积的。它按细节误差度量的设置做过多尺度与后处理，所以暖色的"
-            "地方就是新泼溅将要落下的位置。"),
-    ZH_HANT("本次訓練真正送入反向傳播的誤差圖，每個潑濺的「需要更多細節」評分就是"
-            "從這裡累積的。它按細節誤差度量的設定做過多尺度與後處理，所以暖色的"
-            "地方就是新潑濺將要落下的位置。"),
-    KO("이 학습이 실제로 역전파에 넘기는 오차 맵입니다. 각 스플랫의 "
-       "「더 자세히 그려야 한다」 점수가 여기서 쌓입니다. 디테일 오차 측정 방식이 "
-       "정한 그대로 다중 해상도와 후처리를 거치므로, 따뜻한 색이 새 스플랫이 "
-       "놓일 자리입니다."),
-    DE("Genau die Fehlerkarte, die dieser Lauf an den Rückwärtsdurchlauf gibt "
-       "und aus der jeder Splat seinen Detailbedarf bezieht. Sie ist "
-       "mehrskalig und nachbearbeitet, genau wie das Detailfehlermaß es "
-       "einstellt -- warme Farben zeigen, wo neue Splats hinkommen."),
-    FR("La carte d'erreur que cette session transmet réellement à la passe "
-       "arrière, d'où chaque splat tire son score de besoin de détail. Elle "
-       "est multi-échelle et post-traitée exactement comme la mesure d'erreur "
-       "de détail le règle : les couleurs chaudes montrent où iront les "
-       "nouveaux splats."),
-    ES("El mapa de error que esta ejecución entrega de verdad a la pasada "
-       "hacia atrás, del que cada splat saca su puntuación de necesidad de "
-       "detalle. Es multiescala y está posprocesado tal como lo fija la "
-       "medida de error de detalle: los colores cálidos indican dónde irán "
-       "los splats nuevos."),
-    PT("O mapa de erro que esta execução entrega de facto à passagem para "
-       "trás, de onde cada splat tira a sua pontuação de necessidade de "
-       "detalhe. É multiescala e pós-processado exatamente como a medida de "
-       "erro de detalhe define: as cores quentes mostram onde vão os splats "
-       "novos."),
-    IT("La mappa dell'errore che questa esecuzione passa davvero al passaggio "
-       "all'indietro, da cui ogni splat ricava il punteggio di bisogno di "
-       "dettaglio. È multiscala e post-elaborata esattamente come la imposta "
-       "la misura dell'errore di dettaglio: i colori caldi mostrano dove "
-       "andranno gli splat nuovi."),
-    NL("Precies de foutkaart die deze run aan de terugwaartse stap geeft en "
-       "waaruit elke splat zijn detailbehoefte haalt. Ze is multischaal en "
-       "nabewerkt zoals de detailfoutmaat het instelt -- warme kleuren laten "
-       "zien waar nieuwe splats komen."),
-    RU("Та самая карта ошибки, которую этот запуск передаёт в обратный проход "
-       "и из которой каждый сплат берёт свою потребность в детализации. Она "
-       "многомасштабная и обработана ровно так, как задаёт мера ошибки "
-       "детализации: тёплые цвета показывают, где появятся новые сплаты."),
-    TR("Bu çalışmanın geri geçişe gerçekten verdiği hata haritası; her "
-       "splat'ın daha fazla ayrıntı gereksinimi puanı buradan birikir. Çok "
-       "ölçeklidir ve ayrıntı hata ölçüsünün belirlediği gibi son işlemden "
-       "geçmiştir: sıcak renkler yeni splat'ların nereye gideceğini "
-       "gösterir."));
+    EN("Shows the processed detail error used to place new splats. Warm colors mark areas needing more detail."),
+    JA("新しいスプラットの配置に使う、処理済みの詳細誤差を表示します。暖色は詳細が不足する領域です。"),
+    ZH_HANS("显示用于放置新高斯的处理后细节误差。暖色标出需要更多细节的区域。"),
+    ZH_HANT("顯示用於放置新高斯的處理後細節誤差。暖色標出需要更多細節的區域。"),
+    KO("새 스플랫 배치에 쓰이는 처리된 세부 오차를 표시합니다. 따뜻한 색은 세부가 더 필요한 영역입니다."),
+    DE("Zeigt den verarbeiteten Detailfehler für die Platzierung neuer Splats. Warme Farben markieren Bereiche mit Detailbedarf."),
+    FR("Affiche l’erreur de détail traitée servant à placer les nouveaux splats. Les couleurs chaudes signalent les zones à détailler."),
+    ES("Muestra el error de detalle procesado que guía los nuevos splats. Los colores cálidos indican zonas que necesitan más detalle."),
+    PT("Mostra o erro de detalhe processado que guia novos splats. As cores quentes indicam áreas que precisam de mais detalhe."),
+    IT("Mostra l’errore di dettaglio elaborato che guida i nuovi splat. I colori caldi indicano aree che richiedono più dettaglio."),
+    NL("Toont de verwerkte detailfout die nieuwe splats stuurt. Warme kleuren markeren gebieden die meer detail nodig hebben."),
+    RU("Показывает обработанную ошибку детализации для размещения новых сплатов. Тёплые цвета отмечают области, которым нужны детали."),
+    TR("Yeni splat yerleşimini yönlendiren işlenmiş ayrıntı hatasını gösterir. Sıcak renkler daha fazla ayrıntı gereken alanları belirtir."));
 
 SS_MSG(compare_error_stats,
     EN("Error: mean {0}, max {1}"),
@@ -8447,50 +8398,19 @@ SS_MSG(compare_show_depth,
     TR("Derinlik"));
 
 SS_MSG(compare_show_depth_help,
-    EN("A row for the depth the run supervises against, beside the depth the "
-       "model renders. Each is coloured over its own range -- the depth term "
-       "correlates them and ignores scale, so only the shape is comparable."),
-    JA("学習が教師にしている深度と、モデルが描いた深度を並べた段を出します。"
-       "色はそれぞれの範囲で付けます。深度項は両者の相関を取ってスケールを無視"
-       "するので、比べられるのは形だけです。"),
-    ZH_HANS("增加一行：训练用作监督的深度，与模型渲染出的深度并排。两者各按自身"
-            "范围上色——深度项计算相关性、忽略尺度，所以能比较的只有形状。"),
-    ZH_HANT("增加一列：訓練用作監督的深度，與模型算繪出的深度並排。兩者各按自身"
-            "範圍上色——深度項計算相關性、忽略尺度，所以能比較的只有形狀。"),
-    KO("학습이 교사로 쓰는 깊이와 모델이 그린 깊이를 나란히 놓은 줄을 켭니다. "
-       "색은 각자의 범위로 칠합니다. 깊이 항은 둘의 상관을 보고 배율을 무시하므로 "
-       "비교할 수 있는 것은 형태뿐입니다."),
-    DE("Eine Zeile für die Tiefe, gegen die trainiert wird, neben der Tiefe, "
-       "die das Modell rendert. Jede ist über ihren eigenen Bereich eingefärbt "
-       "-- der Tiefenterm korreliert sie und ignoriert den Maßstab, also ist "
-       "nur die Form vergleichbar."),
-    FR("Une rangée pour la profondeur qui sert de référence, à côté de celle "
-       "que le modèle rend. Chacune est colorée sur sa propre plage : le terme "
-       "de profondeur les corrèle et ignore l'échelle, seule la forme est donc "
-       "comparable."),
-    ES("Una fila para la profundidad con la que se supervisa, junto a la que "
-       "renderiza el modelo. Cada una se colorea sobre su propio rango: el "
-       "término de profundidad las correlaciona e ignora la escala, así que "
-       "solo la forma es comparable."),
-    PT("Uma linha para a profundidade que serve de referência, ao lado da que o "
-       "modelo renderiza. Cada uma é colorida sobre o seu próprio intervalo: o "
-       "termo de profundidade correlaciona-as e ignora a escala, por isso só a "
-       "forma é comparável."),
-    IT("Una riga per la profondità usata come riferimento, accanto a quella che "
-       "il modello rende. Ognuna è colorata sul proprio intervallo: il termine "
-       "di profondità le correla e ignora la scala, quindi è confrontabile solo "
-       "la forma."),
-    NL("Een rij voor de diepte waartegen de run traint, naast de diepte die het "
-       "model rendert. Elk is over zijn eigen bereik ingekleurd -- de "
-       "diepteterm correleert ze en negeert schaal, dus alleen de vorm is "
-       "vergelijkbaar."),
-    RU("Ряд для глубины, по которой идёт обучение, рядом с глубиной, которую "
-       "рисует модель. Каждая раскрашена по своему диапазону: член глубины "
-       "коррелирует их и не смотрит на масштаб, так что сравнима только форма."),
-    TR("Eğitimin denetim için kullandığı derinlik ile modelin görüntülediği "
-       "derinliği yan yana koyan bir satır. Her biri kendi aralığına göre "
-       "renklendirilir; derinlik terimi ikisini ilişkilendirir ve ölçeği yok "
-       "sayar, dolayısıyla yalnızca biçim karşılaştırılabilir."));
+    EN("Compares reference and rendered depth. Each uses its own color range: compare shape, not absolute depth."),
+    JA("参照深度と描画深度を比較します。色の範囲はそれぞれ異なるため、絶対深度ではなく形を比較してください。"),
+    ZH_HANS("对比参考深度与渲染深度。各自使用独立色阶：请比较形状，而非绝对深度。"),
+    ZH_HANT("對比參考深度與算繪深度。各自使用獨立色階：請比較形狀，而非絕對深度。"),
+    KO("참조 깊이와 렌더링 깊이를 비교합니다. 색 범위가 각각 다르므로 절대 깊이가 아닌 형태를 비교하세요."),
+    DE("Vergleicht Referenz- und gerenderte Tiefe. Jede hat ihren eigenen Farbbereich: Form vergleichen, keine absoluten Tiefen."),
+    FR("Compare la profondeur de référence au rendu. Chacune a sa propre échelle de couleurs : comparer la forme, pas la profondeur absolue."),
+    ES("Compara la profundidad de referencia y renderizada. Cada una usa su propia escala de color: compara formas, no profundidades absolutas."),
+    PT("Compara a profundidade de referência e renderizada. Cada uma usa a sua escala de cores: compare formas, não profundidades absolutas."),
+    IT("Confronta profondità di riferimento e renderizzata. Ognuna usa la propria scala cromatica: confronta la forma, non la profondità assoluta."),
+    NL("Vergelijkt referentie- en gerenderde diepte. Elk heeft een eigen kleurbereik: vergelijk de vorm, niet de absolute diepte."),
+    RU("Сравнивает эталонную глубину с рендером. Цветовые шкалы независимы: сравнивайте форму, а не абсолютную глубину."),
+    TR("Referans ve işlenen derinliği karşılaştırır. Renk aralıkları ayrıdır: mutlak derinliği değil, şekli karşılaştırın."));
 
 SS_MSG(compare_show_normal,
     EN("Normals"),        JA("法線"),          ZH_HANS("法线"),     ZH_HANT("法線"),
@@ -8499,51 +8419,19 @@ SS_MSG(compare_show_normal,
     TR("Normaller"));
 
 SS_MSG(compare_show_normal_help,
-    EN("A row for the normals the run supervises against, beside the normals "
-       "the model has. No primitive renders normals, so the right-hand pane is "
-       "the one derived from the rendered depth -- which is what the normal "
-       "term compares."),
-    JA("学習が教師にしている法線と、モデルの法線を並べた段を出します。法線を直接"
-       "描くプリミティブは無いので、右側はレンダリングした深度から求めた法線です。"
-       "法線項が比べているのもそれです。"),
-    ZH_HANS("增加一行：训练用作监督的法线，与模型的法线并排。没有任何基元直接渲染"
-            "法线，所以右侧是从渲染深度求出的法线——法线项比较的也正是它。"),
-    ZH_HANT("增加一列：訓練用作監督的法線，與模型的法線並排。沒有任何基元直接算繪"
-            "法線，所以右側是從算繪深度求出的法線——法線項比較的也正是它。"),
-    KO("학습이 교사로 쓰는 법선과 모델의 법선을 나란히 놓은 줄을 켭니다. 법선을 "
-       "직접 그리는 프리미티브는 없으므로 오른쪽은 렌더링한 깊이에서 구한 법선이고, "
-       "법선 항이 비교하는 것도 그것입니다."),
-    DE("Eine Zeile für die Normalen, gegen die trainiert wird, neben denen des "
-       "Modells. Kein Primitiv rendert Normalen, die rechte Fläche zeigt also "
-       "die aus der gerenderten Tiefe abgeleiteten -- genau die, die der "
-       "Normalenterm vergleicht."),
-    FR("Une rangée pour les normales qui servent de référence, à côté de celles "
-       "du modèle. Aucune primitive ne rend de normales : le panneau de droite "
-       "montre celles dérivées de la profondeur rendue, celles-là mêmes que "
-       "compare le terme de normales."),
-    ES("Una fila para las normales con las que se supervisa, junto a las del "
-       "modelo. Ninguna primitiva renderiza normales, así que el panel derecho "
-       "muestra las derivadas de la profundidad renderizada, que son las que "
-       "compara el término de normales."),
-    PT("Uma linha para as normais que servem de referência, ao lado das do "
-       "modelo. Nenhuma primitiva renderiza normais, por isso o painel da "
-       "direita mostra as derivadas da profundidade renderizada, que são as que "
-       "o termo de normais compara."),
-    IT("Una riga per le normali usate come riferimento, accanto a quelle del "
-       "modello. Nessuna primitiva rende normali, quindi il riquadro di destra "
-       "mostra quelle ricavate dalla profondità resa, le stesse che il termine "
-       "di normali confronta."),
-    NL("Een rij voor de normalen waartegen de run traint, naast die van het "
-       "model. Geen enkele primitief rendert normalen, dus het rechterpaneel "
-       "toont die uit de gerenderde diepte afgeleid -- precies wat de "
-       "normaalterm vergelijkt."),
-    RU("Ряд для нормалей, по которым идёт обучение, рядом с нормалями модели. "
-       "Ни один примитив не рисует нормали, поэтому справа — выведенные из "
-       "отрисованной глубины, те самые, что сравнивает член нормалей."),
-    TR("Eğitimin denetim için kullandığı normaller ile modelin normallerini yan "
-       "yana koyan bir satır. Hiçbir ilkel normal görüntülemez; sağdaki bölme, "
-       "görüntülenen derinlikten türetilenleri gösterir -- normal teriminin "
-       "karşılaştırdığı da bunlardır."));
+    EN("Compares reference normals with normals derived from rendered depth, as used by the normal loss."),
+    JA("参照法線と、描画深度から求めた法線を比較します。法線損失と同じ比較です。"),
+    ZH_HANS("对比参考法线与渲染深度推导的法线，与法线损失使用的比较一致。"),
+    ZH_HANT("對比參考法線與算繪深度推導的法線，與法線損失使用的比較一致。"),
+    KO("참조 법선과 렌더링 깊이에서 구한 법선을 비교합니다. 법선 손실에 쓰이는 비교입니다."),
+    DE("Vergleicht Referenznormalen mit den aus gerenderter Tiefe abgeleiteten Normalen, wie beim Normalenverlust."),
+    FR("Compare les normales de référence à celles déduites de la profondeur rendue, comme pour la perte sur les normales."),
+    ES("Compara las normales de referencia con las derivadas de la profundidad renderizada, igual que la pérdida de normales."),
+    PT("Compara as normais de referência com as derivadas da profundidade renderizada, como na perda de normais."),
+    IT("Confronta le normali di riferimento con quelle derivate dalla profondità renderizzata, come nella perdita sulle normali."),
+    NL("Vergelijkt referentienormalen met normalen uit de gerenderde diepte, zoals bij het normaalverlies."),
+    RU("Сравнивает эталонные нормали с нормалями из отрисованной глубины, как при расчёте потерь по нормалям."),
+    TR("Referans normallerini, normal kaybında olduğu gibi, işlenen derinlikten türetilen normallerle karşılaştırır."));
 
 SS_MSG(compare_waiting,
     EN("Start training to put a photograph next to the render of the same "
@@ -9858,37 +9746,19 @@ SS_MSG(batch_busy_elsewhere,
        "toplu işi başlatın."));
 
 SS_MSG(batch_run_mesh_help,
-    EN("Mesh what this run produces. A run trained for its appearance can be "
-       "far too large to mesh; tick the cheaper one trained beside it instead."),
+    EN("Mesh what this run produces. A run trained for its appearance can be far too large to mesh; tick the cheaper one trained beside it instead."),
     JA("この実行の結果をメッシュ化します。見た目のために学習した実行はメッシュ化には大きすぎることがあります。その場合は隣で学習した軽いほうにチェックを入れてください。"),
     ZH_HANS("对这次运行的结果做网格。为外观训练的运行往往太大，做不出网格；这时改勾旁边那个更省资源的运行。"),
     ZH_HANT("對這次執行的結果做網格。為外觀訓練的執行往往太大，做不出網格；這時改勾旁邊那個較省資源的執行。"),
-    KO("이 실행의 결과로 메시를 만듭니다. 외형을 위해 학습한 실행은 메시로 만들기에 너무 클 수 있으니, 그럴 때는 옆에서 함께 "
-       "학습한 가벼운 쪽을 선택하세요."),
-    DE("Aus dem Ergebnis dieses Laufs ein Netz erzeugen. Ein auf Aussehen "
-       "trainierter Lauf kann dafür viel zu groß sein; haken Sie dann den "
-       "daneben trainierten günstigeren an."),
-    FR("Mailler ce que produit cette exécution. Une exécution entraînée pour "
-       "son apparence peut être bien trop lourde à mailler ; cochez plutôt "
-       "celle, moins coûteuse, entraînée à côté."),
-    ES("Generar la malla de lo que produce esta ejecución. Una ejecución "
-       "entrenada por su apariencia puede ser demasiado grande para mallar; "
-       "marque entonces la más económica entrenada junto a ella."),
-    PT("Gerar a malha do que esta execução produz. Uma execução treinada pela "
-       "aparência pode ser grande demais para malhar; marque então a mais "
-       "barata treinada ao lado."),
-    IT("Crea la mesh da ciò che produce questa esecuzione. Un'esecuzione "
-       "addestrata per l'aspetto può essere troppo grande da convertire; "
-       "spunta invece quella più leggera addestrata accanto."),
-    NL("Maak een mesh van wat deze run oplevert. Een run die op uiterlijk is "
-       "getraind kan veel te groot zijn om te meshen; vink dan de goedkopere "
-       "run ernaast aan."),
-    RU("Строить меш по результату этого прогона. Прогон, обученный ради "
-       "внешнего вида, может быть слишком велик для меша; тогда отметьте более "
-       "дешёвый, обученный рядом."),
-    TR("Bu çalıştırmanın sonucundan ağ oluştur. Görünüm için eğitilen bir "
-       "çalıştırma ağ oluşturmak için fazla büyük olabilir; o zaman yanında "
-       "eğitilen ucuz olanı işaretleyin."));
+    KO("이 실행의 결과로 메시를 만듭니다. 외형을 위해 학습한 실행은 메시로 만들기에 너무 클 수 있으니, 그럴 때는 옆에서 함께 학습한 가벼운 쪽을 선택하세요."),
+    DE("Aus dem Ergebnis dieses Laufs ein Netz erzeugen. Ein auf Aussehen trainierter Lauf kann dafür viel zu groß sein; haken Sie dann den daneben trainierten günstigeren an."),
+    FR("Mailler ce que produit cette exécution.\n- Une exécution entraînée pour son apparence peut être bien trop lourde à mailler ;\n- cochez plutôt celle, moins coûteuse, entraînée à côté."),
+    ES("Generar la malla de lo que produce esta ejecución.\n- Una ejecución entrenada por su apariencia puede ser demasiado grande para mallar;\n- marque entonces la más económica entrenada junto a ella."),
+    PT("Gerar a malha do que esta execução produz. Uma execução treinada pela aparência pode ser grande demais para malhar; marque então a mais barata treinada ao lado."),
+    IT("Crea la mesh da ciò che produce questa esecuzione.\n- Un'esecuzione addestrata per l'aspetto può essere troppo grande da convertire;\n- spunta invece quella più leggera addestrata accanto."),
+    NL("Maak een mesh van wat deze run oplevert. Een run die op uiterlijk is getraind kan veel te groot zijn om te meshen; vink dan de goedkopere run ernaast aan."),
+    RU("Строить меш по результату этого прогона. Прогон, обученный ради внешнего вида, может быть слишком велик для меша; тогда отметьте более дешёвый, обученный рядом."),
+    TR("Bu çalıştırmanın sonucundan ağ oluştur. Görünüm için eğitilen bir çalıştırma ağ oluşturmak için fazla büyük olabilir; o zaman yanında eğitilen ucuz olanı işaretleyin."));
 
 SS_MSG(batch_mesh_override_help,
     EN("What this row writes, whatever its preset says. Tick nothing to leave "
@@ -10020,34 +9890,34 @@ SS_MSG(memory_forecast_summary,
     TR("Kullanımda {0} GiB   öngörülen tepe {1} ± {2} GiB   erişilebilir {3} GiB   yetmeme olasılığı %{4}"));
 
 SS_MSG(mesh_memory_help,
-    EN("Memory meshing is using now. Each bar shows this run solid, its projected peak faint, then other programs in grey. The peak is worked out from the model's size before each stage starts: triangulating the points and baking the texture are the two largest. If the risk is high, raise the surface detail setting, lower the texture size, or close other programs."),
-    JA("メッシュ化が現在使用しているメモリです。各バーは、この処理を濃い色、予測ピークまでを薄い色、他のプログラムを灰色で示します。ピークは各工程の前にモデルの大きさから見積もります。最も大きいのは点の三角形分割とテクスチャの焼き付けです。リスクが高い場合は、面の細かさの値を上げるか、テクスチャサイズを下げるか、他のプログラムを閉じてください。"),
-    ZH_HANS("网格化当前使用的内存。每个条中，本次处理为实色，预测峰值为浅色，其他程序为灰色。峰值在每个阶段开始前根据模型大小估算：点的三角剖分和纹理烘焙是最大的两项。如果风险高，请调高表面细节的值、调低纹理尺寸，或关闭其他程序。"),
-    ZH_HANT("網格化目前使用的記憶體。每個條中，本次處理為實色，預測峰值為淺色，其他程式為灰色。峰值在每個階段開始前根據模型大小估算：點的三角剖分和紋理烘焙是最大的兩項。如果風險高，請調高表面細節的值、調低紋理尺寸，或關閉其他程式。"),
-    KO("메싱이 지금 사용 중인 메모리입니다. 각 막대는 이 작업을 진하게, 예측 최대치까지를 연하게, 다른 프로그램을 회색으로 보여 줍니다. 최대치는 각 단계가 시작되기 전에 모델 크기로 추정합니다. 점의 삼각분할과 텍스처 굽기가 가장 큽니다. 위험이 높으면 표면 세부 값을 올리거나 텍스처 크기를 낮추거나 다른 프로그램을 닫으세요."),
-    DE("Speicher, den die Vernetzung gerade belegt. Jeder Balken zeigt diesen Lauf kräftig, seine erwartete Spitze blass und andere Programme grau. Die Spitze wird vor jeder Stufe aus der Größe des Modells berechnet: Das Triangulieren der Punkte und das Backen der Textur sind die zwei größten. Ist das Risiko hoch, den Wert für das Oberflächendetail erhöhen, die Texturgröße senken oder andere Programme schließen."),
-    FR("Mémoire utilisée en ce moment par le maillage. Chaque barre montre ce calcul en plein, son pic prévu en clair, puis les autres programmes en gris. Le pic est calculé à partir de la taille du modèle avant chaque étape : la triangulation des points et la cuisson de la texture sont les deux plus grosses. Si le risque est élevé, augmentez la valeur du détail de surface, réduisez la taille de texture ou fermez d'autres programmes."),
-    ES("Memoria que usa ahora el mallado. Cada barra muestra este proceso en sólido, su pico previsto en claro y los demás programas en gris. El pico se calcula a partir del tamaño del modelo antes de cada etapa: triangular los puntos y hornear la textura son las dos mayores. Si el riesgo es alto, sube el valor del detalle de superficie, baja el tamaño de textura o cierra otros programas."),
-    PT("Memória que a malha está usando agora. Cada barra mostra este processo em sólido, o pico previsto em claro e os outros programas em cinza. O pico é calculado pelo tamanho do modelo antes de cada etapa: triangular os pontos e assar a textura são as duas maiores. Se o risco for alto, aumente o valor do detalhe da superfície, reduza o tamanho da textura ou feche outros programas."),
-    IT("Memoria che la generazione della mesh sta usando ora. Ogni barra mostra questa elaborazione piena, il picco previsto chiaro e gli altri programmi in grigio. Il picco è calcolato dalla dimensione del modello prima di ogni fase: triangolare i punti e cuocere la texture sono le due più grandi. Se il rischio è alto, alza il valore del dettaglio della superficie, riduci la dimensione della texture o chiudi altri programmi."),
-    NL("Geheugen dat het meshen nu gebruikt. Elke balk toont deze run vol, de verwachte piek licht en andere programma's grijs. De piek wordt vóór elke fase uit de grootte van het model berekend: de punten trianguleren en de textuur bakken zijn de twee grootste. Is het risico hoog, verhoog dan de waarde voor oppervlaktedetail, verlaag de textuurgrootte of sluit andere programma's."),
-    RU("Память, которую сейчас использует построение сетки. Каждая полоса показывает этот процесс сплошным цветом, ожидаемый пик — бледным, другие программы — серым. Пик рассчитывается по размеру модели перед каждым этапом: больше всего занимают триангуляция точек и запекание текстуры. Если риск высокий, увеличьте значение детализации поверхности, уменьшите размер текстуры или закройте другие программы."),
-    TR("Ağ oluşturmanın şu anda kullandığı bellek. Her çubuk bu işi koyu, öngörülen tepeyi açık, diğer programları gri gösterir. Tepe, her aşamadan önce modelin boyutundan hesaplanır: noktaların üçgenlenmesi ve dokunun pişirilmesi en büyük ikisidir. Risk yüksekse yüzey ayrıntısı değerini artırın, doku boyutunu düşürün ya da diğer programları kapatın."));
+    EN("Solid: current use; faint: estimated peak; grey: other apps. High risk: raise surface detail, lower texture size, or close other apps."),
+    JA("濃色は現在の使用量、淡色は予測ピーク、灰色は他のアプリです。危険度が高ければ表面詳細の値を上げるか、テクスチャを縮小するか、他のアプリを閉じてください。"),
+    ZH_HANS("实色：当前用量；浅色：预计峰值；灰色：其他应用。风险高时，调高表面细节参数、减小纹理，或关闭其他应用。"),
+    ZH_HANT("實色：目前用量；淺色：預計峰值；灰色：其他應用程式。風險高時，調高表面細節參數、縮小紋理，或關閉其他應用程式。"),
+    KO("진한 색: 현재 사용량, 연한 색: 예상 최대치, 회색: 다른 앱. 위험이 높으면 표면 세부 설정값을 높이거나 텍스처를 줄이거나 다른 앱을 닫으세요."),
+    DE("Kräftig: aktuelle Nutzung; blass: geschätzte Spitze; grau: andere Apps. Bei hohem Risiko Oberflächendetail erhöhen, Textur verkleinern oder andere Apps schließen."),
+    FR("Plein : usage actuel ; pâle : pic estimé ; gris : autres applis. Risque élevé : augmenter le détail de surface, réduire la texture ou fermer les autres applis."),
+    ES("Sólido: uso actual; tenue: pico estimado; gris: otras apps. Si el riesgo es alto, sube el detalle de superficie, reduce la textura o cierra otras apps."),
+    PT("Sólido: uso atual; claro: pico estimado; cinzento: outras apps. Com risco alto, aumente o detalhe de superfície, reduza a textura ou feche outras apps."),
+    IT("Pieno: uso attuale; tenue: picco stimato; grigio: altre app. Rischio alto: aumenta il dettaglio di superficie, riduci la texture o chiudi altre app."),
+    NL("Vol: huidig gebruik; vaag: geschatte piek; grijs: andere apps. Hoog risico: oppervlaktedetail verhogen, textuur verkleinen of andere apps sluiten."),
+    RU("Яркий: занято; бледный: прогноз пика; серый: другие приложения. Высокий риск: повысьте детализацию поверхности, уменьшите текстуру или закройте другие приложения."),
+    TR("Dolu: mevcut kullanım; soluk: tahmini tepe; gri: diğer uygulamalar. Risk yüksekse yüzey ayrıntısı değerini artırın, dokuyu küçültün veya diğer uygulamaları kapatın."));
 
 SS_MSG(sfm_memory_help,
-    EN("Memory the reconstruction is using now. Each bar shows this run solid, its projected peak faint, then other programs in grey. The peak is extrapolated from how memory has grown with the mapping step's progress so far, so it is wide early on and narrows as images join the model. If the risk is high, lower the number of images or the features per image, or close other programs."),
-    JA("再構成が現在使用しているメモリです。各バーは、この処理を濃い色、予測ピークまでを薄い色、他のプログラムを灰色で示します。ピークはこれまでのマッピングの進み具合に対するメモリの増え方から外挿するため、序盤は幅が広く、画像がモデルに加わるにつれて狭まります。リスクが高い場合は、画像の枚数や画像あたりの特徴点数を下げるか、他のプログラムを閉じてください。"),
-    ZH_HANS("重建当前使用的内存。每个条中，本次处理为实色，预测峰值为浅色，其他程序为灰色。峰值根据到目前为止内存随建图进度的增长外推，因此早期范围较宽，随着图像加入模型而变窄。如果风险高，请减少图像数量或每张图像的特征点数，或关闭其他程序。"),
-    ZH_HANT("重建目前使用的記憶體。每個條中，本次處理為實色，預測峰值為淺色，其他程式為灰色。峰值根據到目前為止記憶體隨建圖進度的增長外推，因此早期範圍較寬，隨著影像加入模型而變窄。如果風險高，請減少影像數量或每張影像的特徵點數，或關閉其他程式。"),
-    KO("재구성이 지금 사용 중인 메모리입니다. 각 막대는 이 작업을 진하게, 예측 최대치까지를 연하게, 다른 프로그램을 회색으로 보여 줍니다. 최대치는 지금까지 매핑 진행에 따라 메모리가 늘어난 정도에서 외삽하므로 초반에는 범위가 넓고 이미지가 모델에 더해질수록 좁아집니다. 위험이 높으면 이미지 수나 이미지당 특징점 수를 낮추거나 다른 프로그램을 닫으세요."),
-    DE("Speicher, den die Rekonstruktion gerade belegt. Jeder Balken zeigt diesen Lauf kräftig, seine erwartete Spitze blass und andere Programme grau. Die Spitze wird daraus hochgerechnet, wie der Speicher bisher mit dem Fortschritt der Kartierung gewachsen ist; sie ist daher anfangs breit und wird schmaler, je mehr Bilder im Modell sind. Ist das Risiko hoch, die Anzahl der Bilder oder die Merkmale pro Bild senken oder andere Programme schließen."),
-    FR("Mémoire utilisée en ce moment par la reconstruction. Chaque barre montre ce calcul en plein, son pic prévu en clair, puis les autres programmes en gris. Le pic est extrapolé de la croissance de la mémoire avec l'avancement de la cartographie jusqu'ici : il est large au début et se resserre à mesure que les images rejoignent le modèle. Si le risque est élevé, réduisez le nombre d'images ou le nombre de points par image, ou fermez d'autres programmes."),
-    ES("Memoria que usa ahora la reconstrucción. Cada barra muestra este proceso en sólido, su pico previsto en claro y los demás programas en gris. El pico se extrapola de cómo ha crecido la memoria con el avance del mapeo hasta ahora, así que es amplio al principio y se estrecha a medida que las imágenes entran en el modelo. Si el riesgo es alto, baja el número de imágenes o los puntos por imagen, o cierra otros programas."),
-    PT("Memória que a reconstrução está usando agora. Cada barra mostra este processo em sólido, o pico previsto em claro e os outros programas em cinza. O pico é extrapolado de como a memória cresceu com o avanço do mapeamento até agora, por isso é largo no início e se estreita à medida que as imagens entram no modelo. Se o risco for alto, reduza o número de imagens ou os pontos por imagem, ou feche outros programas."),
-    IT("Memoria che la ricostruzione sta usando ora. Ogni barra mostra questa elaborazione piena, il picco previsto chiaro e gli altri programmi in grigio. Il picco è estrapolato da come la memoria è cresciuta finora con l'avanzare della mappatura, quindi all'inizio è ampio e si restringe man mano che le immagini entrano nel modello. Se il rischio è alto, riduci il numero di immagini o i punti per immagine, oppure chiudi altri programmi."),
-    NL("Geheugen dat de reconstructie nu gebruikt. Elke balk toont deze run vol, de verwachte piek licht en andere programma's grijs. De piek wordt geëxtrapoleerd uit hoe het geheugen tot nu toe met de voortgang van het mappen is gegroeid, dus hij is in het begin breed en wordt smaller naarmate er beelden bij het model komen. Is het risico hoog, verlaag dan het aantal beelden of de kenmerken per beeld, of sluit andere programma's."),
-    RU("Память, которую сейчас использует реконструкция. Каждая полоса показывает этот процесс сплошным цветом, ожидаемый пик — бледным, другие программы — серым. Пик экстраполируется по тому, как память росла с ходом построения модели до сих пор, поэтому вначале диапазон широкий и сужается по мере добавления снимков в модель. Если риск высокий, уменьшите количество изображений или число особых точек на изображение либо закройте другие программы."),
-    TR("Yeniden oluşturmanın şu anda kullandığı bellek. Her çubuk bu işi koyu, öngörülen tepeyi açık, diğer programları gri gösterir. Tepe, belleğin şimdiye kadar eşleme ilerledikçe nasıl büyüdüğünden dışdeğerlenir; bu yüzden başta geniştir ve görüntüler modele katıldıkça daralır. Risk yüksekse görüntü sayısını ya da görüntü başına öznitelik sayısını düşürün veya diğer programları kapatın."));
+    EN("Solid: current use; faint: estimated peak; grey: other apps. High risk: use fewer images or features, or close other apps."),
+    JA("濃色は現在の使用量、淡色は予測ピーク、灰色は他のアプリです。危険度が高ければ画像や特徴点を減らすか、他のアプリを閉じてください。"),
+    ZH_HANS("实色：当前用量；浅色：预计峰值；灰色：其他应用。风险高时，减少图像或特征点，或关闭其他应用。"),
+    ZH_HANT("實色：目前用量；淺色：預計峰值；灰色：其他應用程式。風險高時，減少影像或特徵點，或關閉其他應用程式。"),
+    KO("진한 색: 현재 사용량, 연한 색: 예상 최대치, 회색: 다른 앱. 위험이 높으면 이미지나 특징점 수를 줄이거나 다른 앱을 닫으세요."),
+    DE("Kräftig: aktuelle Nutzung; blass: geschätzte Spitze; grau: andere Apps. Bei hohem Risiko Bilder oder Merkmale reduzieren oder andere Apps schließen."),
+    FR("Plein : usage actuel ; pâle : pic estimé ; gris : autres applis. Risque élevé : réduire les images ou les points clés, ou fermer les autres applis."),
+    ES("Sólido: uso actual; tenue: pico estimado; gris: otras apps. Si el riesgo es alto, reduce imágenes o puntos clave, o cierra otras apps."),
+    PT("Sólido: uso atual; claro: pico estimado; cinzento: outras apps. Com risco alto, reduza imagens ou pontos-chave, ou feche outras apps."),
+    IT("Pieno: uso attuale; tenue: picco stimato; grigio: altre app. Se il rischio è alto, riduci immagini o punti chiave, o chiudi altre app."),
+    NL("Vol: huidig gebruik; vaag: geschatte piek; grijs: andere apps. Hoog risico: minder beelden of kenmerken gebruiken, of andere apps sluiten."),
+    RU("Яркий: текущее потребление; бледный: прогноз пика; серый: другие приложения. При высоком риске уменьшите число снимков или признаков либо закройте другие приложения."),
+    TR("Dolu: mevcut kullanım; soluk: tahmini tepe; gri: diğer uygulamalar. Risk yüksekse görüntü veya özellik sayısını azaltın ya da diğer uygulamaları kapatın."));
 
 SS_MSG(progress_time,
     EN("elapsed {0}   ETA {1}"),
@@ -10064,20 +9934,35 @@ SS_MSG(progress_time,
     RU("прошло {0}   осталось {1}"),
     TR("geçen {0}   kalan {1}"));
 
+SS_MSG(progress_elapsed,
+    EN("elapsed {0}"),
+    JA("経過 {0}"),
+    ZH_HANS("已用 {0}"),
+    ZH_HANT("已用 {0}"),
+    KO("경과 {0}"),
+    DE("Laufzeit {0}"),
+    FR("écoulé {0}"),
+    ES("transcurrido {0}"),
+    PT("decorrido {0}"),
+    IT("trascorso {0}"),
+    NL("verstreken {0}"),
+    RU("прошло {0}"),
+    TR("geçen {0}"));
+
 SS_MSG(progress_time_help,
-    EN("Time since this step started, and the time it has left. The bar measures time, not items: it can hold still for a while and then jump forward, and it never moves back. The estimate follows the recent pace and errs on the long side. It shows --:--:-- until the step has finished enough to estimate from."),
-    JA("この工程の開始からの経過時間と残り時間です。バーは項目数ではなく時間を表します。しばらく止まってから一気に進むことはありますが、戻ることはありません。推定は直近の速度に追従し、長めに見積もります。推定できるだけ進むまでは --:--:-- と表示されます。"),
-    ZH_HANS("本步骤开始后的已用时间和剩余时间。进度条表示时间而不是项数：它可能停一会儿再向前跳，但不会后退。估计跟随最近的速度，宁可偏长。完成到足以估计之前显示 --:--:--。"),
-    ZH_HANT("本步驟開始後的已用時間和剩餘時間。進度條表示時間而不是項數：它可能停一會兒再向前跳，但不會後退。估計跟隨最近的速度，寧可偏長。完成到足以估計之前顯示 --:--:--。"),
-    KO("이 단계 시작 후 경과 시간과 남은 시간입니다. 막대는 항목 수가 아니라 시간을 나타냅니다. 잠시 멈췄다가 앞으로 건너뛸 수는 있지만 뒤로 가지는 않습니다. 추정은 최근 속도를 따르며 길게 잡는 쪽으로 기웁니다. 추정할 만큼 진행되기 전까지는 --:--:--로 표시됩니다."),
-    DE("Zeit seit Beginn dieses Schritts und seine Restzeit. Der Balken misst Zeit, nicht Einträge: Er kann eine Weile stehen und dann nach vorn springen, aber nie zurück. Die Schätzung folgt dem jüngsten Tempo und schätzt eher zu lang. Bis genug erledigt ist, um zu schätzen, steht --:--:-- da."),
-    FR("Temps depuis le début de cette étape et temps restant. La barre mesure le temps, pas les éléments : elle peut rester immobile un moment puis avancer d'un coup, mais ne recule jamais. L'estimation suit le rythme récent et penche vers le plus long. Affiche --:--:-- tant que l'étape n'a pas assez avancé pour estimer."),
-    ES("Tiempo desde que empezó este paso y tiempo que le queda. La barra mide tiempo, no elementos: puede quedarse quieta un rato y luego saltar adelante, pero nunca retrocede. La estimación sigue el ritmo reciente y peca de larga. Muestra --:--:-- hasta que el paso ha avanzado lo bastante para estimar."),
-    PT("Tempo desde o início desta etapa e tempo que falta. A barra mede tempo, não itens: pode ficar parada um pouco e depois saltar para a frente, mas nunca recua. A estimativa acompanha o ritmo recente e erra para mais. Mostra --:--:-- até a etapa avançar o bastante para estimar."),
-    IT("Tempo dall'inizio di questo passaggio e tempo rimanente. La barra misura il tempo, non gli elementi: può restare ferma per un po' e poi saltare avanti, ma non torna mai indietro. La stima segue il ritmo recente e abbonda. Mostra --:--:-- finché il passaggio non è avanzato abbastanza per stimare."),
-    NL("Tijd sinds het begin van deze stap en de resterende tijd. De balk meet tijd, geen items: hij kan even stilstaan en dan vooruit springen, maar gaat nooit terug. De schatting volgt het recente tempo en schat eerder te lang. Toont --:--:-- tot de stap ver genoeg is om te schatten."),
-    RU("Время с начала этого шага и оставшееся время. Полоса показывает время, а не количество элементов: она может постоять и затем скачком продвинуться, но никогда не идёт назад. Оценка следует за недавней скоростью и скорее завышена. Пока шаг не продвинулся достаточно для оценки, показывается --:--:--."),
-    TR("Bu adım başladığından beri geçen süre ve kalan süresi. Çubuk öğeleri değil zamanı ölçer: bir süre durup sonra ileri atlayabilir, ama asla geri gitmez. Tahmin son hızı izler ve uzun tarafta yanılır. Adım tahmin edecek kadar ilerleyene dek --:--:-- gösterir."));
+    EN("Estimated time left can change. --:--:-- means the estimate is unavailable."),
+    JA("推定残り時間は変わることがあります。--:--:-- は推定できない状態です。"),
+    ZH_HANS("预计剩余时间可能变化。--:--:-- 表示暂时无法估算。"),
+    ZH_HANT("預計剩餘時間可能變動。--:--:-- 表示暫時無法估算。"),
+    KO("예상 남은 시간은 달라질 수 있습니다. --:--:--는 아직 추정할 수 없다는 뜻입니다."),
+    DE("Die geschätzte Restzeit kann sich ändern. --:--:-- bedeutet, dass keine Schätzung vorliegt."),
+    FR("Le temps restant estimé peut varier. --:--:-- indique qu’aucune estimation n’est disponible."),
+    ES("El tiempo restante estimado puede variar. --:--:-- indica que no hay una estimación."),
+    PT("O tempo restante estimado pode variar. --:--:-- indica que não há estimativa."),
+    IT("Il tempo residuo stimato può variare. --:--:-- indica che la stima non è disponibile."),
+    NL("De geschatte resterende tijd kan veranderen. --:--:-- betekent dat er geen schatting is."),
+    RU("Оценка оставшегося времени может меняться. --:--:-- означает, что оценки пока нет."),
+    TR("Tahmini kalan süre değişebilir. --:--:--, tahminin henüz hazır olmadığını gösterir."));
 
 SS_MSG(mesh_color_help,
     EN("Tick more than one to get the same surface several ways. It is "
@@ -10254,19 +10139,19 @@ SS_MSG(gizmo_to_ortho,
     TR("Ortografik görünüme geç (sayısal tuş takımı 5)."));
 
 SS_MSG(gizmo_to_perspective,
-    EN("Switch to the perspective view (numeric-pad 5)."),
-    JA("透視投影に切り替えます（テンキーの 5）。"),
-    ZH_HANS("切换到透视视图（数字键盘 5）。"),
-    ZH_HANT("切換到透視視圖（數字鍵盤 5）。"),
-    KO("원근 투영으로 전환합니다(숫자 패드 5)."),
-    DE("Zur perspektivischen Ansicht wechseln (Ziffernblock 5)."),
-    FR("Passer à la vue en perspective (pavé numérique 5)."),
-    ES("Cambiar a la vista en perspectiva (teclado numérico 5)."),
-    PT("Mudar para a vista em perspectiva (teclado numérico 5)."),
-    IT("Passa alla vista prospettica (tastierino numerico 5)."),
-    NL("Overschakelen naar perspectiefweergave (numeriek toetsenblok 5)."),
-    RU("Переключиться на перспективный вид (цифровая клавиатура 5)."),
-    TR("Perspektif görünüme geç (sayısal tuş takımı 5)."));
+    EN("Restore the previous projection (numeric-pad 5)."),
+    JA("前の投影に戻します（テンキーの 5）。"),
+    ZH_HANS("恢复上次的投影（数字键盘 5）。"),
+    ZH_HANT("恢復上次的投影（數字鍵盤 5）。"),
+    KO("이전 투영으로 돌아갑니다(숫자 패드 5)."),
+    DE("Vorherige Projektion wiederherstellen (Ziffernblock 5)."),
+    FR("Rétablir la projection précédente (pavé numérique 5)."),
+    ES("Restaurar la proyección anterior (teclado numérico 5)."),
+    PT("Restaurar a projeção anterior (teclado numérico 5)."),
+    IT("Ripristina la proiezione precedente (tastierino numerico 5)."),
+    NL("Vorige projectie herstellen (numeriek toetsenblok 5)."),
+    RU("Вернуть предыдущую проекцию (цифровая клавиатура 5)."),
+    TR("Önceki projeksiyona dön (sayısal tuş takımı 5)."));
 
 
 
@@ -10332,36 +10217,35 @@ SS_MSG(seed_choice_sparse,
     EN("Sparse points"), JA("疎な点群"), ZH_HANS("稀疏点云"), ZH_HANT("稀疏點雲"), KO("희소 점 구름"),
     DE("Dünne Punktwolke"), FR("Points épars"), ES("Puntos dispersos"), PT("Pontos esparsos"), IT("Punti sparsi"),
     NL("IJle punten"), RU("Разреженные точки"), TR("Seyrek noktalar"));
+SS_MSG(seed_choice_sparse_model,
+    EN("Sparse points: {0}"), JA("疎な点群：{0}"), ZH_HANS("稀疏点云：{0}"), ZH_HANT("稀疏點雲：{0}"),
+    KO("희소 점 구름: {0}"), DE("Dünne Punktwolke: {0}"), FR("Points épars : {0}"),
+    ES("Puntos dispersos: {0}"), PT("Pontos esparsos: {0}"), IT("Punti sparsi: {0}"),
+    NL("IJle punten: {0}"), RU("Разреженные точки: {0}"), TR("Seyrek noktalar: {0}"));
+SS_MSG(seed_choice_dense_file,
+    EN("Dense cloud: {0}"), JA("高密度点群：{0}"), ZH_HANS("稠密点云：{0}"), ZH_HANT("稠密點雲：{0}"),
+    KO("고밀도 점 구름: {0}"), DE("Dichte Punktwolke: {0}"), FR("Nuage dense : {0}"),
+    ES("Nube densa: {0}"), PT("Nuvem densa: {0}"), IT("Nuvola densa: {0}"),
+    NL("Dichte puntenwolk: {0}"), RU("Плотное облако: {0}"), TR("Yoğun bulut: {0}"));
 SS_MSG(seed_choice_other,
     EN("Other PLY file"), JA("その他の PLY ファイル"), ZH_HANS("其他 PLY 文件"), ZH_HANT("其他 PLY 檔案"),
     KO("다른 PLY 파일"), DE("Andere PLY-Datei"), FR("Autre fichier PLY"), ES("Otro archivo PLY"),
     PT("Outro arquivo PLY"), IT("Altro file PLY"), NL("Ander PLY-bestand"), RU("Другой файл PLY"),
     TR("Başka bir PLY dosyası"));
 SS_MSG(seed_choice_help,
-    EN("The points training starts from. The dense cloud comes from dense reconstruction and usually "
-       "gives finer detail sooner; the sparse points come from camera reconstruction."),
-    JA("学習の出発点となる点群。高密度点群は高密度再構成の結果で、通常は細部がより早く出ます。"
-       "疎な点群はカメラ推定で得られたものです。"),
+    EN("The points training starts from. The dense cloud comes from dense reconstruction and usually gives finer detail sooner; the sparse points come from camera reconstruction."),
+    JA("学習の出発点となる点群。高密度点群は高密度再構成の結果で、通常は細部がより早く出ます。疎な点群はカメラ推定で得られたものです。"),
     ZH_HANS("训练的起始点云。稠密点云来自稠密重建，通常能更快得到更细的细节；稀疏点云来自相机重建。"),
     ZH_HANT("訓練的起始點雲。稠密點雲來自稠密重建，通常能更快得到更細的細節；稀疏點雲來自相機重建。"),
-    KO("학습을 시작할 점 구름입니다. 고밀도 점 구름은 고밀도 재구성 결과로 보통 세부가 더 빨리 "
-       "살아나며, 희소 점 구름은 카메라 재구성에서 나옵니다."),
-    DE("Die Punkte, mit denen das Training beginnt. Die dichte Punktwolke stammt aus der dichten "
-       "Rekonstruktion und liefert meist schneller feine Details; die dünne aus der Kamerarekonstruktion."),
-    FR("Les points de départ de l'entraînement. Le nuage dense vient de la reconstruction dense et donne "
-       "en général des détails fins plus tôt ; les points épars viennent de la reconstruction des caméras."),
-    ES("Los puntos desde los que empieza el entrenamiento. La nube densa viene de la reconstrucción densa "
-       "y suele dar detalle fino antes; los puntos dispersos vienen de la reconstrucción de cámaras."),
-    PT("Os pontos de onde o treinamento parte. A nuvem densa vem da reconstrução densa e costuma dar "
-       "detalhes finos mais cedo; os pontos esparsos vêm da reconstrução das câmeras."),
-    IT("I punti da cui parte l'addestramento. La nuvola densa viene dalla ricostruzione densa e di solito "
-       "dà dettagli fini prima; i punti sparsi vengono dalla ricostruzione delle fotocamere."),
-    NL("De punten waarmee de training begint. De dichte puntenwolk komt uit de dichte reconstructie en "
-       "geeft meestal sneller fijn detail; de ijle punten komen uit de camerareconstructie."),
-    RU("Точки, с которых начинается обучение. Плотное облако получено плотной реконструкцией и обычно "
-       "быстрее даёт мелкие детали; разреженные точки — из реконструкции камер."),
-    TR("Eğitimin başladığı noktalar. Yoğun bulut yoğun yeniden yapılandırmadan gelir ve genellikle ince "
-       "ayrıntıyı daha erken verir; seyrek noktalar kamera yeniden yapılandırmasından gelir."));
+    KO("학습을 시작할 점 구름입니다. 고밀도 점 구름은 고밀도 재구성 결과로 보통 세부가 더 빨리 살아나며, 희소 점 구름은 카메라 재구성에서 나옵니다."),
+    DE("Die Punkte, mit denen das Training beginnt.\n- Die dichte Punktwolke stammt aus der dichten Rekonstruktion und liefert meist schneller feine Details;\n- die dünne aus der Kamerarekonstruktion."),
+    FR("Les points de départ de l'entraînement.\n- Le nuage dense vient de la reconstruction dense et donne en général des détails fins plus tôt ;\n- les points épars viennent de la reconstruction des caméras."),
+    ES("Los puntos desde los que empieza el entrenamiento.\n- La nube densa viene de la reconstrucción densa y suele dar detalle fino antes;\n- los puntos dispersos vienen de la reconstrucción de cámaras."),
+    PT("Os pontos de onde o treinamento parte. A nuvem densa vem da reconstrução densa e costuma dar detalhes finos mais cedo; os pontos esparsos vêm da reconstrução das câmeras."),
+    IT("I punti da cui parte l'addestramento.\n- La nuvola densa viene dalla ricostruzione densa e di solito dà dettagli fini prima;\n- i punti sparsi vengono dalla ricostruzione delle fotocamere."),
+    NL("De punten waarmee de training begint.\n- De dichte puntenwolk komt uit de dichte reconstructie en geeft meestal sneller fijn detail;\n- de ijle punten komen uit de camerareconstructie."),
+    RU("Точки, с которых начинается обучение. Плотное облако получено плотной реконструкцией и обычно быстрее даёт мелкие детали; разреженные точки — из реконструкции камер."),
+    TR("Eğitimin başladığı noktalar.\n- Yoğun bulut yoğun yeniden yapılandırmadan gelir ve genellikle ince ayrıntıyı daha erken verir;\n- seyrek noktalar kamera yeniden yapılandırmasından gelir."));
 SS_MSG(seed_source_random,
     EN("Point source: random initialization."), JA("点群の読み込み元：ランダム初期化。"),
     ZH_HANS("点云来源：随机初始化。"), ZH_HANT("點雲來源：隨機初始化。"), KO("점 구름 출처: 무작위 초기화."),
@@ -10419,19 +10303,19 @@ SS_MSG(resume_training,
     RU("Продолжить обучение…"),
     TR("Eğitime devam et…"));
 SS_MSG(resume_training_help,
-    EN("Pick a training run folder saved by Stop and Save, or one of its step checkpoint folders. The run's dataset and settings are restored, and Start continues from the saved step toward its original step count. A run stopped before its last step can always be continued."),
-    JA("「停止して保存」で保存した学習フォルダー、またはそのステップのチェックポイントフォルダーを選びます。データセットと設定が復元され、開始すると保存したステップから元のステップ数まで続けます。最後のステップ前に停止した学習はいつでも続けられます。"),
-    ZH_HANS("选择通过“停止并保存”保存的训练运行文件夹，或其中某一步的检查点文件夹。会恢复该运行的数据集和设置，点击开始后从保存的步数继续，直到原定步数。在最后一步之前停止的运行总是可以继续。"),
-    ZH_HANT("選擇透過「停止並儲存」儲存的訓練執行資料夾，或其中某一步的檢查點資料夾。會恢復該執行的資料集和設定，按下開始後從儲存的步數繼續，直到原定步數。在最後一步之前停止的執行總是可以繼續。"),
-    KO("'멈추고 저장'으로 저장한 학습 실행 폴더나 그 안의 단계 체크포인트 폴더를 고릅니다. 데이터셋과 설정이 복원되고, 시작을 누르면 저장된 단계부터 원래 단계 수까지 이어 갑니다. 마지막 단계 전에 중지한 실행은 언제든 이어서 할 수 있습니다."),
-    DE("Einen mit „Anhalten und speichern“ gesicherten Trainingsordner oder einen seiner Schritt-Prüfpunktordner wählen. Datensatz und Einstellungen werden wiederhergestellt, und Start setzt ab dem gespeicherten Schritt bis zur ursprünglichen Schrittzahl fort. Ein vor dem letzten Schritt gestopptes Training lässt sich immer fortsetzen."),
-    FR("Choisir un dossier d'entraînement enregistré par Arrêter et enregistrer, ou l'un de ses dossiers de point de sauvegarde. Le jeu de données et les réglages sont restaurés, et Démarrer reprend à l'étape enregistrée jusqu'au nombre d'étapes prévu. Un entraînement arrêté avant sa dernière étape peut toujours être repris."),
-    ES("Elija una carpeta de entrenamiento guardada con Detener y guardar, o una de sus carpetas de punto de control. Se restauran el conjunto de datos y los ajustes, e Iniciar continúa desde el paso guardado hasta el número de pasos original. Un entrenamiento detenido antes de su último paso siempre puede continuarse."),
-    PT("Escolha uma pasta de treinamento salva com Parar e salvar, ou uma de suas pastas de ponto de verificação. O conjunto de dados e as configurações são restaurados, e Iniciar continua a partir do passo salvo até o número de passos original. Um treinamento parado antes do último passo sempre pode ser continuado."),
-    IT("Scegli una cartella di addestramento salvata con Ferma e salva, o una delle sue cartelle di punto di controllo. Set di dati e impostazioni vengono ripristinati, e Avvia riprende dal passo salvato fino al numero di passi originale. Un addestramento fermato prima dell'ultimo passo si può sempre riprendere."),
-    NL("Kies een trainingsmap die met Stoppen en opslaan is bewaard, of een van de checkpointmappen daarin. Dataset en instellingen worden hersteld, en Start gaat verder vanaf de opgeslagen stap tot het oorspronkelijke aantal stappen. Een training die vóór de laatste stap is gestopt, kan altijd worden hervat."),
-    RU("Выберите папку обучения, сохранённую кнопкой «Остановить и сохранить», или одну из её папок контрольных точек. Набор данных и настройки восстанавливаются, и «Старт» продолжает с сохранённого шага до исходного числа шагов. Обучение, остановленное до последнего шага, всегда можно продолжить."),
-    TR("Durdur ve kaydet ile kaydedilmiş bir eğitim klasörünü veya içindeki adım denetim noktası klasörlerinden birini seçin. Veri kümesi ve ayarlar geri yüklenir; Başlat kaydedilen adımdan özgün adım sayısına kadar devam eder. Son adımından önce durdurulan bir eğitime her zaman devam edilebilir."));
+    EN("Open a run saved with Stop and Save, or a step checkpoint. Restores its dataset and settings; Start resumes toward the original step count."),
+    JA("停止して保存した実行、またはステップのチェックポイントを開きます。データセットと設定を復元し、開始すると元の予定ステップ数まで続行します。"),
+    ZH_HANS("打开“停止并保存”留下的运行或步骤检查点。恢复数据集和设置；点击开始，继续训练到原定步数。"),
+    ZH_HANT("開啟「停止並儲存」留下的執行或步驟檢查點。還原資料集與設定；按下開始，繼續訓練至原定步數。"),
+    KO("중지 후 저장한 실행이나 단계 체크포인트를 엽니다. 데이터셋과 설정을 복원하며, 시작하면 원래 목표 단계 수까지 이어서 학습합니다."),
+    DE("Mit Stopp und Speichern gesicherten Lauf oder Schritt-Checkpoint öffnen. Lädt Daten und Einstellungen; Start setzt bis zur ursprünglichen Schrittzahl fort."),
+    FR("Ouvrir une exécution arrêtée et sauvegardée, ou un point de contrôle. Restaure données et réglages ; Démarrer reprend vers le nombre initial d’étapes."),
+    ES("Abre una ejecución guardada al detenerla o un punto de control. Restaura datos y ajustes; Iniciar continúa hasta el número de pasos original."),
+    PT("Abra uma execução parada e guardada ou um checkpoint. Restaura dados e definições; Iniciar continua até ao número original de passos."),
+    IT("Apri una sessione arrestata e salvata o un checkpoint. Ripristina dati e impostazioni; Avvia riprende fino al numero di passi originale."),
+    NL("Open een met Stoppen en opslaan bewaarde run of een stapcheckpoint. Herstelt dataset en instellingen; Start hervat tot het oorspronkelijke aantal stappen."),
+    RU("Откройте запуск после остановки с сохранением или контрольную точку шага. Восстановит данные и настройки; Старт продолжит до исходного числа шагов."),
+    TR("Durdur ve Kaydet ile saklanan çalışmayı veya bir adım kontrol noktasını açın. Veriler ve ayarlar geri gelir; Başlat, ilk hedef adım sayısına kadar sürdürür."));
 SS_MSG(resume_failed_title,
     EN("Cannot resume training"),
     JA("学習を再開できません"),
@@ -10677,46 +10561,19 @@ SS_MSG(screenshot_name,
     TR("Dosya adı"));
 
 SS_MSG(screenshot_name_help,
-    EN("Wildcards: {run} run folder, {view} saved view the camera is on (left "
-       "out when there is none), {n} running number, {step} training step, "
-       "{dataset} dataset folder, {date}, {time}."),
-    JA("ワイルドカード: {run} 実行フォルダー、{view} カメラがいる保存ビュー"
-       "（なければ省略）、{n} 連番、{step} 学習ステップ、{dataset} データセット"
-       "のフォルダー、{date}、{time}。"),
-    ZH_HANS("通配符：{run} 运行文件夹，{view} 相机所在的已存视角（没有则省略），"
-            "{n} 序号，{step} 训练步数，{dataset} 数据集文件夹，{date}，{time}。"),
-    ZH_HANT("萬用字元：{run} 執行資料夾，{view} 相機所在的已存視角（沒有則省略），"
-            "{n} 序號，{step} 訓練步數，{dataset} 資料集資料夾，{date}，{time}。"),
-    KO("와일드카드: {run} 실행 폴더, {view} 카메라가 있는 저장된 뷰(없으면 "
-       "생략), {n} 일련번호, {step} 학습 단계, {dataset} 데이터셋 폴더, "
-       "{date}, {time}."),
-    DE("Platzhalter: {run} Lauf-Ordner, {view} gespeicherte Ansicht, auf der "
-       "die Kamera steht (entfällt, wenn keine), {n} laufende Nummer, {step} "
-       "Trainingsschritt, {dataset} Datensatzordner, {date}, {time}."),
-    FR("Jokers : {run} dossier de l'exécution, {view} vue enregistrée où se "
-       "trouve la caméra (omis s'il n'y en a pas), {n} numéro d'ordre, {step} "
-       "étape d'entraînement, {dataset} dossier du jeu de données, {date}, "
-       "{time}."),
-    ES("Comodines: {run} carpeta de la ejecución, {view} vista guardada en la "
-       "que está la cámara (se omite si no hay), {n} número correlativo, "
-       "{step} paso de entrenamiento, {dataset} carpeta del conjunto de "
-       "datos, {date}, {time}."),
-    PT("Curingas: {run} pasta da execução, {view} vista salva em que a câmera "
-       "está (omitido se não houver), {n} número sequencial, {step} passo de "
-       "treino, {dataset} pasta do conjunto de dados, {date}, {time}."),
-    IT("Segnaposto: {run} cartella dell'esecuzione, {view} vista salvata su "
-       "cui si trova la camera (omesso se non c'è), {n} numero progressivo, "
-       "{step} passo di addestramento, {dataset} cartella del dataset, "
-       "{date}, {time}."),
-    NL("Jokertekens: {run} run-map, {view} opgeslagen weergave waarop de "
-       "camera staat (weggelaten als er geen is), {n} volgnummer, {step} "
-       "trainingsstap, {dataset} datasetmap, {date}, {time}."),
-    RU("Шаблоны: {run} папка запуска, {view} сохранённый вид, на котором "
-       "стоит камера (опускается, если его нет), {n} порядковый номер, "
-       "{step} шаг обучения, {dataset} папка набора данных, {date}, {time}."),
-    TR("Joker karakterler: {run} çalıştırma klasörü, {view} kameranın "
-       "bulunduğu kayıtlı görünüm (yoksa atlanır), {n} sıra numarası, {step} "
-       "eğitim adımı, {dataset} veri kümesi klasörü, {date}, {time}."));
+    EN("Wildcards: {run} run folder, {view} saved view the camera is on (left out when there is none), {n} running number, {step} training step, {dataset} dataset folder, {date}, {time}."),
+    JA("ワイルドカード: {run} 実行フォルダー、{view} カメラがいる保存ビュー（なければ省略）、{n} 連番、{step} 学習ステップ、{dataset} データセットのフォルダー、{date}、{time}。"),
+    ZH_HANS("通配符：{run} 运行文件夹，{view} 相机所在的已存视角（没有则省略），{n} 序号，{step} 训练步数，{dataset} 数据集文件夹，{date}，{time}。"),
+    ZH_HANT("萬用字元：{run} 執行資料夾，{view} 相機所在的已存視角（沒有則省略），{n} 序號，{step} 訓練步數，{dataset} 資料集資料夾，{date}，{time}。"),
+    KO("와일드카드: {run} 실행 폴더, {view} 카메라가 있는 저장된 뷰(없으면 생략), {n} 일련번호, {step} 학습 단계, {dataset} 데이터셋 폴더, {date}, {time}."),
+    DE("- {run}: Lauf-Ordner; {dataset}: Datensatzordner.\n- {view}: aktuelle gespeicherte Ansicht, ohne Ansicht weggelassen.\n- {n}: laufende Nummer; {step}: Trainingsschritt; {date}, {time}: Datum, Uhrzeit."),
+    FR("- {run} : dossier d’exécution ; {dataset} : dossier de données.\n- {view} : vue enregistrée actuelle, omise sans vue.\n- {n} : numéro ; {step} : étape ; {date}, {time} : date, heure."),
+    ES("- {run}: carpeta de ejecución; {dataset}: carpeta de datos.\n- {view}: vista guardada actual, se omite si no hay.\n- {n}: número correlativo; {step}: paso; {date}, {time}: fecha, hora."),
+    PT("- {run}: pasta de execução; {dataset}: pasta de dados.\n- {view}: vista guardada atual, omitida se não houver.\n- {n}: número sequencial; {step}: passo; {date}, {time}: data, hora."),
+    IT("- {run}: cartella di esecuzione; {dataset}: cartella dei dati.\n- {view}: vista salvata attuale, omessa se assente.\n- {n}: numero progressivo; {step}: passo; {date}, {time}: data, ora."),
+    NL("- {run}: run-map; {dataset}: datasetmap.\n- {view}: huidige opgeslagen weergave, weggelaten als die ontbreekt.\n- {n}: volgnummer; {step}: trainingsstap; {date}, {time}: datum, tijd."),
+    RU("- {run}: папка запуска; {dataset}: папка данных.\n- {view}: текущий сохранённый вид, опускается без него.\n- {n}: порядковый номер; {step}: шаг; {date}, {time}: дата, время."),
+    TR("- {run}: çalışma klasörü; {dataset}: veri klasörü.\n- {view}: mevcut kayıtlı görünüm, yoksa atlanır.\n- {n}: sıra numarası; {step}: adım; {date}, {time}: tarih, saat."));
 
 SS_MSG(screenshot_format,
     EN("Format"),        JA("形式"),          ZH_HANS("格式"),
@@ -10789,48 +10646,79 @@ SS_MSG(screenshot_failed,
     TR("Ekran görüntüsü alınamadı: {0}"));
 
 SS_MSG(screenshot_viewer_help,
-    EN("Render every open splat model at {0} x {1} from the current view and "
-       "save each in its own dataset's screenshot folder. Step and splat cap "
-       "come from the run folder the file is in."),
-    JA("開いているすべてのスプラットモデルを現在のビューから {0} x {1} で"
-       "レンダリングし、それぞれのデータセットのスクリーンショットフォルダーに"
-       "保存します。ステップとスプラット上限はファイルのある実行フォルダーから"
-       "取得します。"),
-    ZH_HANS("以 {0} x {1} 从当前视角渲染每个打开的泼溅模型，并分别保存到各自"
-            "数据集的截图文件夹。步数和泼溅上限取自文件所在的运行文件夹。"),
-    ZH_HANT("以 {0} x {1} 從目前視角算繪每個開啟的潑濺模型，並分別儲存到各自"
-            "資料集的截圖資料夾。步數和潑濺上限取自檔案所在的執行資料夾。"),
-    KO("열려 있는 모든 스플랫 모델을 현재 뷰에서 {0} x {1}로 렌더링해 각 "
-       "데이터셋의 스크린샷 폴더에 저장합니다. 단계와 스플랫 상한은 파일이 있는 "
-       "실행 폴더에서 가져옵니다."),
-    DE("Rendert jedes geöffnete Splat-Modell mit {0} x {1} aus der aktuellen "
-       "Ansicht und speichert es im Screenshot-Ordner seines eigenen "
-       "Datensatzes. Schritt und Splat-Obergrenze stammen aus dem Lauf-Ordner "
-       "der Datei."),
-    FR("Rend chaque modèle de splats ouvert en {0} x {1} depuis la vue "
-       "actuelle et l'enregistre dans le dossier de captures de son propre jeu "
-       "de données. L'étape et la limite de splats viennent du dossier "
-       "d'exécution du fichier."),
-    ES("Renderiza cada modelo de splats abierto a {0} x {1} desde la vista "
-       "actual y lo guarda en la carpeta de capturas de su propio conjunto de "
-       "datos. El paso y el límite de splats vienen de la carpeta de ejecución "
-       "del archivo."),
-    PT("Renderiza cada modelo de splats aberto em {0} x {1} a partir da vista "
-       "atual e o salva na pasta de capturas do próprio conjunto de dados. O "
-       "passo e o limite de splats vêm da pasta de execução do arquivo."),
-    IT("Esegue il rendering di ogni modello di splat aperto a {0} x {1} dalla "
-       "vista attuale e lo salva nella cartella screenshot del proprio "
-       "dataset. Passo e limite di splat vengono dalla cartella "
-       "dell'esecuzione del file."),
-    NL("Rendert elk geopend splat-model op {0} x {1} vanuit de huidige "
-       "weergave en slaat het op in de screenshotmap van de eigen dataset. "
-       "Stap en splat-limiet komen uit de run-map van het bestand."),
-    RU("Рендерит каждую открытую модель сплатов в {0} x {1} из текущего вида "
-       "и сохраняет её в папку снимков её набора данных. Шаг и предел сплатов "
-       "берутся из папки запуска, где лежит файл."),
-    TR("Açık her splat modelini mevcut görünümden {0} x {1} olarak işler ve "
-       "her birini kendi veri kümesinin ekran görüntüsü klasörüne kaydeder. "
-       "Adım ve splat sınırı dosyanın bulunduğu çalıştırma klasöründen alınır."));
+    EN("Render every open splat model at {0} x {1} from the current view and save each in its own dataset's screenshot folder. Step and splat cap come from the run folder the file is in."),
+    JA("現在のビューから全モデルを {0} x {1} で描画し、各データセットのスクリーンショットフォルダに保存。\nステップとスプラット上限は、ファイルのある実行フォルダから取得します。"),
+    ZH_HANS("以 {0} x {1} 从当前视角渲染每个打开的泼溅模型，并分别保存到各自数据集的截图文件夹。步数和泼溅上限取自文件所在的运行文件夹。"),
+    ZH_HANT("以 {0} x {1} 從目前視角算繪每個開啟的潑濺模型，並分別儲存到各自資料集的截圖資料夾。步數和潑濺上限取自檔案所在的執行資料夾。"),
+    KO("열려 있는 모든 스플랫 모델을 현재 뷰에서 {0} x {1}로 렌더링해 각 데이터셋의 스크린샷 폴더에 저장합니다. 단계와 스플랫 상한은 파일이 있는 실행 폴더에서 가져옵니다."),
+    DE("Rendert alle offenen Splats mit {0} x {1} aus dieser Ansicht in den Screenshot-Ordner ihres Datensatzes.\nSchritt und Splat-Limit stammen aus dem Lauf-Ordner der Datei."),
+    FR("Rend les modèles ouverts en {0} x {1} dans le dossier de captures de chaque jeu de données.\nVue actuelle ; étape et limite de splats du dossier d’exécution du fichier."),
+    ES("Renderiza los modelos abiertos a {0} x {1} en la carpeta de capturas de sus datos.\nVista actual; paso y límite de splats de la carpeta de ejecución del archivo."),
+    PT("Renderiza os modelos abertos a {0} x {1} na pasta de capturas dos seus dados.\nVista atual; passo e limite de splats da pasta de execução do ficheiro."),
+    IT("Renderizza i modelli aperti a {0} x {1} nella cartella screenshot dei rispettivi dati.\nVista attuale; passo e limite di splat dalla cartella di esecuzione del file."),
+    NL("Rendert open modellen op {0} x {1} in de screenshotmap van hun dataset.\nHuidige weergave; stap en splat-limiet uit de run-map van het bestand."),
+    RU("Сохраняет открытые модели в {0} x {1} из текущего вида в папку снимков каждого набора данных.\nШаг и лимит сплатов берутся из папки запуска файла."),
+    TR("Açık modelleri mevcut görünümden {0} x {1} olarak veri kümelerinin ekran görüntüsü klasörüne kaydeder.\nAdım ve splat sınırı dosyanın çalışma klasöründen alınır."));
+
+SS_MSG(viewer_hardware_edit_memory,
+    EN("Not enough available RAM to edit this model. OpenGL view retained."),
+    JA("編集に必要な空きRAMが不足しています。OpenGL表示を維持します。"),
+    ZH_HANS("可用内存不足，无法编辑此模型。保留OpenGL视图。"),
+    ZH_HANT("可用記憶體不足，無法編輯此模型。保留OpenGL檢視。"),
+    KO("이 모델을 편집할 RAM이 부족합니다. OpenGL 보기를 유지합니다."),
+    DE("Nicht genug freier RAM zum Bearbeiten. Die OpenGL-Ansicht bleibt erhalten."),
+    FR("RAM disponible insuffisante pour modifier ce modèle. Vue OpenGL conservée."),
+    ES("RAM disponible insuficiente para editar el modelo. Se conserva la vista OpenGL."),
+    PT("RAM disponível insuficiente para editar o modelo. Vista OpenGL mantida."),
+    IT("RAM disponibile insufficiente per modificare il modello. Vista OpenGL mantenuta."),
+    NL("Onvoldoende vrij RAM om dit model te bewerken. OpenGL-weergave behouden."),
+    RU("Недостаточно свободной RAM для правки модели. Вид OpenGL сохранён."),
+    TR("Bu modeli düzenlemek için boş RAM yetersiz. OpenGL görünümü korundu."));
+
+SS_MSG(viewer_hardware_compute_memory,
+    EN("Estimated compute rendering memory exceeds GPU capacity. OpenGL view retained."),
+    JA("計算レンダリングの推定メモリがGPU容量を超えます。OpenGL表示を維持します。"),
+    ZH_HANS("计算渲染的预计显存需求超过GPU容量。保留OpenGL视图。"),
+    ZH_HANT("計算渲染的預估顯存需求超過GPU容量。保留OpenGL檢視。"),
+    KO("계산 렌더링의 예상 메모리가 GPU 용량을 초과합니다. OpenGL 보기를 유지합니다."),
+    DE("Geschätzter Compute-Speicherbedarf übersteigt die GPU-Kapazität. OpenGL-Ansicht bleibt."),
+    FR("Le rendu compute dépasse la mémoire GPU estimée disponible. Vue OpenGL conservée."),
+    ES("La memoria estimada del renderizado supera la capacidad GPU. Se conserva la vista OpenGL."),
+    PT("A memória estimada da renderização excede a capacidade da GPU. Vista OpenGL mantida."),
+    IT("La memoria stimata per il rendering supera la capacità GPU. Vista OpenGL mantenuta."),
+    NL("Geschat compute-geheugen overschrijdt de GPU-capaciteit. OpenGL-weergave behouden."),
+    RU("Расчётная память рендеринга превышает объём GPU. Вид OpenGL сохранён."),
+    TR("Tahmini hesaplama belleği GPU kapasitesini aşıyor. OpenGL görünümü korundu."));
+
+SS_MSG(viewer_hardware_recovered,
+    EN("Compute renderer ran out of memory. Restored the OpenGL view."),
+    JA("計算レンダラーのメモリが不足しました。OpenGL表示を復元しました。"),
+    ZH_HANS("计算渲染器内存不足。已恢复OpenGL视图。"),
+    ZH_HANT("計算渲染器記憶體不足。已恢復OpenGL檢視。"),
+    KO("계산 렌더러의 메모리가 부족합니다. OpenGL 보기를 복원했습니다."),
+    DE("Dem Compute-Renderer ging der Speicher aus. OpenGL-Ansicht wiederhergestellt."),
+    FR("Mémoire du rendu compute épuisée. Vue OpenGL restaurée."),
+    ES("El renderizador agotó la memoria. Se restauró la vista OpenGL."),
+    PT("O renderizador ficou sem memória. Vista OpenGL restaurada."),
+    IT("Memoria del renderer esaurita. Vista OpenGL ripristinata."),
+    NL("Compute-renderer heeft onvoldoende geheugen. OpenGL-weergave hersteld."),
+    RU("Рендереру не хватило памяти. Вид OpenGL восстановлен."),
+    TR("Hesaplama işleyicisinin belleği tükendi. OpenGL görünümü geri yüklendi."));
+
+SS_MSG(viewer_hardware_help,
+    EN("Use less GPU memory with OpenGL. Editing and video export reload the compute renderer."),
+    JA("OpenGLでGPUメモリを節約します。編集と動画出力時は計算レンダラーで再読込します。"),
+    ZH_HANS("使用OpenGL节省显存。编辑和视频导出时重新加载计算渲染器。"),
+    ZH_HANT("使用OpenGL節省顯存。編輯和影片匯出時重新載入計算渲染器。"),
+    KO("OpenGL로 GPU 메모리를 절약합니다. 편집과 동영상 내보내기는 계산 렌더러를 다시 로드합니다."),
+    DE("OpenGL spart GPU-Speicher. Bearbeiten und Videoexport laden den Compute-Renderer neu."),
+    FR("OpenGL réduit la mémoire GPU. Édition et export vidéo rechargent le rendu compute."),
+    ES("OpenGL ahorra memoria GPU. Editar y exportar vídeo recarga el renderizador de cómputo."),
+    PT("OpenGL poupa memória GPU. Edição e exportação de vídeo recarregam o renderizador de cálculo."),
+    IT("OpenGL riduce la memoria GPU. Modifica ed esportazione video ricaricano il renderer compute."),
+    NL("OpenGL bespaart GPU-geheugen. Bewerken en video-export herladen de compute-renderer."),
+    RU("OpenGL экономит память GPU. Правка и экспорт видео перезагружают вычислительный рендерер."),
+    TR("OpenGL, GPU belleğini azaltır. Düzenleme ve video dışa aktarma hesaplama işleyicisini yeniden yükler."));
 
 SS_MSG(screenshot_viewer_unavailable,
     EN("Open a splat model first."),    JA("先にスプラットモデルを開いてください。"),
@@ -10840,6 +10728,1789 @@ SS_MSG(screenshot_viewer_unavailable,
     PT("Abra primeiro um modelo de splats."), IT("Apri prima un modello di splat."),
     NL("Open eerst een splat-model."),  RU("Сначала откройте модель сплатов."),
     TR("Önce bir splat modeli açın."));
+
+// ===========================================================================
+// Moving between screens: the header row, its links, and the questions asked
+// before running work is stopped
+// ===========================================================================
+
+SS_MSG(nav_back,
+    EN("< {0}"), JA("< {0}"), ZH_HANS("< {0}"), ZH_HANT("< {0}"), KO("< {0}"),
+    DE("< {0}"), FR("< {0}"), ES("< {0}"), PT("< {0}"), IT("< {0}"), NL("< {0}"),
+    RU("< {0}"), TR("< {0}"));
+
+SS_MSG(nav_back_help,
+    EN("Back to the screen you came from (Alt+Left)."),
+    JA("前の画面に戻ります（Alt+←）。"),
+    ZH_HANS("返回上一个界面（Alt+←）。"),
+    ZH_HANT("返回上一個畫面（Alt+←）。"),
+    KO("이전 화면으로 돌아갑니다(Alt+←)."),
+    DE("Zurück zum vorigen Bildschirm (Alt+Links)."),
+    FR("Revenir à l'écran précédent (Alt+Gauche)."),
+    ES("Volver a la pantalla anterior (Alt+Izquierda)."),
+    PT("Voltar à tela anterior (Alt+Esquerda)."),
+    IT("Torna alla schermata precedente (Alt+Sinistra)."),
+    NL("Terug naar het vorige scherm (Alt+Links)."),
+    RU("Вернуться на предыдущий экран (Alt+←)."),
+    TR("Önceki ekrana dön (Alt+Sol)."));
+
+SS_MSG(nav_home_help,
+    EN("Go to the home screen."),
+    JA("ホーム画面に移動します。"),
+    ZH_HANS("前往主页。"),
+    ZH_HANT("前往首頁。"),
+    KO("홈 화면으로 갑니다."),
+    DE("Zum Startbildschirm."),
+    FR("Aller à l'écran d'accueil."),
+    ES("Ir a la pantalla de inicio."),
+    PT("Ir para a tela inicial."),
+    IT("Vai alla schermata iniziale."),
+    NL("Naar het startscherm."),
+    RU("Перейти на главный экран."),
+    TR("Ana ekrana git."));
+
+SS_MSG(screen_home,
+    EN("Home"),        JA("ホーム"),      ZH_HANS("主页"),  ZH_HANT("首頁"),
+    KO("홈"),           DE("Start"),      FR("Accueil"),   ES("Inicio"),
+    PT("Início"),      IT("Home"),       NL("Start"),     RU("Главная"),
+    TR("Ana ekran"));
+
+SS_MSG(screen_dataset,
+    EN("Create Dataset"),
+    JA("データセット作成"),
+    ZH_HANS("创建数据集"),
+    ZH_HANT("建立資料集"),
+    KO("데이터셋 만들기"),
+    DE("Datensatz erstellen"),
+    FR("Créer le jeu de données"),
+    ES("Crear conjunto de datos"),
+    PT("Criar conjunto de dados"),
+    IT("Crea set di dati"),
+    NL("Dataset maken"),
+    RU("Создание набора данных"),
+    TR("Veri kümesi oluştur"));
+
+SS_MSG(screen_training,
+    EN("Training"),    JA("学習"),        ZH_HANS("训练"),  ZH_HANT("訓練"),
+    KO("학습"),         DE("Training"),   FR("Entraînement"), ES("Entrenamiento"),
+    PT("Treinamento"), IT("Addestramento"), NL("Training"), RU("Обучение"),
+    TR("Eğitim"));
+
+SS_MSG(screen_viewer,
+    EN("Viewer"),      JA("ビューア"),    ZH_HANS("查看器"), ZH_HANT("檢視器"),
+    KO("뷰어"),         DE("Ansicht"),    FR("Visionneuse"), ES("Visor"),
+    PT("Visualizador"), IT("Visualizzatore"), NL("Viewer"), RU("Просмотр"),
+    TR("Görüntüleyici"));
+
+SS_MSG(screen_editing,
+    EN("Editing"),     JA("編集"),        ZH_HANS("编辑"),  ZH_HANT("編輯"),
+    KO("편집"),         DE("Bearbeiten"), FR("Édition"),   ES("Edición"),
+    PT("Edição"),      IT("Modifica"),   NL("Bewerken"),  RU("Правка"),
+    TR("Düzenleme"));
+
+SS_MSG(screen_meshing,
+    EN("Meshing"),
+    JA("メッシュ作成"),
+    ZH_HANS("生成网格"),
+    ZH_HANT("產生網格"),
+    KO("메시 만들기"),
+    DE("Netz erzeugen"),
+    FR("Maillage"),
+    ES("Malla"),
+    PT("Malha"),
+    IT("Mesh"),
+    NL("Mesh maken"),
+    RU("Построение меша"),
+    TR("Ağ oluşturma"));
+
+SS_MSG(screen_batch,
+    EN("Batch"),       JA("バッチ処理"),  ZH_HANS("批量处理"), ZH_HANT("批次處理"),
+    KO("일괄 처리"),    DE("Stapel"),     FR("Lots"),      ES("Lotes"),
+    PT("Lote"),        IT("Batch"),      NL("Batch"),     RU("Пакет"),
+    TR("Toplu işleme"));
+
+SS_MSG(link_dataset,
+    EN("Dataset"),     JA("データセット"), ZH_HANS("数据集"), ZH_HANT("資料集"),
+    KO("데이터셋"),     DE("Datensatz"),  FR("Jeu de données"), ES("Conjunto de datos"),
+    PT("Conjunto de dados"), IT("Set di dati"), NL("Dataset"), RU("Набор данных"),
+    TR("Veri kümesi"));
+
+SS_MSG(link_dataset_help,
+    EN("This dataset on the Create Dataset screen: re-run a step or change how it is built."),
+    JA("このデータセットを「データセット作成」画面で開きます。手順のやり直しや作り方の変更ができます。"),
+    ZH_HANS("在“创建数据集”界面打开此数据集：重新运行某一步或更改构建方式。"),
+    ZH_HANT("在「建立資料集」畫面開啟此資料集：重新執行某個步驟或變更建立方式。"),
+    KO("이 데이터셋을 데이터셋 만들기 화면에서 엽니다. 단계를 다시 실행하거나 만드는 방식을 바꿀 수 있습니다."),
+    DE("Diesen Datensatz im Bildschirm „Datensatz erstellen“: einen Schritt wiederholen oder den Aufbau ändern."),
+    FR("Ce jeu de données dans l'écran « Créer le jeu de données » : relancer une étape ou changer sa construction."),
+    ES("Este conjunto de datos en la pantalla Crear conjunto de datos: repetir un paso o cambiar cómo se construye."),
+    PT("Este conjunto de dados na tela Criar conjunto de dados: refazer uma etapa ou mudar como é construído."),
+    IT("Questo set di dati nella schermata Crea set di dati: ripetere un passaggio o cambiare come è costruito."),
+    NL("Deze dataset in het scherm Dataset maken: een stap opnieuw doen of de opbouw wijzigen."),
+    RU("Этот набор данных на экране «Создание набора данных»: повторить шаг или изменить способ сборки."),
+    TR("Bu veri kümesi Veri kümesi oluştur ekranında: bir adımı yeniden çalıştırın veya nasıl oluşturulduğunu değiştirin."));
+
+SS_MSG(link_mesh,
+    EN("Create Mesh"),
+    JA("メッシュを作る"),
+    ZH_HANS("生成网格"),
+    ZH_HANT("產生網格"),
+    KO("메시 만들기"),
+    DE("Netz erzeugen"),
+    FR("Créer un maillage"),
+    ES("Crear malla"),
+    PT("Criar malha"),
+    IT("Crea mesh"),
+    NL("Mesh maken"),
+    RU("Построить меш"),
+    TR("Ağ oluştur"));
+
+SS_MSG(train_mesh,
+    EN("Create a mesh"),
+    JA("メッシュを作る"),
+    ZH_HANS("生成网格"),
+    ZH_HANT("產生網格"),
+    KO("메시 만들기"),
+    DE("Netz erzeugen"),
+    FR("Créer un maillage"),
+    ES("Crear una malla"),
+    PT("Criar uma malha"),
+    IT("Crea una mesh"),
+    NL("Mesh maken"),
+    RU("Построить меш"),
+    TR("Ağ oluştur"));
+
+SS_MSG(link_mesh_help,
+    EN("Turn these splats into a surface mesh on the meshing screen."),
+    JA("このスプラットからメッシュ作成画面で表面メッシュを作ります。"),
+    ZH_HANS("在网格界面把这些高斯点变成表面网格。"),
+    ZH_HANT("在網格畫面把這些高斯點變成表面網格。"),
+    KO("메시 화면에서 이 스플랫으로 표면 메시를 만듭니다."),
+    DE("Aus diesen Splats im Netz-Bildschirm ein Oberflächennetz erzeugen."),
+    FR("Transformer ces splats en maillage de surface dans l'écran de maillage."),
+    ES("Convertir estos splats en una malla de superficie en la pantalla de malla."),
+    PT("Transformar estes splats em uma malha de superfície na tela de malha."),
+    IT("Trasforma questi splat in una mesh di superficie nella schermata mesh."),
+    NL("Deze splats omzetten in een oppervlaktemesh op het meshscherm."),
+    RU("Построить из этих сплатов поверхностный меш на экране построения меша."),
+    TR("Bu splat'ları ağ ekranında bir yüzey ağına dönüştürün."));
+
+SS_MSG(link_train_help,
+    EN("Load this dataset in the trainer."),
+    JA("このデータセットをトレーナーに読み込みます。"),
+    ZH_HANS("在训练器中加载此数据集。"),
+    ZH_HANT("在訓練器中載入此資料集。"),
+    KO("이 데이터셋을 트레이너로 불러옵니다."),
+    DE("Diesen Datensatz in den Trainer laden."),
+    FR("Charger ce jeu de données dans l'atelier."),
+    ES("Cargar este conjunto de datos en el entrenador."),
+    PT("Carregar este conjunto de dados no treinador."),
+    IT("Carica questo set di dati nell'addestratore."),
+    NL("Deze dataset in de trainer laden."),
+    RU("Загрузить этот набор данных в тренажёр."),
+    TR("Bu veri kümesini eğiticiye yükle."));
+
+SS_MSG(confirm_leave,
+    EN("Stop training and leave this screen?"),
+    JA("学習を停止してこの画面を離れますか？"),
+    ZH_HANS("停止训练并离开此界面？"),
+    ZH_HANT("停止訓練並離開此畫面？"),
+    KO("학습을 멈추고 이 화면을 떠날까요?"),
+    DE("Training beenden und diesen Bildschirm verlassen?"),
+    FR("Arrêter l'entraînement et quitter cet écran ?"),
+    ES("¿Detener el entrenamiento y salir de esta pantalla?"),
+    PT("Parar o treinamento e sair desta tela?"),
+    IT("Fermare l'addestramento e lasciare questa schermata?"),
+    NL("Training stoppen en dit scherm verlaten?"),
+    RU("Остановить обучение и уйти с этого экрана?"),
+    TR("Eğitim durdurulup bu ekrandan çıkılsın mı?"));
+
+SS_MSG(leave_dataset_title,
+    EN("Stop creating the dataset?"),
+    JA("データセットの作成を中止しますか？"),
+    ZH_HANS("要停止创建数据集吗？"),
+    ZH_HANT("要停止建立資料集嗎？"),
+    KO("데이터셋 만들기를 멈출까요?"),
+    DE("Datensatzerstellung abbrechen?"),
+    FR("Arrêter la création du jeu de données ?"),
+    ES("¿Detener la creación del conjunto de datos?"),
+    PT("Parar a criação do conjunto de dados?"),
+    IT("Interrompere la creazione del set di dati?"),
+    NL("Het maken van de dataset stoppen?"),
+    RU("Остановить создание набора данных?"),
+    TR("Veri kümesi oluşturma durdurulsun mu?"));
+
+SS_MSG(leave_mesh_title,
+    EN("Stop making the mesh?"),
+    JA("メッシュの作成を中止しますか？"),
+    ZH_HANS("要停止生成网格吗？"),
+    ZH_HANT("要停止產生網格嗎？"),
+    KO("메시 만들기를 멈출까요?"),
+    DE("Netzerzeugung abbrechen?"),
+    FR("Arrêter la création du maillage ?"),
+    ES("¿Detener la creación de la malla?"),
+    PT("Parar a criação da malha?"),
+    IT("Interrompere la creazione della mesh?"),
+    NL("Het maken van de mesh stoppen?"),
+    RU("Остановить построение меша?"),
+    TR("Ağ oluşturma durdurulsun mu?"));
+
+SS_MSG(leave_render_title,
+    EN("Stop the render?"),
+    JA("レンダリングを中止しますか？"),
+    ZH_HANS("要停止渲染吗？"),
+    ZH_HANT("要停止算繪嗎？"),
+    KO("렌더링을 멈출까요?"),
+    DE("Rendern abbrechen?"),
+    FR("Arrêter le rendu ?"),
+    ES("¿Detener el renderizado?"),
+    PT("Parar a renderização?"),
+    IT("Interrompere il rendering?"),
+    NL("De render stoppen?"),
+    RU("Остановить рендер?"),
+    TR("İşleme durdurulsun mu?"));
+
+SS_MSG(leave_batch_title,
+    EN("Stop the batch?"),
+    JA("バッチ処理を中止しますか？"),
+    ZH_HANS("要停止批量处理吗？"),
+    ZH_HANT("要停止批次處理嗎？"),
+    KO("일괄 처리를 멈출까요?"),
+    DE("Stapel abbrechen?"),
+    FR("Arrêter le traitement par lots ?"),
+    ES("¿Detener el lote?"),
+    PT("Parar o lote?"),
+    IT("Interrompere il batch?"),
+    NL("De batch stoppen?"),
+    RU("Остановить пакет?"),
+    TR("Toplu işleme durdurulsun mu?"));
+
+SS_MSG(leave_cancels_run,
+    EN("Leaving this screen cancels the run."),
+    JA("この画面を離れると実行が中止されます。"),
+    ZH_HANS("离开此界面会取消这次运行。"),
+    ZH_HANT("離開此畫面會取消這次執行。"),
+    KO("이 화면을 떠나면 실행이 취소됩니다."),
+    DE("Wer diesen Bildschirm verlässt, bricht den Lauf ab."),
+    FR("Quitter cet écran annule l'exécution."),
+    ES("Salir de esta pantalla cancela la ejecución."),
+    PT("Sair desta tela cancela a execução."),
+    IT("Lasciare questa schermata annulla l'esecuzione."),
+    NL("Dit scherm verlaten annuleert de run."),
+    RU("Уход с этого экрана отменяет запуск."),
+    TR("Bu ekrandan çıkmak çalışmayı iptal eder."));
+
+SS_MSG(leave_render_body,
+    EN("Leaving stops writing the render."),
+    JA("離れるとレンダリングの書き出しが止まります。"),
+    ZH_HANS("离开会停止写出渲染结果。"),
+    ZH_HANT("離開會停止寫出算繪結果。"),
+    KO("떠나면 렌더링 쓰기가 멈춥니다."),
+    DE("Verlassen beendet das Schreiben des Renderings."),
+    FR("Quitter arrête l'écriture du rendu."),
+    ES("Salir detiene la escritura del renderizado."),
+    PT("Sair interrompe a gravação da renderização."),
+    IT("Uscire interrompe la scrittura del rendering."),
+    NL("Verlaten stopt het wegschrijven van de render."),
+    RU("Уход останавливает запись рендера."),
+    TR("Çıkmak işlemenin yazılmasını durdurur."));
+
+SS_MSG(leave_batch_body,
+    EN("Leaving this screen cancels the running task and the rest of the queue."),
+    JA("この画面を離れると、実行中のタスクと残りのキューが中止されます。"),
+    ZH_HANS("离开此界面会取消正在运行的任务和队列中剩余的任务。"),
+    ZH_HANT("離開此畫面會取消執行中的工作和佇列中剩下的工作。"),
+    KO("이 화면을 떠나면 실행 중인 작업과 남은 대기열이 취소됩니다."),
+    DE("Verlassen bricht die laufende Aufgabe und den Rest der Warteschlange ab."),
+    FR("Quitter cet écran annule la tâche en cours et le reste de la file."),
+    ES("Salir de esta pantalla cancela la tarea en curso y el resto de la cola."),
+    PT("Sair desta tela cancela a tarefa em andamento e o restante da fila."),
+    IT("Lasciare questa schermata annulla l'attività in corso e il resto della coda."),
+    NL("Dit scherm verlaten annuleert de lopende taak en de rest van de wachtrij."),
+    RU("Уход с этого экрана отменяет текущую задачу и остаток очереди."),
+    TR("Bu ekrandan çıkmak çalışan görevi ve kuyruğun kalanını iptal eder."));
+
+SS_MSG(leave_stop,
+    EN("Stop and Leave"),
+    JA("中止して移動"),
+    ZH_HANS("停止并离开"),
+    ZH_HANT("停止並離開"),
+    KO("멈추고 떠나기"),
+    DE("Abbrechen und gehen"),
+    FR("Arrêter et quitter"),
+    ES("Detener y salir"),
+    PT("Parar e sair"),
+    IT("Interrompi ed esci"),
+    NL("Stoppen en verlaten"),
+    RU("Остановить и уйти"),
+    TR("Durdur ve çık"));
+
+SS_MSG(leave_stay,
+    EN("Stay"),        JA("とどまる"),    ZH_HANS("留下"),  ZH_HANT("留下"),
+    KO("머무르기"),     DE("Bleiben"),    FR("Rester"),    ES("Quedarse"),
+    PT("Ficar"),       IT("Resta"),      NL("Blijven"),   RU("Остаться"),
+    TR("Kal"));
+
+SS_MSG(quit_work_title,
+    EN("Quit now?"),
+    JA("今すぐ終了しますか？"),
+    ZH_HANS("现在退出？"),
+    ZH_HANT("現在結束？"),
+    KO("지금 종료할까요?"),
+    DE("Jetzt beenden?"),
+    FR("Quitter maintenant ?"),
+    ES("¿Salir ahora?"),
+    PT("Sair agora?"),
+    IT("Uscire ora?"),
+    NL("Nu afsluiten?"),
+    RU("Выйти сейчас?"),
+    TR("Şimdi kapatılsın mı?"));
+
+SS_MSG(quit_work_body,
+    EN("Quitting stops what is still running:"),
+    JA("終了すると、実行中の次の処理が止まります："),
+    ZH_HANS("退出会停止仍在运行的："),
+    ZH_HANT("結束會停止仍在執行的："),
+    KO("종료하면 아직 실행 중인 다음 작업이 멈춥니다:"),
+    DE("Beenden stoppt, was noch läuft:"),
+    FR("Quitter arrête ce qui tourne encore :"),
+    ES("Salir detiene lo que aún está en marcha:"),
+    PT("Sair interrompe o que ainda está em execução:"),
+    IT("Uscire interrompe ciò che è ancora in corso:"),
+    NL("Afsluiten stopt wat nog loopt:"),
+    RU("Выход остановит то, что ещё работает:"),
+    TR("Kapatmak hâlâ çalışanları durdurur:"));
+
+SS_MSG(work_dataset,
+    EN("Creating a dataset"),
+    JA("データセットの作成"),
+    ZH_HANS("创建数据集"),
+    ZH_HANT("建立資料集"),
+    KO("데이터셋 만들기"),
+    DE("Datensatz wird erstellt"),
+    FR("Création d'un jeu de données"),
+    ES("Creación de un conjunto de datos"),
+    PT("Criação de um conjunto de dados"),
+    IT("Creazione di un set di dati"),
+    NL("Dataset maken"),
+    RU("Создание набора данных"),
+    TR("Veri kümesi oluşturma"));
+
+SS_MSG(work_meshing,
+    EN("Making a mesh"),
+    JA("メッシュの作成"),
+    ZH_HANS("生成网格"),
+    ZH_HANT("產生網格"),
+    KO("메시 만들기"),
+    DE("Netz wird erzeugt"),
+    FR("Création d'un maillage"),
+    ES("Creación de una malla"),
+    PT("Criação de uma malha"),
+    IT("Creazione di una mesh"),
+    NL("Mesh maken"),
+    RU("Построение меша"),
+    TR("Ağ oluşturma"));
+
+SS_MSG(work_batch,
+    EN("Batch queue"),
+    JA("バッチキュー"),
+    ZH_HANS("批量队列"),
+    ZH_HANT("批次佇列"),
+    KO("일괄 처리 대기열"),
+    DE("Stapel-Warteschlange"),
+    FR("File de traitement par lots"),
+    ES("Cola de lotes"),
+    PT("Fila do lote"),
+    IT("Coda batch"),
+    NL("Batchwachtrij"),
+    RU("Очередь пакета"),
+    TR("Toplu işleme kuyruğu"));
+
+SS_MSG(work_render,
+    EN("Writing a render"),
+    JA("レンダリングの書き出し"),
+    ZH_HANS("写出渲染"),
+    ZH_HANT("寫出算繪"),
+    KO("렌더링 쓰기"),
+    DE("Rendering wird geschrieben"),
+    FR("Écriture d'un rendu"),
+    ES("Escritura de un renderizado"),
+    PT("Gravação de uma renderização"),
+    IT("Scrittura di un rendering"),
+    NL("Render wegschrijven"),
+    RU("Запись рендера"),
+    TR("İşleme yazılıyor"));
+
+SS_MSG(work_download,
+    EN("Downloading a model"),
+    JA("モデルのダウンロード"),
+    ZH_HANS("下载模型"),
+    ZH_HANT("下載模型"),
+    KO("모델 다운로드"),
+    DE("Modell wird heruntergeladen"),
+    FR("Téléchargement d'un modèle"),
+    ES("Descarga de un modelo"),
+    PT("Download de um modelo"),
+    IT("Download di un modello"),
+    NL("Model downloaden"),
+    RU("Загрузка модели"),
+    TR("Model indiriliyor"));
+
+SS_MSG(work_edit,
+    EN("Computing or saving an edit"),
+    JA("編集の計算または保存"),
+    ZH_HANS("计算或保存编辑"),
+    ZH_HANT("計算或儲存編輯"),
+    KO("편집 계산 또는 저장"),
+    DE("Bearbeitung wird berechnet oder gespeichert"),
+    FR("Calcul ou enregistrement d'une modification"),
+    ES("Cálculo o guardado de una edición"),
+    PT("Cálculo ou gravação de uma edição"),
+    IT("Calcolo o salvataggio di una modifica"),
+    NL("Bewerking berekenen of opslaan"),
+    RU("Расчёт или сохранение правки"),
+    TR("Düzenleme hesaplanıyor veya kaydediliyor"));
+
+SS_MSG(work_merge,
+    EN("Merging partition models"),
+    JA("分割モデルの統合"),
+    ZH_HANS("合并分区模型"),
+    ZH_HANT("合併分割模型"),
+    KO("분할 모델 합치기"),
+    DE("Teilmodelle werden zusammengeführt"),
+    FR("Fusion des modèles de partition"),
+    ES("Unión de modelos de partición"),
+    PT("União de modelos de partição"),
+    IT("Unione dei modelli della partizione"),
+    NL("Partitiemodellen samenvoegen"),
+    RU("Слияние моделей разбиения"),
+    TR("Bölüm modelleri birleştiriliyor"));
+
+SS_MSG(quit_anyway,
+    EN("Quit Anyway"),
+    JA("それでも終了"),
+    ZH_HANS("仍然退出"),
+    ZH_HANT("仍要結束"),
+    KO("그래도 종료"),
+    DE("Trotzdem beenden"),
+    FR("Quitter quand même"),
+    ES("Salir de todos modos"),
+    PT("Sair mesmo assim"),
+    IT("Esci comunque"),
+    NL("Toch afsluiten"),
+    RU("Всё равно выйти"),
+    TR("Yine de kapat"));
+
+SS_MSG(keep_working,
+    EN("Keep Working"),
+    JA("作業を続ける"),
+    ZH_HANS("继续工作"),
+    ZH_HANT("繼續工作"),
+    KO("계속 작업"),
+    DE("Weiterarbeiten"),
+    FR("Continuer"),
+    ES("Seguir trabajando"),
+    PT("Continuar trabalhando"),
+    IT("Continua a lavorare"),
+    NL("Doorwerken"),
+    RU("Продолжить работу"),
+    TR("Çalışmaya devam et"));
+
+SS_MSG(viewport_options,
+    EN("Options"),     JA("オプション"),  ZH_HANS("选项"),  ZH_HANT("選項"),
+    KO("옵션"),         DE("Optionen"),   FR("Options"),   ES("Opciones"),
+    PT("Opções"),      IT("Opzioni"),    NL("Opties"),    RU("Параметры"),
+    TR("Seçenekler"));
+
+SS_MSG(viewport_options_help,
+    EN("Navigation, lens, overlays and how the model is drawn."),
+    JA("ナビゲーション、レンズ、オーバーレイ、モデルの描き方。"),
+    ZH_HANS("导航、镜头、叠加层以及模型的绘制方式。"),
+    ZH_HANT("導覽、鏡頭、疊加層以及模型的繪製方式。"),
+    KO("탐색, 렌즈, 오버레이, 모델을 그리는 방식."),
+    DE("Navigation, Objektiv, Überlagerungen und wie das Modell gezeichnet wird."),
+    FR("Navigation, objectif, surimpressions et façon de dessiner le modèle."),
+    ES("Navegación, lente, superposiciones y cómo se dibuja el modelo."),
+    PT("Navegação, lente, sobreposições e como o modelo é desenhado."),
+    IT("Navigazione, obiettivo, sovrapposizioni e come viene disegnato il modello."),
+    NL("Navigatie, lens, overlays en hoe het model getekend wordt."),
+    RU("Навигация, объектив, наложения и способ отрисовки модели."),
+    TR("Gezinme, mercek, katmanlar ve modelin nasıl çizildiği."));
+
+SS_MSG(viewport_sec_navigation,
+    EN("Navigation"),  JA("ナビゲーション"), ZH_HANS("导航"), ZH_HANT("導覽"),
+    KO("탐색"),         DE("Navigation"), FR("Navigation"), ES("Navegación"),
+    PT("Navegação"),   IT("Navigazione"), NL("Navigatie"), RU("Навигация"),
+    TR("Gezinme"));
+
+SS_MSG(viewport_sec_lens,
+    EN("Lens"),        JA("レンズ"),      ZH_HANS("镜头"),  ZH_HANT("鏡頭"),
+    KO("렌즈"),         DE("Objektiv"),   FR("Objectif"),  ES("Lente"),
+    PT("Lente"),       IT("Obiettivo"),  NL("Lens"),      RU("Объектив"),
+    TR("Mercek"));
+
+SS_MSG(viewport_sec_overlays,
+    EN("Overlays"),    JA("オーバーレイ"), ZH_HANS("叠加层"), ZH_HANT("疊加層"),
+    KO("오버레이"),     DE("Überlagerungen"), FR("Surimpressions"), ES("Superposiciones"),
+    PT("Sobreposições"), IT("Sovrapposizioni"), NL("Overlays"), RU("Наложения"),
+    TR("Katmanlar"));
+
+SS_MSG(viewport_sec_rendering,
+    EN("Rendering"),   JA("描画"),        ZH_HANS("渲染"),  ZH_HANT("算繪"),
+    KO("렌더링"),       DE("Rendering"),  FR("Rendu"),     ES("Renderizado"),
+    PT("Renderização"), IT("Rendering"), NL("Weergave"),  RU("Отрисовка"),
+    TR("İşleme"));
+
+SS_MSG(viewport_sec_background,
+    EN("Background"), JA("背景"), ZH_HANS("背景"), ZH_HANT("背景"),
+    KO("배경"), DE("Hintergrund"), FR("Arrière-plan"), ES("Fondo"),
+    PT("Fundo"), IT("Sfondo"), NL("Achtergrond"), RU("Фон"), TR("Arka plan"));
+SS_MSG(viewport_bg_sky,
+    EN("Model sky"), JA("モデルの空"), ZH_HANS("模型天空"), ZH_HANT("模型天空"),
+    KO("모델 하늘"), DE("Himmel des Modells"), FR("Ciel du modèle"), ES("Cielo del modelo"),
+    PT("Céu do modelo"), IT("Cielo del modello"), NL("Lucht van het model"),
+    RU("Небо модели"), TR("Modelin gökyüzü"));
+SS_MSG(viewport_bg_solid,
+    EN("Solid fill"), JA("単色で塗る"), ZH_HANS("纯色填充"), ZH_HANT("純色填滿"),
+    KO("단색 채우기"), DE("Einfarbig füllen"), FR("Remplissage uni"), ES("Relleno liso"),
+    PT("Preenchimento liso"), IT("Riempimento tinta unita"), NL("Effen vullen"),
+    RU("Заливка цветом"), TR("Düz dolgu"));
+SS_MSG(viewport_bg_image,
+    EN("Image"), JA("画像"), ZH_HANS("图片"), ZH_HANT("圖片"),
+    KO("이미지"), DE("Bild"), FR("Image"), ES("Imagen"),
+    PT("Imagem"), IT("Immagine"), NL("Afbeelding"),
+    RU("Изображение"), TR("Görüntü"));
+SS_MSG(viewport_bg_help,
+    EN("What shows behind the splats."),
+    JA("スプラットの背後に表示するものです。"),
+    ZH_HANS("泼溅背后显示什么。"),
+    ZH_HANT("潑濺背後顯示什麼。"),
+    KO("스플랫 뒤에 무엇을 표시할지입니다."),
+    DE("Was hinter den Splats zu sehen ist."),
+    FR("Ce qui s'affiche derrière les splats."),
+    ES("Lo que se muestra detrás de los splats."),
+    PT("O que aparece atrás dos splats."),
+    IT("Che cosa si vede dietro gli splat."),
+    NL("Wat achter de splats te zien is."),
+    RU("Что видно за сплатами."),
+    TR("Splatların arkasında ne görüneceği."));
+SS_MSG(viewport_bg_image_help,
+    EN("A 2:1 equirectangular picture (PNG, JPEG, WebP, HDR, EXR)."),
+    JA("2:1 の正距円筒画像（PNG、JPEG、WebP、HDR、EXR）。"),
+    ZH_HANS("2:1 等距柱状图（PNG、JPEG、WebP、HDR、EXR）。"),
+    ZH_HANT("2:1 等距柱狀圖（PNG、JPEG、WebP、HDR、EXR）。"),
+    KO("2:1 정거원통 이미지(PNG, JPEG, WebP, HDR, EXR)."),
+    DE("Ein äquirektangulares 2:1-Bild (PNG, JPEG, WebP, HDR, EXR)."),
+    FR("Une image équirectangulaire 2:1 (PNG, JPEG, WebP, HDR, EXR)."),
+    ES("Una imagen equirrectangular 2:1 (PNG, JPEG, WebP, HDR, EXR)."),
+    PT("Uma imagem equirretangular 2:1 (PNG, JPEG, WebP, HDR, EXR)."),
+    IT("Un'immagine equirettangolare 2:1 (PNG, JPEG, WebP, HDR, EXR)."),
+    NL("Een equirectangulaire 2:1-afbeelding (PNG, JPEG, WebP, HDR, EXR)."),
+    RU("Эквиректангулярное изображение 2:1 (PNG, JPEG, WebP, HDR, EXR)."),
+    TR("2:1 eş dikdörtgen görüntü (PNG, JPEG, WebP, HDR, EXR)."));
+SS_MSG(panorama_axes_help,
+    EN("How the picture's axes turn into the scene's. Set from the file; change it if the sky is sideways or upside down."),
+    JA("画像の軸をシーンの軸へどう回すか。ファイルから設定されます。空が横倒しや逆さまなら変更してください。"),
+    ZH_HANS("图片的坐标轴如何转到场景的坐标轴。按文件自动设置；天空侧倒或颠倒时请更改。"),
+    ZH_HANT("圖片的座標軸如何轉到場景的座標軸。依檔案自動設定；天空側倒或顛倒時請更改。"),
+    KO("이미지의 축을 장면의 축으로 어떻게 돌릴지 정합니다. 파일에서 설정되며, 하늘이 옆으로 눕거나 뒤집혀 보이면 바꾸세요."),
+    DE("Wie die Achsen des Bilds in die der Szene gedreht werden. Aus der Datei gesetzt; ändern, wenn der Himmel seitlich oder kopfüber steht."),
+    FR("Comment les axes de l'image se tournent vers ceux de la scène. Réglé d'après le fichier ; changez-le si le ciel est couché ou à l'envers."),
+    ES("Cómo se giran los ejes de la imagen hacia los de la escena. Se toma del archivo; cámbialo si el cielo sale de lado o al revés."),
+    PT("Como os eixos da imagem viram os da cena. Definido pelo arquivo; mude se o céu aparecer de lado ou de cabeça para baixo."),
+    IT("Come gli assi dell'immagine diventano quelli della scena. Preso dal file; cambialo se il cielo è di lato o capovolto."),
+    NL("Hoe de assen van de afbeelding naar die van de scène draaien. Uit het bestand gehaald; wijzig het als de hemel op zijn kant of ondersteboven staat."),
+    RU("Как оси изображения поворачиваются в оси сцены. Берётся из файла; измените, если небо лежит на боку или перевёрнуто."),
+    TR("Görüntünün eksenlerinin sahnenin eksenlerine nasıl döndüğü. Dosyadan ayarlanır; gökyüzü yan yatmış ya da ters görünürse değiştirin."));
+SS_MSG(panorama_axes_y_to_z,
+    EN("Y-up to Z-up"),
+    JA("Y-up から Z-up"),
+    ZH_HANS("Y-up 转 Z-up"),
+    ZH_HANT("Y-up 轉 Z-up"),
+    KO("Y-up에서 Z-up으로"),
+    DE("Y-up zu Z-up"),
+    FR("Y-up vers Z-up"),
+    ES("Y-up a Z-up"),
+    PT("Y-up para Z-up"),
+    IT("Da Y-up a Z-up"),
+    NL("Y-up naar Z-up"),
+    RU("Y-up в Z-up"),
+    TR("Y-up'tan Z-up'a"));
+SS_MSG(panorama_axes_y_to_z_help,
+    EN("Top row up, middle column toward -Y. Ordinary panoramas and skies Spirula saved Y-up."),
+    JA("上端が上、中央が -Y 方向。通常のパノラマや、Spirula が Y-up で保存した空に。"),
+    ZH_HANS("顶边朝上，正中朝向 -Y。适用于普通全景图和 Spirula 以 Y-up 保存的天空。"),
+    ZH_HANT("頂邊朝上，正中朝向 -Y。適用於一般全景圖和 Spirula 以 Y-up 儲存的天空。"),
+    KO("맨 위가 위쪽, 가운데가 -Y를 향합니다. 일반 파노라마와 Spirula가 Y-up으로 저장한 하늘에 씁니다."),
+    DE("Oberste Zeile oben, mittlere Spalte nach -Y. Für normale Panoramen und von Spirula als Y-up gespeicherte Himmel."),
+    FR("Ligne du haut en haut, colonne centrale vers -Y. Pour les panoramas ordinaires et les ciels que Spirula a enregistrés en Y-up."),
+    ES("Fila superior arriba, columna central hacia -Y. Para panoramas normales y cielos que Spirula guardó en Y-up."),
+    PT("Linha de cima em cima, coluna central para -Y. Para panoramas comuns e céus que o Spirula salvou em Y-up."),
+    IT("Riga in alto in alto, colonna centrale verso -Y. Per panorami normali e cieli salvati da Spirula in Y-up."),
+    NL("Bovenste rij boven, middelste kolom naar -Y. Voor gewone panorama's en hemels die Spirula als Y-up opsloeg."),
+    RU("Верхняя строка вверху, средний столбец к -Y. Для обычных панорам и неба, сохранённого Spirula в Y-up."),
+    TR("Üst satır yukarıda, orta sütun -Y yönünde. Sıradan panoramalar ve Spirula'nın Y-up kaydettiği gökyüzleri için."));
+SS_MSG(panorama_axes_z_to_y,
+    EN("Z-up to Y-up"),
+    JA("Z-up から Y-up"),
+    ZH_HANS("Z-up 转 Y-up"),
+    ZH_HANT("Z-up 轉 Y-up"),
+    KO("Z-up에서 Y-up으로"),
+    DE("Z-up zu Y-up"),
+    FR("Z-up vers Y-up"),
+    ES("Z-up a Y-up"),
+    PT("Z-up para Y-up"),
+    IT("Da Z-up a Y-up"),
+    NL("Z-up naar Y-up"),
+    RU("Z-up в Y-up"),
+    TR("Z-up'tan Y-up'a"));
+SS_MSG(panorama_axes_z_to_y_help,
+    EN("The opposite turn: top row down, middle column toward +Y."),
+    JA("逆向きの回転。上端が下、中央が +Y 方向。"),
+    ZH_HANS("反向旋转：顶边朝下，正中朝向 +Y。"),
+    ZH_HANT("反向旋轉：頂邊朝下，正中朝向 +Y。"),
+    KO("반대 방향 회전: 맨 위가 아래쪽, 가운데가 +Y를 향합니다."),
+    DE("Die Gegendrehung: oberste Zeile unten, mittlere Spalte nach +Y."),
+    FR("La rotation inverse : ligne du haut en bas, colonne centrale vers +Y."),
+    ES("El giro opuesto: fila superior abajo, columna central hacia +Y."),
+    PT("A rotação oposta: linha de cima embaixo, coluna central para +Y."),
+    IT("La rotazione opposta: riga in alto in basso, colonna centrale verso +Y."),
+    NL("De omgekeerde draai: bovenste rij onder, middelste kolom naar +Y."),
+    RU("Обратный поворот: верхняя строка внизу, средний столбец к +Y."),
+    TR("Ters dönüş: üst satır aşağıda, orta sütun +Y yönünde."));
+SS_MSG(panorama_axes_unchanged,
+    EN("Unchanged"),
+    JA("変更なし"),
+    ZH_HANS("不变"),
+    ZH_HANT("不變"),
+    KO("그대로"),
+    DE("Unverändert"),
+    FR("Inchangé"),
+    ES("Sin cambios"),
+    PT("Sem alteração"),
+    IT("Invariato"),
+    NL("Ongewijzigd"),
+    RU("Без изменений"),
+    TR("Değiştirilmeden"));
+SS_MSG(panorama_axes_unchanged_help,
+    EN("The model's own axes: top row +Y, middle column +Z. Skies Spirula saved in training axes."),
+    JA("モデル自身の軸。上端が +Y、中央が +Z。Spirula が学習時の軸で保存した空に。"),
+    ZH_HANS("模型自身的坐标轴：顶边 +Y，正中 +Z。适用于 Spirula 按训练坐标轴保存的天空。"),
+    ZH_HANT("模型自身的座標軸：頂邊 +Y，正中 +Z。適用於 Spirula 按訓練座標軸儲存的天空。"),
+    KO("모델 자체의 축: 맨 위가 +Y, 가운데가 +Z. Spirula가 학습 좌표축으로 저장한 하늘에 씁니다."),
+    DE("Die eigenen Achsen des Modells: oberste Zeile +Y, mittlere Spalte +Z. Für von Spirula in Trainingsachsen gespeicherte Himmel."),
+    FR("Les axes du modèle : ligne du haut +Y, colonne centrale +Z. Pour les ciels que Spirula a enregistrés dans les axes d'entraînement."),
+    ES("Los ejes del propio modelo: fila superior +Y, columna central +Z. Para cielos que Spirula guardó en los ejes de entrenamiento."),
+    PT("Os eixos do próprio modelo: linha de cima +Y, coluna central +Z. Para céus que o Spirula salvou nos eixos de treino."),
+    IT("Gli assi del modello: riga in alto +Y, colonna centrale +Z. Per cieli salvati da Spirula negli assi di addestramento."),
+    NL("De eigen assen van het model: bovenste rij +Y, middelste kolom +Z. Voor hemels die Spirula in de trainingsassen opsloeg."),
+    RU("Собственные оси модели: верхняя строка +Y, средний столбец +Z. Для неба, сохранённого Spirula в осях обучения."),
+    TR("Modelin kendi eksenleri: üst satır +Y, orta sütun +Z. Spirula'nın eğitim eksenlerinde kaydettiği gökyüzleri için."));
+SS_MSG(panorama_azimuth,
+    EN("azimuth {0}"),
+    JA("方位角 {0}"),
+    ZH_HANS("方位角 {0}"),
+    ZH_HANT("方位角 {0}"),
+    KO("방위각 {0}"),
+    DE("Azimut {0}"),
+    FR("azimut {0}"),
+    ES("acimut {0}"),
+    PT("azimute {0}"),
+    IT("azimut {0}"),
+    NL("azimut {0}"),
+    RU("азимут {0}"),
+    TR("azimut {0}"));
+SS_MSG(viewport_bg_sky_help,
+    EN("The sky the model was trained with, or black if it has none."),
+    JA("モデルと一緒に学習した空です。空がなければ黒になります。"),
+    ZH_HANS("模型训练出的天空；没有天空时为黑色。"),
+    ZH_HANT("模型訓練出的天空；沒有天空時為黑色。"),
+    KO("모델과 함께 학습한 하늘입니다. 하늘이 없으면 검은색입니다."),
+    DE("Der mit dem Modell trainierte Himmel, oder Schwarz, wenn es keinen hat."),
+    FR("Le ciel appris avec le modèle, ou du noir s'il n'en a pas."),
+    ES("El cielo entrenado con el modelo, o negro si no tiene."),
+    PT("O céu treinado com o modelo, ou preto se ele não tiver."),
+    IT("Il cielo addestrato con il modello, o nero se non ne ha."),
+    NL("De lucht die met het model is getraind, of zwart als het er geen heeft."),
+    RU("Небо, обученное вместе с моделью, или чёрный, если неба нет."),
+    TR("Modelle birlikte eğitilen gökyüzü; yoksa siyah."));
+SS_MSG(viewport_bg_heading_help,
+    EN("Turns the picture about its pole, for a sun that should point elsewhere."),
+    JA("太陽の向きを合わせるため、画像を極軸まわりに回します。"),
+    ZH_HANS("绕图的极轴旋转，让太阳落在该在的位置。"),
+    ZH_HANT("繞圖的極軸旋轉，讓太陽落在該在的位置。"),
+    KO("태양 방향을 맞추기 위해 이미지를 극축 둘레로 돌립니다."),
+    DE("Dreht das Bild um seine Hochachse, damit die Sonne richtig steht."),
+    FR("Fait tourner l'image autour de son axe, pour placer le soleil."),
+    ES("Gira la imagen sobre su eje vertical, para colocar el sol."),
+    PT("Gira a imagem em torno do seu eixo, para pôr o sol no lugar."),
+    IT("Ruota l'immagine attorno al suo asse, per mettere il sole al posto giusto."),
+    NL("Draait de afbeelding om zijn as, zodat de zon goed staat."),
+    RU("Поворачивает изображение вокруг оси, чтобы солнце встало на место."),
+    TR("Güneşi doğru yere koymak için görüntüyü kendi ekseni çevresinde döndürür."));
+SS_MSG(viewport_bg_solid_help,
+    EN("Fills what no splat covers with one colour, instead of the model's sky."),
+    JA("スプラットが覆わない部分を、モデルの空の代わりに単色で塗ります。"),
+    ZH_HANS("用单一颜色填充没有泼溅覆盖的地方，而不是模型自带的天空。"),
+    ZH_HANT("用單一顏色填滿沒有潑濺覆蓋的地方，而不是模型自帶的天空。"),
+    KO("스플랫이 덮지 않은 곳을 모델의 하늘 대신 단색으로 채웁니다."),
+    DE("Füllt, was kein Splat bedeckt, mit einer Farbe statt dem Himmel des Modells."),
+    FR("Remplit ce qu'aucun splat ne couvre d'une couleur, au lieu du ciel du modèle."),
+    ES("Rellena lo que ningún splat cubre con un color, en lugar del cielo del modelo."),
+    PT("Preenche o que nenhum splat cobre com uma cor, em vez do céu do modelo."),
+    IT("Riempie ciò che nessuno splat copre con un colore, invece del cielo del modello."),
+    NL("Vult wat geen splat bedekt met één kleur, in plaats van de lucht van het model."),
+    RU("Заливает непокрытое сплатами одной краской вместо неба модели."),
+    TR("Splatların kapatmadığı yeri modelin gökyüzü yerine tek renkle doldurur."));
+
+SS_MSG(viewport_transfer,
+    EN("Transfer"),
+    JA("伝達カーブ"),
+    ZH_HANS("传递曲线"),
+    ZH_HANT("傳遞曲線"),
+    KO("전달 곡선"),
+    DE("Transferkurve"),
+    FR("Courbe de transfert"),
+    ES("Curva de transferencia"),
+    PT("Curva de transferência"),
+    IT("Curva di trasferimento"),
+    NL("Overdrachtscurve"),
+    RU("Передаточная кривая"),
+    TR("Aktarım eğrisi"));
+
+SS_MSG(mesh_view_result,
+    EN("View Result"),
+    JA("結果を見る"),
+    ZH_HANS("查看结果"),
+    ZH_HANT("檢視結果"),
+    KO("결과 보기"),
+    DE("Ergebnis ansehen"),
+    FR("Voir le résultat"),
+    ES("Ver el resultado"),
+    PT("Ver o resultado"),
+    IT("Vedi il risultato"),
+    NL("Resultaat bekijken"),
+    RU("Посмотреть результат"),
+    TR("Sonucu gör"));
+
+SS_MSG(mesh_view_result_help,
+    EN("The last mesh beside the splats it came from, on the viewer."),
+    JA("直前のメッシュを、元のスプラットと並べてビューアに表示します。"),
+    ZH_HANS("在查看器中并排显示最近的网格和它来源的高斯点。"),
+    ZH_HANT("在檢視器中並排顯示最近的網格和它來源的高斯點。"),
+    KO("마지막 메시를 원래 스플랫과 나란히 뷰어에 표시합니다."),
+    DE("Das letzte Netz neben den Splats, aus denen es entstand, in der Ansicht."),
+    FR("Le dernier maillage à côté des splats d'où il vient, dans la visionneuse."),
+    ES("La última malla junto a los splats de los que salió, en el visor."),
+    PT("A última malha ao lado dos splats de onde veio, no visualizador."),
+    IT("L'ultima mesh accanto agli splat da cui deriva, nel visualizzatore."),
+    NL("De laatste mesh naast de splats waaruit hij ontstond, in de viewer."),
+    RU("Последний меш рядом со сплатами, из которых он получен, в просмотре."),
+    TR("Son ağ, geldiği splat'ların yanında görüntüleyicide."));
+
+// ===========================================================================
+// Command palette and keyboard shortcuts
+// ===========================================================================
+
+SS_MSG(palette_title,
+    EN("Command Palette"),
+    JA("コマンドパレット"),
+    ZH_HANS("命令面板"),
+    ZH_HANT("命令面板"),
+    KO("명령 팔레트"),
+    DE("Befehlspalette"),
+    FR("Palette de commandes"),
+    ES("Paleta de comandos"),
+    PT("Paleta de comandos"),
+    IT("Riquadro comandi"),
+    NL("Opdrachtenpalet"),
+    RU("Палитра команд"),
+    TR("Komut paleti"));
+
+SS_MSG(palette_hint,
+    EN("Type a command or the name of a recent item"),
+    JA("コマンド名か、最近使った項目の名前を入力"),
+    ZH_HANS("输入命令或最近项目的名称"),
+    ZH_HANT("輸入命令或最近項目的名稱"),
+    KO("명령이나 최근 항목의 이름을 입력하세요"),
+    DE("Befehl oder Name eines zuletzt verwendeten Elements"),
+    FR("Une commande ou le nom d'un élément récent"),
+    ES("Un comando o el nombre de un elemento reciente"),
+    PT("Um comando ou o nome de um item recente"),
+    IT("Un comando o il nome di un elemento recente"),
+    NL("Een opdracht of de naam van een recent item"),
+    RU("Команда или имя недавнего элемента"),
+    TR("Bir komut ya da son kullanılan bir öğenin adı"));
+
+SS_MSG(palette_empty,
+    EN("Nothing matches."),
+    JA("一致する項目はありません。"),
+    ZH_HANS("没有匹配的项目。"),
+    ZH_HANT("沒有符合的項目。"),
+    KO("일치하는 항목이 없습니다."),
+    DE("Keine Treffer."),
+    FR("Aucun résultat."),
+    ES("Sin resultados."),
+    PT("Nenhum resultado."),
+    IT("Nessun risultato."),
+    NL("Geen resultaten."),
+    RU("Ничего не найдено."),
+    TR("Eşleşen bir şey yok."));
+
+SS_MSG(palette_go_to,
+    EN("Go to {0}"),
+    JA("{0}に移動"),
+    ZH_HANS("转到{0}"),
+    ZH_HANT("前往{0}"),
+    KO("{0} 화면으로 이동"),
+    DE("Wechseln zu: {0}"),
+    FR("Aller à : {0}"),
+    ES("Ir a: {0}"),
+    PT("Ir para: {0}"),
+    IT("Vai a: {0}"),
+    NL("Naar {0}"),
+    RU("Перейти: {0}"),
+    TR("{0} ekranına git"));
+
+SS_MSG(shortcuts_title,
+    EN("Keyboard Shortcuts"),
+    JA("キーボードショートカット"),
+    ZH_HANS("键盘快捷键"),
+    ZH_HANT("鍵盤快速鍵"),
+    KO("키보드 단축키"),
+    DE("Tastenkürzel"),
+    FR("Raccourcis clavier"),
+    ES("Atajos de teclado"),
+    PT("Atalhos de teclado"),
+    IT("Scorciatoie da tastiera"),
+    NL("Sneltoetsen"),
+    RU("Сочетания клавиш"),
+    TR("Klavye kısayolları"));
+
+SS_MSG(shortcut_pause,
+    EN("Pause or Resume Training"),
+    JA("学習を一時停止・再開"),
+    ZH_HANS("暂停或继续训练"),
+    ZH_HANT("暫停或繼續訓練"),
+    KO("학습 일시 정지 또는 재개"),
+    DE("Training pausieren oder fortsetzen"),
+    FR("Mettre en pause ou reprendre l'entraînement"),
+    ES("Pausar o reanudar el entrenamiento"),
+    PT("Pausar ou retomar o treinamento"),
+    IT("Metti in pausa o riprendi l'addestramento"),
+    NL("Training pauzeren of hervatten"),
+    RU("Приостановить или продолжить обучение"),
+    TR("Eğitimi duraklat veya sürdür"));
+
+SS_MSG(shortcuts_tools_note,
+    EN("Editing, mask and video tools show their keys on their buttons."),
+    JA("編集・マスク・動画のツールは、それぞれのボタンにキーを表示しています。"),
+    ZH_HANS("编辑、蒙版和视频工具的按键显示在各自的按钮上。"),
+    ZH_HANT("編輯、遮罩和影片工具的按鍵顯示在各自的按鈕上。"),
+    KO("편집, 마스크, 동영상 도구는 각 버튼에 키를 표시합니다."),
+    DE("Bearbeitungs-, Masken- und Videowerkzeuge zeigen ihre Tasten auf den Schaltflächen."),
+    FR("Les outils d'édition, de masque et de vidéo affichent leurs touches sur leurs boutons."),
+    ES("Las herramientas de edición, máscaras y vídeo muestran sus teclas en sus botones."),
+    PT("As ferramentas de edição, máscaras e vídeo mostram as teclas nos próprios botões."),
+    IT("Gli strumenti di modifica, maschere e video mostrano i tasti sui propri pulsanti."),
+    NL("Bewerkings-, masker- en videogereedschap tonen hun toetsen op de knoppen."),
+    RU("Инструменты правки, масок и видео показывают свои клавиши на кнопках."),
+    TR("Düzenleme, maske ve video araçları tuşlarını kendi düğmelerinde gösterir."));
+
+SS_MSG(shortcut_back,
+    EN("Back to the Previous Screen"),
+    JA("前の画面に戻る"),
+    ZH_HANS("返回上一个界面"),
+    ZH_HANT("返回上一個畫面"),
+    KO("이전 화면으로 돌아가기"),
+    DE("Zurück zum vorigen Bildschirm"),
+    FR("Revenir à l'écran précédent"),
+    ES("Volver a la pantalla anterior"),
+    PT("Voltar à tela anterior"),
+    IT("Torna alla schermata precedente"),
+    NL("Terug naar het vorige scherm"),
+    RU("Вернуться на предыдущий экран"),
+    TR("Önceki ekrana dön"));
+
+SS_MSG(key_space,
+    EN("Space"),
+    JA("スペース"),
+    ZH_HANS("空格"),
+    ZH_HANT("空白鍵"),
+    KO("스페이스"),
+    DE("Leertaste"),
+    FR("Espace"),
+    ES("Espacio"),
+    PT("Espaço"),
+    IT("Spazio"),
+    NL("Spatie"),
+    RU("Пробел"),
+    TR("Boşluk"));
+
+// ===========================================================================
+// Notes when work ends, and the status bar's Activity list
+// ===========================================================================
+
+SS_MSG(activity_title,
+    EN("Activity"),
+    JA("アクティビティ"),
+    ZH_HANS("活动"),
+    ZH_HANT("活動"),
+    KO("활동"),
+    DE("Aktivität"),
+    FR("Activité"),
+    ES("Actividad"),
+    PT("Atividade"),
+    IT("Attività"),
+    NL("Activiteit"),
+    RU("Активность"),
+    TR("Etkinlik"));
+
+SS_MSG(activity_idle,
+    EN("Nothing is running."),
+    JA("実行中の処理はありません。"),
+    ZH_HANS("没有正在运行的任务。"),
+    ZH_HANT("沒有正在執行的工作。"),
+    KO("실행 중인 작업이 없습니다."),
+    DE("Es läuft nichts."),
+    FR("Rien n'est en cours."),
+    ES("No hay nada en curso."),
+    PT("Nada em execução."),
+    IT("Nessuna attività in corso."),
+    NL("Er loopt niets."),
+    RU("Ничего не выполняется."),
+    TR("Çalışan bir şey yok."));
+
+SS_MSG(activity_empty,
+    EN("Finished work and errors are listed here."),
+    JA("終わった処理とエラーがここに表示されます。"),
+    ZH_HANS("已完成的任务和错误会列在这里。"),
+    ZH_HANT("已完成的工作和錯誤會列在這裡。"),
+    KO("끝난 작업과 오류가 여기에 표시됩니다."),
+    DE("Abgeschlossene Arbeiten und Fehler erscheinen hier."),
+    FR("Les travaux terminés et les erreurs s'affichent ici."),
+    ES("Aquí aparecen los trabajos terminados y los errores."),
+    PT("Os trabalhos concluídos e os erros aparecem aqui."),
+    IT("Qui compaiono i lavori completati e gli errori."),
+    NL("Afgerond werk en fouten verschijnen hier."),
+    RU("Здесь появляются завершённые задачи и ошибки."),
+    TR("Biten işler ve hatalar burada listelenir."));
+
+SS_MSG(toast_dismiss,
+    EN("Dismiss"),
+    JA("閉じる"),
+    ZH_HANS("关闭"),
+    ZH_HANT("關閉"),
+    KO("닫기"),
+    DE("Schließen"),
+    FR("Fermer"),
+    ES("Cerrar"),
+    PT("Fechar"),
+    IT("Chiudi"),
+    NL("Sluiten"),
+    RU("Закрыть"),
+    TR("Kapat"));
+
+SS_MSG(training_failed_note,
+    EN("Training failed: {0}"),
+    JA("学習に失敗しました: {0}"),
+    ZH_HANS("训练失败：{0}"),
+    ZH_HANT("訓練失敗：{0}"),
+    KO("학습 실패: {0}"),
+    DE("Training fehlgeschlagen: {0}"),
+    FR("Échec de l'entraînement : {0}"),
+    ES("Error en el entrenamiento: {0}"),
+    PT("Falha no treinamento: {0}"),
+    IT("Addestramento non riuscito: {0}"),
+    NL("Training mislukt: {0}"),
+    RU("Сбой обучения: {0}"),
+    TR("Eğitim başarısız oldu: {0}"));
+
+// ===========================================================================
+// The Settings window
+// ===========================================================================
+
+SS_MSG(settings_general,
+    EN("General"),
+    JA("一般"),
+    ZH_HANS("常规"),
+    ZH_HANT("一般"),
+    KO("일반"),
+    DE("Allgemein"),
+    FR("Général"),
+    ES("General"),
+    PT("Geral"),
+    IT("Generale"),
+    NL("Algemeen"),
+    RU("Общие"),
+    TR("Genel"));
+
+SS_MSG(settings_appearance,
+    EN("Appearance"),
+    JA("外観"),
+    ZH_HANS("外观"),
+    ZH_HANT("外觀"),
+    KO("모양"),
+    DE("Darstellung"),
+    FR("Apparence"),
+    ES("Apariencia"),
+    PT("Aparência"),
+    IT("Aspetto"),
+    NL("Weergave"),
+    RU("Оформление"),
+    TR("Görünüm"));
+
+SS_MSG(settings_panels,
+    EN("Panels"),
+    JA("パネル"),
+    ZH_HANS("面板"),
+    ZH_HANT("面板"),
+    KO("패널"),
+    DE("Bereiche"),
+    FR("Panneaux"),
+    ES("Paneles"),
+    PT("Painéis"),
+    IT("Pannelli"),
+    NL("Panelen"),
+    RU("Панели"),
+    TR("Paneller"));
+
+SS_MSG(theme_label,
+    EN("Theme"),
+    JA("テーマ"),
+    ZH_HANS("主题"),
+    ZH_HANT("主題"),
+    KO("테마"),
+    DE("Design"),
+    FR("Thème"),
+    ES("Tema"),
+    PT("Tema"),
+    IT("Tema"),
+    NL("Thema"),
+    RU("Тема"),
+    TR("Tema"));
+
+SS_MSG(theme_abyss,
+    EN("Abyss"),
+    JA("アビス"),
+    ZH_HANS("深渊"),
+    ZH_HANT("深淵"),
+    KO("심해"),
+    DE("Tiefsee"),
+    FR("Abysse"),
+    ES("Abismo"),
+    PT("Abismo"),
+    IT("Abisso"),
+    NL("Diepzee"),
+    RU("Бездна"),
+    TR("Derinlik"));
+
+SS_MSG(theme_graphite,
+    EN("Graphite"),
+    JA("グラファイト"),
+    ZH_HANS("石墨"),
+    ZH_HANT("石墨"),
+    KO("그래파이트"),
+    DE("Graphit"),
+    FR("Graphite"),
+    ES("Grafito"),
+    PT("Grafite"),
+    IT("Grafite"),
+    NL("Grafiet"),
+    RU("Графит"),
+    TR("Grafit"));
+
+SS_MSG(theme_pearl,
+    EN("Pearl"),
+    JA("パール"),
+    ZH_HANS("珍珠"),
+    ZH_HANT("珍珠"),
+    KO("진주"),
+    DE("Perlmutt"),
+    FR("Nacre"),
+    ES("Perla"),
+    PT("Pérola"),
+    IT("Perla"),
+    NL("Parelmoer"),
+    RU("Жемчуг"),
+    TR("İnci"));
+
+// The Icon & Banner section: the designs, by name.
+
+SS_MSG(settings_artwork,
+    EN("Icon & Banner"),
+    JA("アイコンとバナー"),
+    ZH_HANS("图标与横幅"),
+    ZH_HANT("圖示與橫幅"),
+    KO("아이콘 및 배너"),
+    DE("Symbol & Banner"),
+    FR("Icône et bannière"),
+    ES("Icono y banner"),
+    PT("Ícone e banner"),
+    IT("Icona e banner"),
+    NL("Pictogram en banner"),
+    RU("Значок и баннер"),
+    TR("Simge ve afiş"));
+
+SS_MSG(artwork_help,
+    EN("The icon shows on the window and menu bar, the banner across the top of the home screen."),
+    JA("アイコンはウィンドウとメニューバーに、バナーはホーム画面の上部に表示されます。"),
+    ZH_HANS("图标显示在窗口和菜单栏上，横幅显示在主屏幕顶部。"),
+    ZH_HANT("圖示顯示在視窗和選單列上，橫幅顯示在主畫面頂部。"),
+    KO("아이콘은 창과 메뉴 막대에, 배너는 홈 화면 상단에 표시됩니다."),
+    DE("Das Symbol erscheint am Fenster und in der Menüleiste, das Banner oben auf dem Startbildschirm."),
+    FR("L'icône apparaît sur la fenêtre et dans la barre de menus, la bannière en haut de l'écran d'accueil."),
+    ES("El icono aparece en la ventana y en la barra de menús; el banner, en la parte superior de la pantalla de inicio."),
+    PT("O ícone aparece na janela e na barra de menus; o banner, no topo da tela inicial."),
+    IT("L'icona compare sulla finestra e nella barra dei menu, il banner in cima alla schermata iniziale."),
+    NL("Het pictogram staat op het venster en in de menubalk, de banner boven aan het startscherm."),
+    RU("Значок виден на окне и в строке меню, баннер — вверху главного экрана."),
+    TR("Simge pencerede ve menü çubuğunda, afiş ana ekranın üstünde görünür."));
+
+SS_MSG(artwork_icon,
+    EN("Icon"),
+    JA("アイコン"),
+    ZH_HANS("图标"),
+    ZH_HANT("圖示"),
+    KO("아이콘"),
+    DE("Symbol"),
+    FR("Icône"),
+    ES("Icono"),
+    PT("Ícone"),
+    IT("Icona"),
+    NL("Pictogram"),
+    RU("Значок"),
+    TR("Simge"));
+
+SS_MSG(artwork_banner,
+    EN("Banner"),
+    JA("バナー"),
+    ZH_HANS("横幅"),
+    ZH_HANT("橫幅"),
+    KO("배너"),
+    DE("Banner"),
+    FR("Bannière"),
+    ES("Banner"),
+    PT("Banner"),
+    IT("Banner"),
+    NL("Banner"),
+    RU("Баннер"),
+    TR("Afiş"));
+
+SS_MSG(artwork_rainbow,
+    EN("Rainbow"),
+    JA("レインボー"),
+    ZH_HANS("彩虹"),
+    ZH_HANT("彩虹"),
+    KO("무지개"),
+    DE("Regenbogen"),
+    FR("Arc-en-ciel"),
+    ES("Arcoíris"),
+    PT("Arco-íris"),
+    IT("Arcobaleno"),
+    NL("Regenboog"),
+    RU("Радуга"),
+    TR("Gökkuşağı"));
+
+SS_MSG(artwork_pearls,
+    EN("Pearls"),
+    JA("真珠"),
+    ZH_HANS("珍珠串"),
+    ZH_HANT("珍珠串"),
+    KO("진주"),
+    DE("Perlen"),
+    FR("Perles"),
+    ES("Perlas"),
+    PT("Pérolas"),
+    IT("Perle"),
+    NL("Parels"),
+    RU("Жемчужины"),
+    TR("İnciler"));
+
+SS_MSG(artwork_quilling,
+    EN("Quilling"),
+    JA("ペーパークイリング"),
+    ZH_HANS("衍纸"),
+    ZH_HANT("衍紙"),
+    KO("페이퍼 퀼링"),
+    DE("Quilling"),
+    FR("Paperolles"),
+    ES("Filigrana de papel"),
+    PT("Quilling"),
+    IT("Quilling"),
+    NL("Quilling"),
+    RU("Квиллинг"),
+    TR("Quilling"));
+
+SS_MSG(artwork_stairwell,
+    EN("Stairwell"),
+    JA("螺旋階段"),
+    ZH_HANS("旋梯"),
+    ZH_HANT("旋梯"),
+    KO("나선 계단"),
+    DE("Treppenhaus"),
+    FR("Cage d'escalier"),
+    ES("Escalera"),
+    PT("Escadaria"),
+    IT("Scala"),
+    NL("Trappenhuis"),
+    RU("Лестница"),
+    TR("Merdiven"));
+
+SS_MSG(artwork_specimen,
+    EN("Specimen"),
+    JA("標本"),
+    ZH_HANS("标本"),
+    ZH_HANT("標本"),
+    KO("표본"),
+    DE("Präparat"),
+    FR("Spécimen"),
+    ES("Espécimen"),
+    PT("Espécime"),
+    IT("Esemplare"),
+    NL("Exemplaar"),
+    RU("Образец"),
+    TR("Numune"));
+
+SS_MSG(artwork_paperweight,
+    EN("Paperweight"),
+    JA("ペーパーウェイト"),
+    ZH_HANS("镇纸"),
+    ZH_HANT("鎮紙"),
+    KO("문진"),
+    DE("Briefbeschwerer"),
+    FR("Presse-papiers"),
+    ES("Pisapapeles"),
+    PT("Peso de papel"),
+    IT("Fermacarte"),
+    NL("Presse-papier"),
+    RU("Пресс-папье"),
+    TR("Prespapye"));
+
+SS_MSG(artwork_abyss,
+    EN("Abyss"),
+    JA("深海"),
+    ZH_HANS("深海"),
+    ZH_HANT("深海"),
+    KO("심해"),
+    DE("Tiefsee"),
+    FR("Abysses"),
+    ES("Abismo"),
+    PT("Abismo"),
+    IT("Abisso"),
+    NL("Diepzee"),
+    RU("Пучина"),
+    TR("Derin deniz"));
+
+SS_MSG(artwork_galaxy,
+    EN("Galaxy"),
+    JA("銀河"),
+    ZH_HANS("星系"),
+    ZH_HANT("星系"),
+    KO("은하"),
+    DE("Galaxie"),
+    FR("Galaxie"),
+    ES("Galaxia"),
+    PT("Galáxia"),
+    IT("Galassia"),
+    NL("Sterrenstelsel"),
+    RU("Галактика"),
+    TR("Galaksi"));
+
+SS_MSG(artwork_beach,
+    EN("Beach"),
+    JA("浜辺"),
+    ZH_HANS("海滩"),
+    ZH_HANT("海灘"),
+    KO("해변"),
+    DE("Strand"),
+    FR("Plage"),
+    ES("Playa"),
+    PT("Praia"),
+    IT("Spiaggia"),
+    NL("Strand"),
+    RU("Пляж"),
+    TR("Sahil"));
+
+SS_MSG(artwork_armillary,
+    EN("Armillary"),
+    JA("渾天儀"),
+    ZH_HANS("浑仪"),
+    ZH_HANT("渾儀"),
+    KO("혼천의"),
+    DE("Armillarsphäre"),
+    FR("Sphère armillaire"),
+    ES("Esfera armilar"),
+    PT("Esfera armilar"),
+    IT("Sfera armillare"),
+    NL("Armillairsfeer"),
+    RU("Армилляр"),
+    TR("Armiller küre"));
+
+SS_MSG(artwork_ribbon,
+    EN("Ribbon"),
+    JA("リボン"),
+    ZH_HANS("缎带"),
+    ZH_HANT("緞帶"),
+    KO("리본"),
+    DE("Band"),
+    FR("Ruban"),
+    ES("Cinta"),
+    PT("Fita"),
+    IT("Nastro"),
+    NL("Lint"),
+    RU("Лента"),
+    TR("Şerit"));
+
+SS_MSG(artwork_neon,
+    EN("Neon"),
+    JA("ネオン"),
+    ZH_HANS("霓虹"),
+    ZH_HANT("霓虹"),
+    KO("네온"),
+    DE("Neon"),
+    FR("Néon"),
+    ES("Neón"),
+    PT("Neon"),
+    IT("Neon"),
+    NL("Neon"),
+    RU("Неон"),
+    TR("Neon"));
+
+SS_MSG(artwork_engraving,
+    EN("Engraving"),
+    JA("銅版画"),
+    ZH_HANS("铜版画"),
+    ZH_HANT("銅版畫"),
+    KO("동판화"),
+    DE("Kupferstich"),
+    FR("Gravure"),
+    ES("Grabado"),
+    PT("Gravura"),
+    IT("Incisione"),
+    NL("Gravure"),
+    RU("Гравюра"),
+    TR("Gravür"));
+
+SS_MSG(artwork_jetty,
+    EN("Jetty"),
+    JA("突堤"),
+    ZH_HANS("防波堤"),
+    ZH_HANT("防波堤"),
+    KO("방파제"),
+    DE("Mole"),
+    FR("Jetée"),
+    ES("Escollera"),
+    PT("Molhe"),
+    IT("Molo"),
+    NL("Strekdam"),
+    RU("Мол"),
+    TR("Dalgakıran"));
+
+SS_MSG(accent_label,
+    EN("Accent Color"),
+    JA("アクセントカラー"),
+    ZH_HANS("强调色"),
+    ZH_HANT("強調色"),
+    KO("강조 색상"),
+    DE("Akzentfarbe"),
+    FR("Couleur d'accent"),
+    ES("Color de acento"),
+    PT("Cor de destaque"),
+    IT("Colore di accento"),
+    NL("Accentkleur"),
+    RU("Цвет акцента"),
+    TR("Vurgu rengi"));
+
+SS_MSG(accent_violet,
+    EN("Violet"),
+    JA("バイオレット"),
+    ZH_HANS("紫罗兰"),
+    ZH_HANT("紫羅蘭"),
+    KO("바이올렛"),
+    DE("Violett"),
+    FR("Violet"),
+    ES("Violeta"),
+    PT("Violeta"),
+    IT("Viola"),
+    NL("Violet"),
+    RU("Фиолетовый"),
+    TR("Menekşe"));
+
+SS_MSG(accent_blue,
+    EN("Blue"),
+    JA("ブルー"),
+    ZH_HANS("蓝色"),
+    ZH_HANT("藍色"),
+    KO("파랑"),
+    DE("Blau"),
+    FR("Bleu"),
+    ES("Azul"),
+    PT("Azul"),
+    IT("Blu"),
+    NL("Blauw"),
+    RU("Синий"),
+    TR("Mavi"));
+
+SS_MSG(accent_teal,
+    EN("Teal"),
+    JA("ティール"),
+    ZH_HANS("青绿"),
+    ZH_HANT("青綠"),
+    KO("청록"),
+    DE("Petrol"),
+    FR("Sarcelle"),
+    ES("Verde azulado"),
+    PT("Verde-azulado"),
+    IT("Verde acqua"),
+    NL("Blauwgroen"),
+    RU("Бирюзовый"),
+    TR("Camgöbeği"));
+
+SS_MSG(accent_green,
+    EN("Green"),
+    JA("グリーン"),
+    ZH_HANS("绿色"),
+    ZH_HANT("綠色"),
+    KO("초록"),
+    DE("Grün"),
+    FR("Vert"),
+    ES("Verde"),
+    PT("Verde"),
+    IT("Verde"),
+    NL("Groen"),
+    RU("Зелёный"),
+    TR("Yeşil"));
+
+SS_MSG(accent_amber,
+    EN("Amber"),
+    JA("アンバー"),
+    ZH_HANS("琥珀色"),
+    ZH_HANT("琥珀色"),
+    KO("호박색"),
+    DE("Bernstein"),
+    FR("Ambre"),
+    ES("Ámbar"),
+    PT("Âmbar"),
+    IT("Ambra"),
+    NL("Amber"),
+    RU("Янтарный"),
+    TR("Kehribar"));
+
+SS_MSG(accent_rose,
+    EN("Rose"),
+    JA("ローズ"),
+    ZH_HANS("玫瑰色"),
+    ZH_HANT("玫瑰色"),
+    KO("로즈"),
+    DE("Rosé"),
+    FR("Rose"),
+    ES("Rosa"),
+    PT("Rosa"),
+    IT("Rosa"),
+    NL("Roze"),
+    RU("Розовый"),
+    TR("Gül"));
+
+SS_MSG(progress_label,
+    EN("Progress Bars"),
+    JA("進捗バー"),
+    ZH_HANS("进度条"),
+    ZH_HANT("進度條"),
+    KO("진행 표시줄"),
+    DE("Fortschrittsbalken"),
+    FR("Barres de progression"),
+    ES("Barras de progreso"),
+    PT("Barras de progresso"),
+    IT("Barre di avanzamento"),
+    NL("Voortgangsbalken"),
+    RU("Индикаторы выполнения"),
+    TR("İlerleme çubukları"));
+
+SS_MSG(fill_spectrum,
+    EN("Spectrum"),
+    JA("スペクトル"),
+    ZH_HANS("光谱"),
+    ZH_HANT("光譜"),
+    KO("스펙트럼"),
+    DE("Spektrum"),
+    FR("Spectre"),
+    ES("Espectro"),
+    PT("Espectro"),
+    IT("Spettro"),
+    NL("Spectrum"),
+    RU("Спектр"),
+    TR("Tayf"));
+
+SS_MSG(fill_accent,
+    EN("Accent Color"),
+    JA("アクセントカラー"),
+    ZH_HANS("强调色"),
+    ZH_HANT("強調色"),
+    KO("강조 색상"),
+    DE("Akzentfarbe"),
+    FR("Couleur d'accent"),
+    ES("Color de acento"),
+    PT("Cor de destaque"),
+    IT("Colore di accento"),
+    NL("Accentkleur"),
+    RU("Цвет акцента"),
+    TR("Vurgu rengi"));
+
+SS_MSG(fill_ocean,
+    EN("Ocean"),
+    JA("オーシャン"),
+    ZH_HANS("海洋"),
+    ZH_HANT("海洋"),
+    KO("바다"),
+    DE("Ozean"),
+    FR("Océan"),
+    ES("Océano"),
+    PT("Oceano"),
+    IT("Oceano"),
+    NL("Oceaan"),
+    RU("Океан"),
+    TR("Okyanus"));
+
+SS_MSG(fill_sunset,
+    EN("Sunset"),
+    JA("サンセット"),
+    ZH_HANS("日落"),
+    ZH_HANT("日落"),
+    KO("노을"),
+    DE("Sonnenuntergang"),
+    FR("Coucher de soleil"),
+    ES("Atardecer"),
+    PT("Pôr do sol"),
+    IT("Tramonto"),
+    NL("Zonsondergang"),
+    RU("Закат"),
+    TR("Gün batımı"));
+
+SS_MSG(fill_forest,
+    EN("Forest"),
+    JA("フォレスト"),
+    ZH_HANS("森林"),
+    ZH_HANT("森林"),
+    KO("숲"),
+    DE("Wald"),
+    FR("Forêt"),
+    ES("Bosque"),
+    PT("Floresta"),
+    IT("Foresta"),
+    NL("Bos"),
+    RU("Лес"),
+    TR("Orman"));
+
+SS_MSG(density_label,
+    EN("Density"),
+    JA("密度"),
+    ZH_HANS("密度"),
+    ZH_HANT("密度"),
+    KO("밀도"),
+    DE("Dichte"),
+    FR("Densité"),
+    ES("Densidad"),
+    PT("Densidade"),
+    IT("Densità"),
+    NL("Dichtheid"),
+    RU("Плотность"),
+    TR("Yoğunluk"));
+
+SS_MSG(density_comfortable,
+    EN("Comfortable"),
+    JA("ゆったり"),
+    ZH_HANS("宽松"),
+    ZH_HANT("寬鬆"),
+    KO("여유 있게"),
+    DE("Großzügig"),
+    FR("Confortable"),
+    ES("Holgada"),
+    PT("Confortável"),
+    IT("Comoda"),
+    NL("Ruim"),
+    RU("Свободно"),
+    TR("Rahat"));
+
+SS_MSG(density_compact,
+    EN("Compact"),
+    JA("コンパクト"),
+    ZH_HANS("紧凑"),
+    ZH_HANT("緊湊"),
+    KO("촘촘하게"),
+    DE("Kompakt"),
+    FR("Compacte"),
+    ES("Compacta"),
+    PT("Compacta"),
+    IT("Compatta"),
+    NL("Compact"),
+    RU("Компактно"),
+    TR("Sıkı"));
+
+SS_MSG(corners_label,
+    EN("Corners"),
+    JA("角の形"),
+    ZH_HANS("圆角"),
+    ZH_HANT("圓角"),
+    KO("모서리"),
+    DE("Ecken"),
+    FR("Coins"),
+    ES("Esquinas"),
+    PT("Cantos"),
+    IT("Angoli"),
+    NL("Hoeken"),
+    RU("Углы"),
+    TR("Köşeler"));
+
+SS_MSG(corners_round,
+    EN("Rounded"),
+    JA("丸い"),
+    ZH_HANS("圆润"),
+    ZH_HANT("圓潤"),
+    KO("둥글게"),
+    DE("Rund"),
+    FR("Arrondis"),
+    ES("Redondeadas"),
+    PT("Arredondados"),
+    IT("Arrotondati"),
+    NL("Rond"),
+    RU("Скруглённые"),
+    TR("Yuvarlak"));
+
+SS_MSG(corners_slight,
+    EN("Slight"),
+    JA("少し丸い"),
+    ZH_HANS("微圆"),
+    ZH_HANT("微圓"),
+    KO("살짝 둥글게"),
+    DE("Leicht gerundet"),
+    FR("Légèrement arrondis"),
+    ES("Poco redondeadas"),
+    PT("Pouco arredondados"),
+    IT("Poco arrotondati"),
+    NL("Licht afgerond"),
+    RU("Слегка скруглённые"),
+    TR("Hafif yuvarlak"));
+
+SS_MSG(corners_square,
+    EN("Square"),
+    JA("四角い"),
+    ZH_HANS("直角"),
+    ZH_HANT("直角"),
+    KO("각지게"),
+    DE("Eckig"),
+    FR("Carrés"),
+    ES("Rectas"),
+    PT("Retos"),
+    IT("Squadrati"),
+    NL("Hoekig"),
+    RU("Прямые"),
+    TR("Keskin"));
+
+SS_MSG(text_size_label,
+    EN("Text Size"),
+    JA("文字の大きさ"),
+    ZH_HANS("文字大小"),
+    ZH_HANT("文字大小"),
+    KO("글자 크기"),
+    DE("Textgröße"),
+    FR("Taille du texte"),
+    ES("Tamaño del texto"),
+    PT("Tamanho do texto"),
+    IT("Dimensione del testo"),
+    NL("Tekstgrootte"),
+    RU("Размер текста"),
+    TR("Metin boyutu"));
+
+SS_MSG(text_small,
+    EN("Small"),
+    JA("小"),
+    ZH_HANS("小"),
+    ZH_HANT("小"),
+    KO("작게"),
+    DE("Klein"),
+    FR("Petite"),
+    ES("Pequeño"),
+    PT("Pequeno"),
+    IT("Piccolo"),
+    NL("Klein"),
+    RU("Мелкий"),
+    TR("Küçük"));
+
+SS_MSG(text_default,
+    EN("Default"),
+    JA("標準"),
+    ZH_HANS("默认"),
+    ZH_HANT("預設"),
+    KO("기본"),
+    DE("Standard"),
+    FR("Par défaut"),
+    ES("Predeterminado"),
+    PT("Padrão"),
+    IT("Predefinito"),
+    NL("Standaard"),
+    RU("Обычный"),
+    TR("Varsayılan"));
+
+SS_MSG(text_large,
+    EN("Large"),
+    JA("大"),
+    ZH_HANS("大"),
+    ZH_HANT("大"),
+    KO("크게"),
+    DE("Groß"),
+    FR("Grande"),
+    ES("Grande"),
+    PT("Grande"),
+    IT("Grande"),
+    NL("Groot"),
+    RU("Крупный"),
+    TR("Büyük"));
+
+SS_MSG(log_filter_hint,
+    EN("Filter the log"),
+    JA("ログを絞り込む"),
+    ZH_HANS("筛选日志"),
+    ZH_HANT("篩選紀錄"),
+    KO("로그 필터"),
+    DE("Protokoll filtern"),
+    FR("Filtrer le journal"),
+    ES("Filtrar el registro"),
+    PT("Filtrar o registro"),
+    IT("Filtra il log"),
+    NL("Log filteren"),
+    RU("Фильтр журнала"),
+    TR("Günlüğü filtrele"));
+
+SS_MSG(home_continue,
+    EN("Continue where you left off"),
+    JA("前回の続きから"),
+    ZH_HANS("继续上次的工作"),
+    ZH_HANT("繼續上次的工作"),
+    KO("지난 작업 이어서 하기"),
+    DE("Dort weitermachen, wo Sie aufgehört haben"),
+    FR("Reprendre là où vous en étiez"),
+    ES("Continuar donde lo dejó"),
+    PT("Continuar de onde parou"),
+    IT("Riprendi da dove avevi lasciato"),
+    NL("Verder waar je gebleven was"),
+    RU("Продолжить с того же места"),
+    TR("Kaldığınız yerden devam edin"));
+
+SS_MSG(home_search_hint,
+    EN("Search recent items"),
+    JA("最近使った項目を検索"),
+    ZH_HANS("搜索最近项目"),
+    ZH_HANT("搜尋最近項目"),
+    KO("최근 항목 검색"),
+    DE("Zuletzt verwendete Elemente durchsuchen"),
+    FR("Rechercher dans les éléments récents"),
+    ES("Buscar en los elementos recientes"),
+    PT("Pesquisar itens recentes"),
+    IT("Cerca tra gli elementi recenti"),
+    NL("Recente items zoeken"),
+    RU("Поиск среди недавних"),
+    TR("Son kullanılanlarda ara"));
 
 }  // namespace gui
 }  // namespace msg

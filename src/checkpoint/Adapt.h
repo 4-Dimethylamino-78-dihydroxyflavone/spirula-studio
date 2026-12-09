@@ -14,6 +14,7 @@
 
 #include <array>
 #include <filesystem>
+#include <iosfwd>
 #include <optional>
 
 namespace ckpt {
@@ -31,6 +32,8 @@ struct TargetLayout {
     std::optional<std::array<int, 3>> bilagrid_depth;
     std::optional<std::array<int, 3>> bilagrid_normal;
     bool    ppisp = false;
+    // (grid, floats per control point) of the calibration warp's table.
+    std::optional<std::array<int, 2>> calib_warp;
 };
 
 // True when `state` (a checkpoint's state.json) disagrees with `t` in any way
@@ -42,5 +45,9 @@ bool needs_adapt(const JsonValue& state, const TargetLayout& t);
 bool adapt_checkpoint(const std::filesystem::path& ckpt_dir,
                       const TargetLayout& t,
                       const std::filesystem::path& out_dir);
+
+namespace detail {
+bool adapt_checkpoint_stream(std::istream& in, const TargetLayout& t, std::ostream& out);
+}
 
 }  // namespace ckpt

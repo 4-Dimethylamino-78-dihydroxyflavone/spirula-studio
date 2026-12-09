@@ -884,6 +884,8 @@ struct VisBlitParams {  // 16 ptrs + 11 scalars: via params ring
     int32_t has_tri;   // see backend README on speculated loads)
     int32_t alpha_stride;  // per-pixel element stride of render_alphas (=
                            // its channel count); channel 0 read for opacity
+    int32_t alpha_is_T;    // render_alphas holds transmittance: opacity = 1 - it
+    int32_t _pad0;
 };
 
 static const float kGrayThreshold = 0.1657f;
@@ -957,6 +959,7 @@ void vis_blit(uint3 wg: SV_GroupID, uint tid: SV_GroupThreadID,
 
     float depth = p.render_depths[pix_y * p.width + pix_x];
     float opac = p.render_alphas[(pix_y * p.width + pix_x) * p.alpha_stride];
+    if (p.alpha_is_T != 0) opac = 1.0f - opac;
     depth /= min(max(opac, 1e-6f) / 0.5f, 1.0f);
     if (depth == 0.0f) depth = 1e10f;
 
@@ -986,6 +989,8 @@ void vis_blit(uint3 wg: SV_GroupID, uint tid: SV_GroupThreadID,
         float3 ray_o = transform_ray_o(R, t);
         float3 ray_d;
         float2 uv = float2((px - cx) / fx, (py - cy) / fy);
+        if (p.view_camera_model == 4)
+            ray_o += transform_ray_d(R, float3(uv, 0));
         bool inside = vis_ray(uv, p.view_camera_model, dist, ray_d);
         if (p.view_camera_model == 1 /*FISHEYE*/)
             inside = inside && length(uv) < 3.14159265358979323846f;
@@ -1209,7 +1214,7 @@ bool thumb_nearest_sample_b(uint* src_words, int b, int x_dst, int y_dst,
     int y = max(0, min(H_src - 1, int(floor(v + 0.5f))));
     gindex_t byte_idx = gindex_t(b) * gindex_t(H_src) * gindex_t(W_src) +
                         gindex_t(y) * W_src + x;
-    return u8_load(src_words, byte_idx) != 0;
+    return u8_load(src_words, byte_idx) == 1u;
 }
 
 [shader("compute")]

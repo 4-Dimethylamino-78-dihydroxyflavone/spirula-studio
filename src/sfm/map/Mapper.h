@@ -22,12 +22,15 @@
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
+#include <functional>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <limits>
 #include <map>
 #include <memory>
+#include <random>
 #include <set>
 #include <string>
 #include <thread>
@@ -50,19 +53,25 @@
 #include "sfm/core/Log.h"
 #include "sfm/map/BlockScale.h"
 #include "sfm/map/Bundle.h"
+#include "sfm/ba/CpuParallel.h"
 #include "i18n/catalog/Sfm.h"
 #include "sfm/map/CorrespondenceGraph.h"
 // For alignByStructure: the similarity two models' shared points determine, and
 // the pixel scoring it is judged by, are the merger's (D70). Merge.h does not
 // include this header, so there is no cycle.
+#include "sfm/map/LevelVote.h"
 #include "sfm/map/Merge.h"
+#include "sfm/map/PoseChain.h"
 #include "sfm/map/Profile.h"
+#include "sfm/map/TrackPolicy.h"
 #include "core/Env.h"
 #include "core/HardwareThreads.h"
 
 namespace sfm {
 
 struct MapperOptions {
+    TrackPolicy tracks;
+    int seed_essential = 0;
     double focal = 0;                  // 0 = COLMAP default (1.2 * max dim)
     // Every pixel threshold below is in *extraction* pixels -- the frame the
     // keypoints were measured in, not the frame they are stored in. They are
@@ -255,12 +264,8 @@ struct MapperOptions {
     // fraction of max_reproj_error (the churn hysteresis); 0 disables the
     // retriangulation pass entirely.
     double retri_scale = 0.75;
-    // Fuse two 3D points a correspondence says are the same feature
-    // (Mapper::mergeTracks). Off is the pre-existing behaviour: creation-only
-    // tracks, which fragment wherever a point was triangulated twice before the
-    // pose joining the two halves existed. Measured worth 13 images and 2.4
-    // AUC@5 on a 1146-image capture, at the cost of the solver time longer
-    // tracks bring -- which kMergeMaxTrack is what bounds.
+    // Track fusion added 13 registered images and 2.4 AUC@5 on a 1146-image capture.
+    // tracks.merge_max_track bounds its union length independently of seam welding.
     bool merge_tracks = true;
     // A verified pair with seam_min_matches matches, of which the finished model explains
     // fewer than this fraction by a shared 3D point, is a seam candidate; Mapper::openSeams
@@ -312,6 +317,8 @@ struct MapperOptions {
     // The focal bootstrap only searches cameras outside it: a supplied focal may
     // be worth refining, but it is never worth replacing with a guess (D48).
     std::set<uint32_t> given_focal_cameras;
+    // Cameras given as exact (CameraSetup::held): their intrinsics are held.
+    std::set<uint32_t> held_cameras;
     // Cameras whose focal the two-view stage *measured* (D53's epipolar vote,
     // or the fisheye peripheral-inlier search). Not a prior in the sense above:
     // the bootstrap still builds its probe model, because the probe's bundle
@@ -342,20 +349,9 @@ struct MapperOptions {
     // rate is a small fraction of its fp32 rate -- every consumer card -- can be
     // the faster way to the same answer.
     std::string ba_real = "double";
-    // ... and the scalar for solves whose answer is provisional: a growth-phase
-    // refinement, or a merge-tree level that another level will re-solve. Those
-    // only need a step good enough to register and filter against, and fp32
-    // halves the bytes every kernel moves -- worth 25-35% of the mapping stage.
-    //
-    // It is nonetheless **double by default**, because fp32 there costs both
-    // accuracy and reproducibility. The Schur and Jacobian kernels accumulate
-    // with floating-point atomics, whose execution order is arbitrary; at fp64
-    // the resulting perturbation (~1e-16) never crosses a decision threshold
-    // and the whole pipeline is reproducible run to run, while at fp32 (~1e-7)
-    // it crosses them constantly. Measured over three identical runs each: a
-    // 379-image capture scored 96.1 AUC@10 every time in fp64 and 96.5 / 92.3 /
-    // 91.5 in fp32; an 896-image one 88.3 / 87.7 / 88.0 against 85.2 / 87.5 /
-    // 87.1. Not just noisier -- worse on average, by 2.7 and 1.4 points.
+    // Growth/merge-tree scalar: fp32 saved 25-35% mapping time but lost mean
+    // AUC@10 by 2.7/1.4 points on 379/896-image captures (src/sfm/README.md).
+    // fp64 reduces numerical variation; it does not make mapping deterministic.
     std::string ba_real_coarse = "double";
     int device = -1;
     // Canonical uuid:<hex>; every BA this mapper runs carries it. "" = shared
@@ -404,7 +400,10 @@ public:
         : db_(db), feats_(feats), opt_(opt), cam_ids_(std::move(camera_ids)),
           rigs_(rigs && !rigs->empty() && opt.use_rigs ? rigs : nullptr),
           seq_(seqs && !seqs->empty() ? seqs : nullptr),
-          priors_(priors && opt.use_priors ? priors : nullptr) {}
+          priors_(priors && opt.use_priors ? priors : nullptr) {
+        opt_.tracks.readExperiments();
+        opt_.seed_essential = experimentInt("SFM_SEED_ESSENTIAL", opt_.seed_essential, 3);
+    }
 
     const RigTable* rigs() const { return rigs_; }
     const SequenceTable* sequences() const { return seq_; }
@@ -606,6 +605,406 @@ public:
         return snapshotModel();
     }
 
+    // ---- a model from poses something else supplied ------------------------
+
+    // How far the supplied poses may have drifted: each step a random-walk
+    // error of `step` of its length, plus `rate` of the path between two places.
+    struct SeedDrift {
+        double step = 0.03, rate = 0.004;
+        // > 0: the poses are metres with +Z up, and their height wanders this
+        // many metres per root metre walked, plus `up_rate` of the height climbed.
+        double up_step = 0, up_rate = 0;
+        // > 0: the most a tie may turn an image by, degrees. A round room is
+        // the same place at every heading, and its ties turned a floor 20.
+        double turn_deg = 0;
+        // > 0: radians a step's rotation may be off, where a gyro held it: the
+        // default lets a 3000-step path turn 12 degrees end to end for nothing.
+        double step_rot = 0;
+        // Images that begin a path of their own, laid beside the one before
+        // (alignLevel): the step into each is free by this much, level and up.
+        std::set<uint32_t> joins;
+        double join_pos = 1.5, join_up = 0.7;
+        // > 0: the poses' unit wanders (a camera-only track): by this share a
+        // step, and freely across a join. Loops are then closed before the
+        // first solve, which poses a fifth out of scale would bend.
+        double scale_step = 0;
+    };
+    // What the last seedFromPoses() left: ties its loop closing took, and
+    // those still open at the end (structure the path holds twice).
+    struct SeedLoops {
+        size_t closed = 0, open = 0;
+        bool undone = false;
+        double shift = 0;   // how far the last ties looked at asked their images to move, the median
+    };
+    const SeedLoops& seedLoops() const { return seed_loops_; }
+
+    // Every image placed where a camera track (or an earlier model) says, the
+    // matches between them triangulated, the whole refined -- from four times
+    // the reprojection tolerance down: a tracked pose is pixels off, not a search.
+    Reconstruction seedFromPoses(const std::vector<std::pair<uint32_t, Pose>>& poses) {
+        return seedFromPoses(poses, SeedDrift());
+    }
+    // How far a seedFromPoses() call has got, 0 to 1: it places every image at
+    // once and then solves for minutes, so the count of images says nothing.
+    void onSeedProgress(std::function<void(double)> f) { seed_progress_ = std::move(f); }
+    Reconstruction seedFromPoses(const std::vector<std::pair<uint32_t, Pose>>& poses,
+                                 const SeedDrift& drift) {
+        ensureSetup();
+        resetModel();
+        if (held_.size() != db_.images.size()) held_.assign(db_.images.size(), 0);
+        closed_ties_.clear();
+        seeding_ = true;
+        for (const auto& p : poses) {
+            Image& im = rec_.images.at(p.first);
+            im.pose = p.second;
+            im.registered = true;
+            held_[p.first] = 1;
+        }
+        seedRigsFromPoses();
+        fitGpsFrame();
+        rebuildScores();
+        // The cameras are where they will roughly stay: shown before the
+        // minutes of solving that follow, in which no image is "placed".
+        publishModel(true);
+        seedStep(0.02);
+        seed_loops_ = SeedLoops();
+        const double tol = opt_.max_reproj_error;
+        // Supplied poses drift: where the path came back, two passes hold the
+        // same place twice. Closed before the tolerance tightens; a pass that
+        // leaves as much open as it found is undone.
+        auto asking = [](const std::vector<LoopTie>& ties) {
+            std::vector<double> off;   // how far each tie puts its image from where it stands
+            for (const LoopTie& t : ties) off.push_back(t.shift.norm());
+            return medianOf(std::move(off));
+        };
+        auto close = [&](std::vector<LoopTie> ties, int passes, bool refine) {
+            double asked = 0;
+            for (int pass = 0; pass < passes && !ties.empty(); pass++) {
+                Snapshot snap = takeSnapshot();
+                const double off_before = asking(ties);
+                const size_t closed_before = closed_ties_.size();
+                if (!closeLoops(poses, ties, drift)) break;
+                // Ties that ask twice what the last ones did, after those were
+                // met: a path the matches cannot make sense of, and no pass
+                // will. One clip turning on the spot went 26, 393, 2,234.
+                if (drift.scale_step > 0 && asked > 0 && seed_loops_.shift > 2 * asked) {
+                    restoreSnapshot(snap);
+                    closed_ties_.resize(closed_before);
+                    scale_cache_ = 0;
+                    rebuildScores();
+                    seed_loops_.undone = true;
+                    break;
+                }
+                asked = seed_loops_.shift;
+                completeAndRetriangulate();
+                if (refine) globalRefine(false);
+                publishModel(true);
+                seedStep(0.35 + 0.08 * (pass + 1));
+                std::vector<LoopTie> left = loopTies(tol);
+                // A path in pieces closes join by join, and each one closed
+                // shows the next: only a pass that leaves half as many again
+                // is undone there.
+                const double off_left = asking(left);
+                // More ties asking less are lanes closing up, not a failure.
+                const bool nearer = drift.scale_step > 0 && off_left < 0.5 * off_before;
+                if (left.size() * 10 >= ties.size() * (drift.scale_step > 0 ? 15 : 7) && !nearer) {
+                    if (opt_.verbose)
+                        slog::diag(slog::Tag::Map, "[loop] %zu tie(s) open after relaxing %zu, %.3g off against %.3g: undone",
+                                   left.size(), ties.size(), off_left, off_before);
+                    restoreSnapshot(snap);
+                    closed_ties_.resize(closed_before);
+                    scale_cache_ = 0;
+                    rebuildScores();
+                    seed_loops_.undone = true;
+                    break;
+                }
+                ties.swap(left);
+            }
+            seed_loops_.closed = closed_ties_.size();
+        };
+        try {
+            // A path that wanders is solved loose alone, its loops closed
+            // without a solve each: what is built on it solves it tight, and
+            // 19 solves a stretch were slower than registering image by image.
+            const bool quick = drift.scale_step > 0;
+            for (double loosen : {4.0, 2.0, 1.0}) {
+                if (quick && loosen != 4.0) continue;
+                opt_.max_reproj_error = tol * loosen;
+                completeAndRetriangulate();
+                publishModel(true);
+                seedStep(loosen == 4.0 ? 0.12 : loosen == 2.0 ? 0.62 : 0.8);
+                if (quick) close(loopTies(tol), 6, false);
+                globalRefine(loosen == 1.0);
+                publishModel(true);
+                seedStep(quick ? 0.8 : loosen == 4.0 ? 0.35 : loosen == 2.0 ? 0.75 : 1.0);
+                if (loosen == 4.0 && !seed_loops_.undone) close(loopTies(tol), 3, true);
+                // How much of a path that wanders is still held twice: a tenth
+                // of its places, and it is refused (sfm/map/PathSeed.h).
+                if (quick) seed_loops_.open = loopTies(tol).size();
+            }
+            seedStep(1.0);
+        } catch (...) {
+            opt_.max_reproj_error = tol;
+            seeding_ = false;
+            throw;
+        }
+        opt_.max_reproj_error = tol;
+        seeding_ = false;
+        return snapshotModel();
+    }
+
+    // An image whose unexplained matches reach structure built elsewhere in
+    // the model: the pose that structure gives it, relative to the image
+    // most of it was seen through.
+    struct LoopTie {
+        uint32_t img = 0, anchor = 0;
+        Mat3 R_rel = mat3Identity();   // camera(img) <- camera(anchor)
+        Vec3 step{0, 0, 0};            // img's centre in the anchor's camera frame
+        Vec3 shift{0, 0, 0};           // how far that is from where img stands, world
+        double depth = 0;              // median distance to the tying points
+        int inliers = 0;
+    };
+
+    bool loopTie(uint32_t img, double tol_px, LoopTie& out) const {
+        std::vector<Vec3> X, br;
+        std::vector<uint32_t> via;
+        const Image& im = rec_.images.at(img);
+        for (uint32_t f = 0; f < feats_[img].count(); f++) {
+            const uint64_t own = im.point3D_ids[f];
+            for (const Correspondence& c : graph_.at(img, f)) {
+                if (c.image_id == img) continue;
+                const Image& oi = rec_.images.at(c.image_id);
+                if (!oi.registered) continue;
+                const uint64_t pid = oi.point3D_ids[c.feature_idx];
+                if (pid == kInvalidPoint3D || pid == own) continue;
+                auto pt = rec_.points3D.find(pid);
+                if (pt == rec_.points3D.end()) continue;
+                X.push_back(pt->second.xyz);
+                br.push_back(bearing(img, f));
+                via.push_back(c.image_id);
+                break;
+            }
+        }
+        const int n = (int)X.size();
+        if (n < kLoopMinInliers) return false;
+        const double thr = camOf(img).errRad(tol_px);
+        int cur = 0;
+        for (int k = 0; k < n; k++) cur += pnpResidualSq(im.pose, X[k], br[k]) < thr * thr ? 1 : 0;
+        // Mostly explained where it stands: nothing is open here.
+        if (2 * cur >= n) return false;
+        const PnPResult r = ransacPnP(X, br, camOf(img).focal(), camOf(img).errPx(tol_px), img, 500);
+        if (!r.success || r.num_inliers < kLoopMinInliers || r.num_inliers < 2 * cur) return false;
+        std::unordered_map<uint32_t, int> votes;
+        std::vector<double> dist;
+        const Vec3 c_new = cameraCenter(r.pose);
+        for (int k = 0; k < n; k++) {
+            if (!r.inlier_mask[k]) continue;
+            votes[via[(size_t)k]]++;
+            dist.push_back((X[(size_t)k] - c_new).norm());
+        }
+        out.img = img;
+        out.inliers = r.num_inliers;
+        int best = 0;
+        for (const auto& kv : votes)
+            if (kv.second > best || (kv.second == best && kv.first < out.anchor)) {
+                best = kv.second;
+                out.anchor = kv.first;
+            }
+        const Pose& a = rec_.images.at(out.anchor).pose;
+        out.R_rel = mul(r.pose.R, transpose(a.R));
+        out.step = mul(a.R, c_new - cameraCenter(a));
+        out.shift = c_new - cameraCenter(im.pose);
+        out.depth = medianOf(std::move(dist));
+        return true;
+    }
+
+    std::vector<LoopTie> loopTies(double tol_px) {
+        std::vector<uint32_t> imgs;
+        for (const auto& kv : rec_.images)
+            if (kv.second.registered) imgs.push_back(kv.first);
+        std::vector<LoopTie> found(imgs.size());
+        std::vector<char> ok(imgs.size(), 0);
+        parallelFor(imgs.size(), 4, [&](size_t lo, size_t hi, std::vector<uint8_t>&) {
+            for (size_t i = lo; i < hi; i++) ok[i] = loopTie(imgs[i], tol_px, found[i]) ? 1 : 0;
+        });
+        std::vector<LoopTie> out;
+        for (size_t i = 0; i < imgs.size(); i++)
+            if (ok[i]) out.push_back(found[i]);
+        return out;
+    }
+
+    // The path relaxed onto its ties (sfm/map/PoseChain.h): `order` is the path,
+    // a rig frame one node. The points go -- the poses moved under them -- and
+    // the caller triangulates again. False when nothing was taken.
+    bool closeLoops(const std::vector<std::pair<uint32_t, Pose>>& order,
+                    const std::vector<LoopTie>& ties, const SeedDrift& drift) {
+        if (ties.size() < kLoopMinTies) return false;
+        std::vector<uint32_t> node_of(db_.images.size(), ~0u);
+        std::vector<ChainNode> nodes;
+        std::vector<uint8_t> joint;   // per step: it crosses from one path to the next
+        std::pair<int64_t, int64_t> last_key{-1, -1};
+        bool crossing = false;
+        for (const auto& o : order) {
+            crossing = crossing || drift.joins.count(o.first) > 0;
+            const Image& im = rec_.images.at(o.first);
+            if (!im.registered) continue;
+            const RigSlot sl = rigs_ ? rigs_->slot(o.first) : RigSlot{};
+            const std::pair<int64_t, int64_t> key =
+                sl.valid() ? std::make_pair((int64_t)sl.rig, (int64_t)sl.frame)
+                           : std::make_pair((int64_t)-2, (int64_t)o.first);
+            if (nodes.empty() || key != last_key) {
+                if (!nodes.empty()) joint.push_back(crossing ? 1 : 0);
+                crossing = false;
+                nodes.push_back({transpose(im.pose.R), cameraCenter(im.pose)});
+                last_key = key;
+            }
+            node_of[o.first] = (uint32_t)nodes.size() - 1;
+        }
+        // A tie between two images, restated between their nodes.
+        std::vector<ChainTie> chain;
+        std::vector<uint32_t> tie_of;
+        std::vector<double> shift, climb;
+        size_t turned = 0;   // ties that asked for more of a turn than the poses can be out by
+        for (size_t i = 0; i < ties.size(); i++) {
+            const LoopTie& t = ties[i];
+            const uint32_t a = node_of[t.anchor], b = node_of[t.img];
+            if (a == ~0u || b == ~0u || a == b) continue;
+            const Image& ia = rec_.images.at(t.anchor);
+            const Image& ib = rec_.images.at(t.img);
+            const Mat3 Qa = transpose(ia.pose.R), Qb = transpose(ib.pose.R);
+            const Mat3 Qb_tied = mul(Qa, transpose(t.R_rel));
+            const Mat3 turn = mul(Qb_tied, transpose(Qb));   // world, what b's node must turn by
+            if (drift.turn_deg > 0 && so3Log(turn).norm() > drift.turn_deg * M_PI / 180.0) {
+                turned++;
+                continue;
+            }
+            const Vec3 c_tied = cameraCenter(ia.pose) + mul(Qa, t.step);
+            const Vec3 node_tied = c_tied + mul(turn, nodes[b].p - cameraCenter(ib.pose));
+            ChainTie ct;
+            ct.a = a;
+            ct.b = b;
+            ct.Q_ab = mul(transpose(nodes[a].Q), mul(turn, nodes[b].Q));
+            ct.step = mul(transpose(nodes[a].Q), node_tied - nodes[a].p);
+            ct.sigma_rot = 0.5 * M_PI / 180.0;
+            ct.sigma_pos = std::max(0.02 * t.depth, 1e-9);
+            chain.push_back(ct);
+            tie_of.push_back((uint32_t)i);
+            shift.push_back((node_tied - nodes[b].p).norm());
+            climb.push_back(std::fabs(node_tied.z - nodes[b].p.z));
+        }
+        if (chain.size() < kLoopMinTies) return false;
+        seed_loops_.shift = medianOf(shift);
+        // A tie may ask only for what drift between its two places could have
+        // done: the same corridor a floor away is metres off after a short walk.
+        ChainOptions co;
+        co.step_pos_frac = drift.step;
+        co.step_scale = drift.scale_step;
+        if (drift.step_rot > 0) co.step_rot_sigma = drift.step_rot;
+        std::vector<double> steps;
+        for (size_t k = 0; k + 1 < nodes.size(); k++) steps.push_back((nodes[k + 1].p - nodes[k].p).norm());
+        // The least a step may be off: the share `drift.step` of an ordinary one.
+        co.step_pos_floor = std::min(0.05, 2.0 * drift.step) * medianOf(steps);
+        std::vector<double> step_sigma;
+        for (double d : steps) step_sigma.push_back(std::max(co.step_pos_frac * d, co.step_pos_floor));
+        for (size_t k = 0; k < joint.size(); k++)
+            if (joint[k]) step_sigma[k] = drift.join_pos;
+        co.joint = &joint;
+        co.joint_pos = drift.join_pos;
+        if (drift.scale_step > 0) {
+            // A map started again in place: its scale is anybody's, and its
+            // heading only as good as a turn read off features in a blur.
+            co.joint_scale = 1e3;
+            co.joint_rot = 0.5;
+        }
+        std::vector<uint32_t> from, to;
+        std::vector<std::pair<uint32_t, uint32_t>> closed;
+        for (const ChainTie& ct : chain) {
+            from.push_back(ct.a);
+            to.push_back(ct.b);
+        }
+        for (const auto& c : closed_ties_)
+            if (node_of[c.first] != ~0u && node_of[c.second] != ~0u)
+                closed.emplace_back(node_of[c.first], node_of[c.second]);
+        double tie_sigma = 0;
+        for (const ChainTie& ct : chain) tie_sigma += ct.sigma_pos / (double)chain.size();
+        const std::vector<double> allowed =
+            chainDrift(nodes, step_sigma, closed, 2.0 * tie_sigma, drift.rate, from, to);
+        // Height is held by gravity and wanders far less than the plan does:
+        // what tells the same corridor a floor up from a real return.
+        std::vector<double> allowed_up;
+        if (drift.up_step > 0) {
+            std::vector<double> up_sigma, rise;
+            for (double d : steps) up_sigma.push_back(drift.up_step * std::sqrt(d));
+            for (size_t k = 0; k + 1 < nodes.size(); k++)
+                rise.push_back(joint[k] ? 0.0 : std::fabs(nodes[k + 1].p.z - nodes[k].p.z));
+            for (size_t k = 0; k < joint.size(); k++)
+                if (joint[k]) up_sigma[k] = drift.join_up;
+            allowed_up = chainDrift(nodes, up_sigma, closed, 2.0 * tie_sigma, drift.up_rate, from,
+                                    to, &rise);
+        }
+        std::vector<ChainTie> plausible;
+        std::vector<uint32_t> plausible_of;
+        std::vector<double> plausible_shift, refused_shift, refused_climb;
+        // Joins up to each node: across one of a path whose unit wanders the
+        // scale is anybody's, and no shift is too far.
+        std::vector<uint32_t> joins_to(nodes.size(), 0);
+        for (size_t k = 0; k < joint.size(); k++) joins_to[k + 1] = joins_to[k] + (joint[k] ? 1 : 0);
+        for (size_t i = 0; i < chain.size(); i++) {
+            const bool unscaled = drift.scale_step > 0 && joins_to[chain[i].a] != joins_to[chain[i].b];
+            const bool far_off = !unscaled &&
+                                 shift[i] > kLoopDriftSigmas * allowed[i] + 3.0 * chain[i].sigma_pos;
+            const bool climbs = !allowed_up.empty() &&
+                                climb[i] > kLoopDriftSigmas * allowed_up[i] + 3.0 * chain[i].sigma_pos;
+            if (far_off || climbs) {
+                refused_shift.push_back(shift[i]);
+                refused_climb.push_back(climb[i]);
+                continue;
+            }
+            plausible.push_back(chain[i]);
+            plausible_of.push_back(tie_of[i]);
+            plausible_shift.push_back(shift[i]);
+        }
+        const size_t refused = chain.size() - plausible.size();
+        if (plausible.size() < kLoopMinTies) {
+            if (opt_.verbose)
+                slog::diag(slog::Tag::Map,
+                           "[loop] %zu tie(s) to structure elsewhere on the path, median %.3f "
+                           "off (%.3f of it height): more than drift accounts for, none taken",
+                           chain.size(), medianOf(shift), medianOf(climb));
+            return false;
+        }
+        const std::vector<ChainNode> before = nodes;
+        const ChainStats st = relaxChain(nodes, plausible, co);
+        const bool taken = st.held * 10 >= st.ties * 6;
+        if (opt_.verbose)
+            slog::diag(slog::Tag::Map,
+                       "[loop] %zu image(s) tied to structure another stretch of the path built, "
+                       "median %.3f off, %zu more than drift accounts for (median %.3f off, %.3f "
+                       "of it height) and %zu turned too far; path relaxed over %zu frame(s): tie "
+                       "error %.3f -> %.3f, %d of %d held%s",
+                       plausible.size(), medianOf(plausible_shift), refused,
+                       medianOf(refused_shift), medianOf(refused_climb), turned, nodes.size(),
+                       st.before, st.after, st.held, st.ties, taken ? "" : " -- too few, not taken");
+        if (!taken) return false;
+        for (uint32_t i : plausible_of) closed_ties_.emplace_back(ties[i].anchor, ties[i].img);
+        for (const auto& o : order) {
+            const uint32_t k = node_of[o.first];
+            if (k == ~0u) continue;
+            Image& im = rec_.images.at(o.first);
+            const Mat3 turn = mul(nodes[k].Q, transpose(before[k].Q));
+            const Vec3 c = nodes[k].p + mul(turn, cameraCenter(im.pose) - before[k].p) * nodes[k].scale;
+            im.pose.R = mul(im.pose.R, transpose(turn));
+            im.pose.t = mul(im.pose.R, c) * -1.0;
+        }
+        rec_.points3D.clear();
+        rec_.next_point3D_id = 1;
+        for (auto& kv : rec_.images)
+            std::fill(kv.second.point3D_ids.begin(), kv.second.point3D_ids.end(), kInvalidPoint3D);
+        scale_cache_ = 0;
+        rebuildScores();
+        return true;
+    }
+
     // ---- aligning two models that share no image (D70) --------------------
     //
     // A building walked room by room reconstructs as a model per room, and two
@@ -663,12 +1062,46 @@ public:
         return out;
     }
 
+    // The points two models both triangulated, through the verified pairs
+    // across them, voting on how one lies beside the other (map/LevelVote.h).
+    LevelAlign alignLevel(const Reconstruction& dst, const Reconstruction& src, double tol,
+                          size_t min_pair_matches = 0, size_t max_corr = 20000) const {
+        std::vector<std::pair<Vec3, Vec3>> corr;   // dst, src
+        std::set<std::pair<uint64_t, uint64_t>> seen;
+        for (const TwoViewMatches& p : db_.pairs)
+            for (int flip = 0; flip < 2 && p.matches.size() >= min_pair_matches; flip++) {
+                auto da = dst.images.find(flip ? p.image2 : p.image1);
+                auto sb = src.images.find(flip ? p.image1 : p.image2);
+                if (da == dst.images.end() || sb == src.images.end()) continue;
+                if (!da->second.registered || !sb->second.registered) continue;
+                for (const FeatureMatch& fm : p.matches) {
+                    const uint32_t fa = flip ? fm.idx2 : fm.idx1, fb = flip ? fm.idx1 : fm.idx2;
+                    if (fa >= da->second.point3D_ids.size() || fb >= sb->second.point3D_ids.size())
+                        continue;
+                    const uint64_t pd = da->second.point3D_ids[fa], ps = sb->second.point3D_ids[fb];
+                    if (pd == kInvalidPoint3D || ps == kInvalidPoint3D) continue;
+                    auto itd = dst.points3D.find(pd);
+                    auto its = src.points3D.find(ps);
+                    if (itd == dst.points3D.end() || its == src.points3D.end()) continue;
+                    if (seen.insert({pd, ps}).second) corr.push_back({itd->second.xyz, its->second.xyz});
+                }
+            }
+        if (corr.size() > max_corr) {
+            std::vector<std::pair<Vec3, Vec3>> thin;
+            const double step = (double)corr.size() / (double)max_corr;
+            for (size_t k = 0; k < max_corr; k++) thin.push_back(corr[(size_t)(k * step)]);
+            corr.swap(thin);
+        }
+        return levelVote(corr, tol);
+    }
+
     // The similarity taking `src`'s world onto `dst`'s, fitted to points both
     // triangulated. Scored in pixels like every other alignment here: the src
     // point is carried into dst's gauge and has to reproject where dst's own
     // image saw its partner, which is a test the fit itself never used.
     AlignmentResult alignByStructure(const Reconstruction& dst, const Reconstruction& src,
-                                     const MergeOptions& opt, size_t max_corr = 6000) const {
+                                     const MergeOptions& opt, size_t max_corr = 6000,
+                                     const std::vector<uint8_t>* only = nullptr) const {
         AlignmentResult r;
         struct Corr {
             Vec3 d, s;             // the point in each model's gauge
@@ -684,6 +1117,8 @@ public:
                 auto sb = src.images.find(ib);
                 if (da == dst.images.end() || sb == src.images.end()) continue;
                 if (!da->second.registered || !sb->second.registered) continue;
+                // `only`: through these images alone (a stretch of a path).
+                if (only && !((*only)[ia] && (*only)[ib])) continue;
                 for (const FeatureMatch& fm : p.matches) {
                     const uint32_t fa = flip ? fm.idx2 : fm.idx1;
                     const uint32_t fb = flip ? fm.idx1 : fm.idx2;
@@ -818,10 +1253,25 @@ public:
         return snapshotModel();
     }
 
-    // Choose the starting intrinsics before any model is built (D48). Part of
-    // run(); public so a bottom-up schedule can do it once over the whole
-    // database, instead of leaving the choice to whichever small piece of the
-    // capture it happens to reconstruct first.
+    // Global initialization needs intrinsics before it needs the correspondence graph.
+    void initializeCameras() {
+        cancel::check();
+        if (!default_cams_.empty()) return;
+        if (cam_ids_.size() != db_.images.size()) cam_ids_.assign(db_.images.size(), 1);
+        for (uint32_t i = 0; i < db_.images.size(); i++) {
+            const uint32_t cid = cam_ids_[i];
+            if (default_cams_.count(cid)) continue;
+            auto proto = opt_.initial_cameras.find(cid);
+            Camera camera = proto != opt_.initial_cameras.end()
+                                ? proto->second
+                                : Camera::defaultFor(cid, feats_[i].width, feats_[i].height,
+                                                     opt_.focal, opt_.camera_model);
+            camera.id = cid;
+            default_cams_[cid] = camera;
+        }
+    }
+
+    // Bottom-up atoms share the focal estimated over the whole capture (D48).
     void bootstrapCameras() {
         ensureSetup();
         bootstrapFocalLength();
@@ -836,14 +1286,31 @@ public:
     // one. For a caller asking a yes/no question about the result (can this
     // seam be reconciled at all?) the last digits of convergence decide
     // nothing, and something else optimizes the model properly afterwards.
-    Reconstruction refine(const Reconstruction& m, bool coarse = false) {
+    Reconstruction refine(const Reconstruction& m, bool coarse = false,
+                          // Never forwarded to globalRefine (since #223).
+                          [[maybe_unused]] bool fixed_rotation_stage = false) {
         ensureSetup();
         resetModel();
         adopt(m);
+        fitGpsFrame();
         rebuildScores();
         const bool tight = opt_.ba_final_tight;
         opt_.ba_final_tight = tight && !coarse;
-        globalRefine(true);
+        try {
+            globalRefine(true);
+        } catch (const BAOverBudget&) {
+            opt_.ba_final_tight = tight;
+            throw;
+        } catch (const Cancelled&) {
+            opt_.ba_final_tight = tight;
+            throw;
+        } catch (const std::exception& e) {
+            opt_.ba_final_tight = tight;
+            slog::err_raw(slog::Tag::Map,
+                          "[map] model refinement failed: " + std::string(e.what()) +
+                          "; keeping unrefined model");
+            return m;
+        }
         opt_.ba_final_tight = tight;
         return snapshotModel();
     }
@@ -1150,7 +1617,18 @@ public:
         // second round, without retriangulation (44a78445 dropped that deliberately), pulls it.
         final_.min_rounds = 2;
         final_.no_retri = true;
-        globalRefine(true);
+        try {
+            globalRefine(true);
+        } catch (const Cancelled&) {
+            final_ = FinalRelease{};
+            throw;
+        } catch (const std::exception& e) {
+            final_ = FinalRelease{};
+            slog::err_raw(slog::Tag::Map,
+                          "[seam] weld refinement failed: " + std::string(e.what()) +
+                          "; keeping unwelded model");
+            return m;
+        }
         final_ = FinalRelease{};
         st.rounds = refine_rounds_;
         st.reproj_after = meanReprojPx();
@@ -1255,7 +1733,18 @@ public:
         for (const auto& kv : rec_.cameras) before[kv.first] = {kv.second.cx, kv.second.cy};
         final_.pp = pp;
         final_.extra = extra;
-        globalRefine(true);
+        try {
+            globalRefine(true);
+        } catch (const Cancelled&) {
+            final_ = FinalRelease{};
+            throw;
+        } catch (const std::exception& e) {
+            final_ = FinalRelease{};
+            slog::err_raw(slog::Tag::Map,
+                          "[map] polish refinement failed: " + std::string(e.what()) +
+                          "; keeping unpolished model");
+            return m;
+        }
         final_ = FinalRelease{};
         if (opt_.verbose)
             for (const auto& kv : rec_.cameras) {
@@ -1278,10 +1767,24 @@ public:
         resetModel();
         adopt(m);
         rebuildScores();
-        if (!splitCamerasPerImage()) return m;
-        final_.extra = free_extra;
-        final_.no_sanitize = true;
-        globalRefine(true);
+        try {
+            const double weight = PerImageLensPrior::weightFromOverride(spirula::env("SFM_LENS_PRIOR"));
+            PerImageLensPrior lens_prior(weight, default_cams_);
+            if (!splitCamerasPerImage(lens_prior)) return m;
+            final_.extra = free_extra;
+            final_.no_sanitize = true;
+            if (!lens_prior.empty()) final_.lens_prior = &lens_prior;
+            if (MapProf::enabled()) lens_prior.profile("split");
+            globalRefine(true);
+            if (MapProf::enabled()) lens_prior.profile("final");
+        } catch (const Cancelled&) {
+            final_ = FinalRelease{};
+            throw;
+        } catch (const std::exception& e) {
+            final_ = FinalRelease{};
+            slog::warn(slog::Tag::Map, spirula::i18n::msg::sfm::map_per_image_failed, {e.what()});
+            return m;
+        }
         final_ = FinalRelease{};
         return snapshotModel();
     }
@@ -1294,9 +1797,25 @@ public:
         ensureSetup();
         resetModel();
         adopt(m);
+        // Per-image lenses stay as fitted: refit here, they would lack the lens prior.
+        if (keepPerImageCameras(m)) {
+            for (const auto& kv : rec_.cameras) final_.held.insert(kv.first);
+            final_.no_sanitize = true;
+        }
         rebuildScores();
         final_.no_rig = true;
-        globalRefine(true);
+        try {
+            globalRefine(true);
+        } catch (const Cancelled&) {
+            final_ = FinalRelease{};
+            throw;
+        } catch (const std::exception& e) {
+            final_ = FinalRelease{};
+            slog::err_raw(slog::Tag::Map,
+                          "[map] free-rig refinement failed: " + std::string(e.what()) +
+                          "; keeping calibrated rig model");
+            return m;
+        }
         final_ = FinalRelease{};
         return snapshotModel();
     }
@@ -1668,6 +2187,7 @@ public:
             return x;
         };
         const double scale = modelScaleOf(m);
+        std::vector<std::pair<size_t, size_t>> against;   // pairs tested that the model does not reproduce
         for (const TwoViewMatches& p : db_.pairs) {
             if ((int)p.matches.size() < min_matches) continue;
             auto a = pos.find(p.image1);
@@ -1677,10 +2197,45 @@ public:
             if (frac < 0) continue;
             st.pairs_tested++;
             st.fractions.push_back(frac);
-            if (frac < min_pair_frac) continue;
+            if (frac < min_pair_frac) {
+                against.emplace_back(a->second, b->second);
+                continue;
+            }
             st.pairs_agree++;
             size_t ra = find(a->second), rb = find(b->second);
             if (ra != rb) parent[ra] = rb;
+        }
+        // A path held through every solve is one walk whatever its pairs say:
+        // on a bare landing they are the operator's jacket. An image the model
+        // lacks is stepped over.
+        if (priors_)
+            for (size_t i = 0; i < ids.size(); i++) {
+                if (!priors_->holds(ids[i])) continue;
+                uint32_t nx = priors_->nextOnPath(ids[i]);
+                while (nx != ~0u && !pos.count(nx)) nx = priors_->nextOnPath(nx);
+                if (nx == ~0u || !priors_->holds(nx)) continue;
+                const size_t ra = find(i), rb = find(pos[nx]);
+                if (ra != rb) parent[ra] = rb;
+            }
+        // Any other path something followed without a break ties its next
+        // image where no pair speaks against that: across a pan nothing matched
+        // over, the groups either side are one walk. Where pairs speak, they stand.
+        for (bool tied = priors_ != nullptr; tied;) {
+            tied = false;
+            std::set<std::pair<size_t, size_t>> disputed;
+            for (const auto& ab : against) {
+                const size_t ra = find(ab.first), rb = find(ab.second);
+                if (ra != rb) disputed.insert({std::min(ra, rb), std::max(ra, rb)});
+            }
+            for (size_t i = 0; i < ids.size(); i++) {
+                auto nx = pos.find(priors_->nextOnPath(ids[i]));
+                if (nx == pos.end()) continue;
+                const size_t ra = find(i), rb = find(nx->second);
+                if (ra == rb || disputed.count({std::min(ra, rb), std::max(ra, rb)})) continue;
+                parent[ra] = rb;
+                tied = true;
+                break;
+            }
         }
         // A calibrated rig holds a frame's images at one relative pose, which ties
         // them as surely as an agreeing pair: back-to-back fisheyes share no
@@ -1768,6 +2323,7 @@ public:
         bo.refine_principal_point = opt_.refine_principal_point || final_.pp;
         bo.refine_extra_params = opt_.refine_extra_params || final_.extra;
         bo.pp_min_images = opt_.pp_min_images;
+        bo.held_cameras = &opt_.held_cameras;
         bo.solver = opt_.ba_solver;
         if (coarse && opt_.ba_growth_rtol > 0) {
             bo.rtol = opt_.ba_growth_rtol;
@@ -1804,12 +2360,23 @@ public:
             } catch (const BAOverBudget& e) {
                 const int want =
                     std::max(batches + 1, (int)std::ceil(e.need_mb / e.budget_mb * batches));
-                if (want > 64) throw;
+                if (want > 64) {
+                    slog::err_raw(slog::Tag::Map,
+                                  "[map] joint solve exceeds memory budget across 64 batches; keeping unrefined models");
+                    return;
+                }
                 if (opt_.verbose)
                     slog::diag(slog::Tag::Map,
                                "[map] the joint solve needs %.0f MB against a %.0f MB budget: "
                                "splitting it %d ways", e.need_mb, e.budget_mb, want);
                 batches = want;
+            } catch (const Cancelled&) {
+                throw;
+            } catch (const std::exception& e) {
+                slog::err_raw(slog::Tag::Map,
+                              "[map] joint solve failed: " + std::string(e.what()) +
+                              "; keeping unrefined models");
+                return;
             }
         }
         // Deliberately no per-model refine afterwards: that would re-fit each
@@ -2173,7 +2740,8 @@ public:
             slog::diag(slog::Tag::Map, "[prior] level: %s refused, tilted %.2f deg (tol %.1f)",
                        db_.images[img].name.c_str(), tilt, level_frame_.tol_deg);
         const size_t seen = level_checked_imgs_.size(), bad = level_refused_imgs_.size();
-        if (seen >= kLevelLatchMinImages && (double)bad > kLevelLatchFrac * (double)seen) {
+        if (!level_frame_.measured && seen >= kLevelLatchMinImages &&
+            (double)bad > kLevelLatchFrac * (double)seen) {
             level_latched_ = true;
             prior_stats_.level_latched = true;
             level_frame_ = LevelFrame{};
@@ -2570,7 +3138,7 @@ private:
                 if (ik == rec_.points3D.end() || ig == rec_.points3D.end()) continue;
                 Point3D& P = ik->second;
                 const Point3D& Q = ig->second;
-                if (P.track.size() + Q.track.size() > kMergeMaxTrack) continue;
+                if (P.track.size() + Q.track.size() > kSeamMergeMaxTrack) continue;
                 bool clash = false;
                 for (const TrackElement& a : P.track) on_track[a.image_id] = 1;
                 for (const TrackElement& b : Q.track)
@@ -3077,7 +3645,18 @@ private:
             ProfTimer pt(g_map_prof.snapshot);
             snap = takeSnapshot();
         }
-        globalRefine(final_pass);
+        try {
+            globalRefine(final_pass);
+        } catch (const Cancelled&) {
+            throw;
+        } catch (const std::exception& e) {
+            slog::err_raw(slog::Tag::Map,
+                          "[map] global refinement failed: " + std::string(e.what()) +
+                          "; keeping current model");
+            restoreSnapshot(snap);
+            recent_regs_.clear();
+            return;
+        }
         // Collapse = losing half the registered images. Observation loss alone
         // is NOT a collapse: shredding most of a junk-heavy image's points
         // while every pose survives is the filters working as intended, and
@@ -3129,11 +3708,6 @@ private:
     // Unit viewing ray for feature f of image img (the geometry core's
     // interchange type, D31; fisheye-ready, unlike z=1 normalized coords).
     Vec3 bearing(uint32_t img, uint32_t f) const { return camOf(img).bearing(kp(img, f)); }
-    Mat34 Pmat(uint32_t img) const {
-        const Pose& p = rec_.images.at(img).pose;
-        return {p.R[0], p.R[1], p.R[2], p.t.x, p.R[3], p.R[4], p.R[5], p.t.y,
-                p.R[6], p.R[7], p.R[8], p.t.z};
-    }
     // A point is "in front" of a camera if it lies along the viewing ray. For
     // the pinhole family that is p.z > 0 (kept bit-identical); a wide-FOV camera
     // sees past 90 deg, where p.z < 0 is still valid, so the test becomes the
@@ -3145,18 +3719,19 @@ private:
     double reprojErr(uint32_t img, uint32_t f, const Vec3& X) const {
         const Pose& p = rec_.images.at(img).pose;
         const Camera& cam = camOf(img);
+        const Vec2 o = kp(img, f);
+        return reprojErrFor(cam, p, o, cam.wideFov() ? cam.bearing(o) : Vec3{}, X);
+    }
+
+    static double reprojErrFor(const Camera& cam, const Pose& p, const Vec2& o,
+                               const Vec3& bearing, const Vec3& X) {
         Vec3 pc = mul(p.R, X) + p.t;
-        // Cheirality: pinhole path stays exactly `pc.z < 1e-8` (no bearing cost);
-        // a wide-FOV camera sees past 90 deg, so it tests the sign along the ray
-        // (D33). For a spherical camera every direction is in view, and the dot
-        // test costs nothing beyond the bearing it already needs.
         if (cam.wideFov()) {
-            if (pc.dot(cam.bearing(kp(img, f))) <= 0) return 1e30;
+            if (pc.dot(bearing) <= 0) return 1e30;
         } else if (pc.z < 1e-8) {
             return 1e30;
         }
         Vec2 px = cam.project(pc);
-        Vec2 o = kp(img, f);
         return std::hypot(px.x - o.x, px.y - o.y);
     }
 
@@ -3212,17 +3787,35 @@ private:
     // every-frame video asked for the same ones millions of times a pass.
     double reprojErrAt(const ModelIndex& mi, uint32_t img, uint32_t f, const Vec3& X,
                        const Vec3& bearing) const {
-        const Pose& p = mi.img[img]->pose;
-        const Camera& cam = *mi.cam[img];
-        Vec3 pc = mul(p.R, X) + p.t;
-        if (cam.wideFov()) {
-            if (pc.dot(bearing) <= 0) return 1e30;
-        } else if (pc.z < 1e-8) {
-            return 1e30;
-        }
-        Vec2 px = cam.project(pc);
-        Vec2 o = kp(img, f);
-        return std::hypot(px.x - o.x, px.y - o.y);
+        return reprojErrFor(*mi.cam[img], mi.img[img]->pose, kp(img, f), bearing, X);
+    }
+
+    struct TriangulationView {
+        const Camera& camera;
+        const Pose& pose;
+        Mat34 projection;
+        Vec3 center;
+        double max_error;
+
+        TriangulationView(const Camera& c, const Pose& p, double error)
+            : camera(c), pose(p),
+              projection{p.R[0], p.R[1], p.R[2], p.t.x, p.R[3], p.R[4], p.R[5], p.t.y,
+                         p.R[6], p.R[7], p.R[8], p.t.z},
+              center(cameraCenter(p)), max_error(error) {}
+    };
+
+    bool triangulatePair(const TriangulationView& a, const Vec2& oa, const Vec3& ba,
+                         const TriangulationView& b, const Vec2& ob, const Vec3& bb,
+                         Vec3& X, double& angle) const {
+        X = triangulateDLT(a.projection, b.projection, ba, bb);
+        Vec3 pa = mul(a.pose.R, X) + a.pose.t;
+        Vec3 pb = mul(b.pose.R, X) + b.pose.t;
+        if (!inFront(a.camera, pa, ba, 1e-6) || !inFront(b.camera, pb, bb, 1e-6)) return false;
+        angle = triangulationAngle(X, a.center, b.center) * 180.0 / M_PI;
+        if (angle < opt_.min_tri_angle_deg) return false;
+        if (reprojErrFor(a.camera, a.pose, oa, ba, X) > a.max_error) return false;
+        if (reprojErrFor(b.camera, b.pose, ob, bb, X) > b.max_error) return false;
+        return true;
     }
 
     // triangulatePair() against the index.
@@ -3234,51 +3827,19 @@ private:
     bool triangulatePairAt(const ModelIndex& mi, uint32_t a, uint32_t fa, const Vec3& ba,
                            uint32_t b, uint32_t fb, const Vec3& bb, Vec3& X,
                            double err_scale = 1.0) const {
-        const Pose& pa_ = mi.img[a]->pose;
-        const Pose& pb_ = mi.img[b]->pose;
-        const Camera& ca = *mi.cam[a];
-        const Camera& cb = *mi.cam[b];
-        Mat34 Pa{pa_.R[0], pa_.R[1], pa_.R[2], pa_.t.x, pa_.R[3], pa_.R[4], pa_.R[5], pa_.t.y,
-                 pa_.R[6], pa_.R[7], pa_.R[8], pa_.t.z};
-        Mat34 Pb{pb_.R[0], pb_.R[1], pb_.R[2], pb_.t.x, pb_.R[3], pb_.R[4], pb_.R[5], pb_.t.y,
-                 pb_.R[6], pb_.R[7], pb_.R[8], pb_.t.z};
-        X = triangulateDLT(Pa, Pb, ba, bb);
-        Vec3 pa = mul(pa_.R, X) + pa_.t;
-        Vec3 pb = mul(pb_.R, X) + pb_.t;
-        if (!inFront(ca, pa, ba, 1e-6) || !inFront(cb, pb, bb, 1e-6)) return false;
-        double ang = triangulationAngle(X, cameraCenter(pa_), cameraCenter(pb_));
-        if (ang * 180.0 / M_PI < opt_.min_tri_angle_deg) return false;
-        if (reprojErrAt(mi, a, fa, X, ba) > err_scale * (opt_.max_reproj_error * mi.pixel_scale[a]))
-            return false;
-        if (reprojErrAt(mi, b, fb, X, bb) > err_scale * (opt_.max_reproj_error * mi.pixel_scale[b]))
-            return false;
-        return true;
-    }
-
-    // Triangulate the correspondence (a,fa)<->(b,fb); accept on cheirality,
-    // angle and reprojection. Returns true and fills X on success.
-    // `err_scale` tightens the reprojection acceptance (< 1 during
-    // retriangulation, so re-created points must beat the filter's kill
-    // threshold with margin -- the churn hysteresis, see D36).
-    bool triangulatePair(uint32_t a, uint32_t fa, uint32_t b, uint32_t fb, Vec3& X,
-                         double err_scale = 1.0) const {
-        Vec3 ba = bearing(a, fa), bb = bearing(b, fb);
-        X = triangulateDLT(Pmat(a), Pmat(b), ba, bb);
-        Vec3 pa = mul(rec_.images.at(a).pose.R, X) + rec_.images.at(a).pose.t;
-        Vec3 pb = mul(rec_.images.at(b).pose.R, X) + rec_.images.at(b).pose.t;
-        if (!inFront(camOf(a), pa, ba, 1e-6) || !inFront(camOf(b), pb, bb, 1e-6)) return false;
-        double ang = triangulationAngle(X, cameraCenter(rec_.images.at(a).pose),
-                                        cameraCenter(rec_.images.at(b).pose));
-        if (ang * 180.0 / M_PI < opt_.min_tri_angle_deg) return false;
-        if (reprojErr(a, fa, X) > err_scale * errPx(a)) return false;
-        if (reprojErr(b, fb, X) > err_scale * errPx(b)) return false;
-        return true;
+        const TriangulationView va(*mi.cam[a], mi.img[a]->pose,
+                                    err_scale * (opt_.max_reproj_error * mi.pixel_scale[a]));
+        const TriangulationView vb(*mi.cam[b], mi.img[b]->pose,
+                                    err_scale * (opt_.max_reproj_error * mi.pixel_scale[b]));
+        double angle;
+        return triangulatePair(va, kp(a, fa), ba, vb, kp(b, fb), bb, X, angle);
     }
 
     // Idempotent: every public entry point calls it, and only the first does
     // anything. The graph and the per-image records are properties of the
     // database, not of a particular model.
     void ensureSetup() {
+        cancel::check();
         if (!setup_done_) {
             setup();
             setup_done_ = true;
@@ -3286,25 +3847,13 @@ private:
     }
 
     void setup() {
-        if (cam_ids_.size() != db_.images.size()) cam_ids_.assign(db_.images.size(), 1);
-        // One Camera per distinct id, sized from the first image that uses it.
-        // The pristine default is kept so a camera whose images all get
-        // de-registered can start over instead of retrying from bad intrinsics.
-        for (uint32_t i = 0; i < db_.images.size(); i++) {
-            uint32_t cid = cam_ids_[i];
-            if (rec_.cameras.count(cid)) continue;
-            auto proto = opt_.initial_cameras.find(cid);
-            rec_.cameras[cid] = proto != opt_.initial_cameras.end()
-                                    ? proto->second
-                                    : Camera::defaultFor(cid, feats_[i].width, feats_[i].height,
-                                                         opt_.focal, opt_.camera_model);
-            rec_.cameras[cid].id = cid;
-            default_cams_[cid] = rec_.cameras[cid];
-        }
+        initializeCameras();
+        rec_.cameras = default_cams_;
         // Priors survive every reset; see MapperOptions::known_focal_cameras.
         for (uint32_t cid : opt_.known_focal_cameras)
             if (rec_.cameras.count(cid)) focal_known_.insert(cid);
         for (uint32_t i = 0; i < db_.images.size(); i++) {
+            cancel::check();
             Image im;
             im.id = i;
             im.camera_id = cam_ids_[i];
@@ -3313,7 +3862,7 @@ private:
             im.points2D.resize(feats_[i].count());
             im.point3D_ids.assign(feats_[i].count(), kInvalidPoint3D);
             for (uint32_t f = 0; f < feats_[i].count(); f++) im.points2D[f] = kp(i, f);
-            rec_.images[i] = im;
+            rec_.images[i] = std::move(im);
         }
         graph_.build(db_, [&] {
             std::vector<uint32_t> nf(db_.images.size());
@@ -3341,6 +3890,8 @@ private:
     // Wipe everything a previous seed attempt built, so the next attempt starts
     // from the same state setup() left behind.
     void resetModel() {
+        // Reset may adopt a camera consensus newer than the cached two-view pose.
+        for (auto& entry : seed_geom_) entry.second.created = -1;
         scale_cache_ = 0;
         bss_stamp_.clear();
         bss_stored_.clear();
@@ -3377,6 +3928,7 @@ private:
                 }
             }
             Image& im = rec_.images[i];
+            im.camera_id = cid;  // undo splitCamerasPerImage: its cameras were just cleared
             im.registered = false;
             im.pose = {mat3Identity(), {0, 0, 0}};
             im.point3D_ids.assign(feats_[i].count(), kInvalidPoint3D);
@@ -3700,6 +4252,7 @@ private:
     }
 
     bool initialize(size_t& from) {
+        cancel::check();
         init_tally_ = InitTally();
         // The relaxation level and, with sequences, the phase (neighbour pairs
         // first, every pair once those are exhausted, D79) are sticky across
@@ -3725,12 +4278,7 @@ private:
 
     bool initializeAttempt(size_t& from, double min_ang_deg, int min_inliers,
                            bool allow_forward) {
-        // Candidate pairs: verified, non-planar, most inliers first. Built once
-        // per restriction and reused: the relaxation ladder only ever *lowers*
-        // min_inliers, so every level's candidate set is a prefix of this one
-        // ordering, and rebuilding it per level per attempt meant scanning and
-        // sorting the whole pair list (74k of them on a 5400-image capture)
-        // once per cluster -- a quarter of a bottom-up run's mapper time.
+        // Relaxation changes thresholds, never candidate order.
         if (!seed_cand_valid_) {
             seed_cand_.clear();
             seed_cand_far_.clear();
@@ -3752,54 +4300,28 @@ private:
         }
         const std::vector<const TwoViewMatches*>& cand = seed_phase_ ? seed_cand_far_ : seed_cand_;
 
-        // The scan is serial by construction -- the first candidate that clears
-        // the level's thresholds wins, and each trial mutates rec_ -- but the
-        // expensive part of a trial is `seedGeometry`, a pure function of the
-        // pair (D38's memoization already relies on that). So the candidates
-        // ahead of the cursor are precomputed a block at a time on all cores
-        // and the serial loop below then only reads the cache. Same answer,
-        // same order; a rejected candidate's RANSAC just no longer costs wall
-        // clock. On a capture where the seed search rejects hundreds of pairs
-        // this is the difference between minutes and seconds of dead GPU.
-        // The block doubles rather than starting at full width. Speculating a
-        // core's worth of RANSACs ahead is free only when the search is going
-        // to reject that many candidates; on a small restricted graph -- a
-        // bottom-up atom -- the first candidate usually seeds, and every other
-        // pair in the block was computed for nothing, once per atom.
-        //
-        // With one thread it is not speculation at all, only extra work: the
-        // block would be computed on this very thread, in order, and the loop
-        // below computes exactly what it needs on demand (trySeedPair fills the
-        // same cache). That is the atom case -- the parallelism there is over
-        // atoms, so each mapper runs single-threaded -- and leaving the
-        // prefetch on cost 2578 two-view RANSACs where 34 atoms needed 84.
+        // Speculate in growing blocks without changing which passing pair wins.
+        // Single-threaded atoms compute only the pair they are about to try.
         const unsigned hc = spirula::hardware_threads();
-        const size_t max_block =
+        const size_t workers =
             std::max<size_t>(1, opt_.threads > 0 ? (size_t)opt_.threads : (hc ? hc : 1));
+        const size_t max_block = workers > 1 ? 4 * workers : 1;
         size_t block = 1;
         size_t prefetched = max_block > 1 ? from : cand.size();
 
         for (size_t ci = from; ci < cand.size(); ci++) {
+            cancel::check();
             const TwoViewMatches* p = cand[ci];
             // Sorted by inlier count, so the first pair under this level's
             // threshold ends the level.
             if ((int)p->matches.size() < min_inliers) break;
             uint32_t a = p->image1, b = p->image2;
-            // Relaxation levels re-scan the (re-sorted) candidate list, so the
-            // cursor alone cannot prevent rebuilding a seed a previous attempt
-            // already grew and rejected -- burning retry budget on duplicates.
             if (used_seeds_.count({a, b})) continue;
-            // A further model must start somewhere no kept model reached, or it
-            // would just rebuild the model that is already written (COLMAP
-            // FindFirstInitialImage's `num_registrations == 0` rule, D41).
-            // Inert while the primary model is being built -- but the same
-            // argument applies between that model's own seed attempts, where
-            // nothing is claimed yet: a retry that starts inside what the last
-            // attempt registered rebuilds it (D58).
+            // Retries start outside every earlier model, including discarded attempts.
             if (claimed(a) || claimed(b) || seedBlocked(a) || seedBlocked(b)) continue;
             if (ci >= prefetched) {
                 prefetched = std::min(cand.size(), ci + block);
-                prefetchSeedGeometry(cand, ci, prefetched);
+                prefetchSeedGeometry(cand, ci, prefetched, {min_ang_deg, min_inliers, allow_forward});
                 block = std::min(max_block, block * 2);
             }
             if (!trySeedPair(*p, min_ang_deg, min_inliers, allow_forward, true)) continue;
@@ -3810,28 +4332,34 @@ private:
         return false;
     }
 
-    // Two-view geometry for a seed candidate. Pure: it reads the pristine
-    // cameras and the features, and touches no reconstruction state -- which is
-    // what lets it be memoized (D38) and precomputed off-thread.
-    TwoViewGeometry seedGeometry(const TwoViewMatches& pm) const {
+    struct SeedGeometry {
+        TwoViewGeometry geometry;
+        bool complete = false;
+        int created = -1;
+        double median_angle = 0;
+    };
+
+    // Homography can only veto an epipolar seed; defer it until the baseline passes.
+    SeedGeometry seedGeometry(const TwoViewMatches& pm, bool complete = false) const {
+        cancel::check();
         ProfTimer pt(g_map_prof.seed_geom);
         g_map_prof.n_seed_geom++;
         const uint32_t a = pm.image1, b = pm.image2;
         TwoViewOptions tvo;
         tvo.recover_pose = true;
-        // Whether to re-derive planar-or-panoramic here. `pm.matches` are
-        // verification's surviving inliers and `pm.config` is its verdict on
-        // the pair; only Uncalibrated ones reach here (initializeAttempt filters
-        // on it). Re-deriving it costs a homography RANSAC, which is ~90% of the
-        // seed search on a 550-image capture -- H's inlier ratio on a
-        // non-planar pair is low, so its trial count adapts into the hundreds
-        // where F, fed its own inliers, converges in a handful.
-        tvo.estimate_homography = opt_.seed_homography;
+        tvo.ransac.check_interrupt = cancel::check;
+        complete = complete || !opt_.seed_homography;
+        tvo.estimate_homography = complete && opt_.seed_homography;
         const Camera& ca = camOf(a);
         const Camera& cb = camOf(b);
+        tvo.calibrated_essential = opt_.seed_essential == 2 ||
+            (opt_.seed_essential == 1 && opt_.given_focal_cameras.count(ca.id) &&
+             opt_.given_focal_cameras.count(cb.id));
         Mat3 Rp;
         double sig;
         if (priors_ && priors_->relativeRotation(a, b, Rp, sig)) {
+            // The gyro fallback depends on the full free-pose verdict.
+            tvo.estimate_homography = opt_.seed_homography;
             // The gyro's rotation, with the translation from the two-point
             // fit, when it explains what the free estimate did: a seed whose
             // rotation is measured rather than fitted.
@@ -3859,9 +4387,9 @@ private:
                 g.pose = k.pose;
                 g.has_pose = true;
             }
-            return g;
+            return {std::move(g), true};
         }
-        if (ca.wideFov() || cb.wideFov()) {
+        if (ca.wideFov() || cb.wideFov() || tvo.calibrated_essential || opt_.seed_essential == 3) {
             // Same reason verification works on bearings (D45): a pinhole seed
             // throws away every wide correspondence, and the seed is what the
             // whole model is built on. The thresholds move from pixels to
@@ -3873,7 +4401,7 @@ private:
             }
             tvo.ransac.max_error =
                 0.5 * (ca.errRad(tvo.ransac.max_error) + cb.errRad(tvo.ransac.max_error));
-            return estimateTwoViewBearing(b1, b2, tvo);
+            return {estimateTwoViewBearing(b1, b2, tvo), complete};
         }
         std::vector<Vec2> q1(pm.matches.size()), q2(pm.matches.size());
         for (size_t k = 0; k < pm.matches.size(); k++) {
@@ -3882,158 +4410,171 @@ private:
         }
         tvo.K1 = ca.K();
         tvo.K2 = cb.K();
-        return estimateTwoView(q1, q2, tvo);
+        return {estimateTwoView(q1, q2, tvo), complete};
     }
 
-    // Fill seed_geom_ for cand[lo, hi) on a thread pool. Candidates already
-    // cached are skipped; the map itself is only written on this thread.
+    template <class Emit>
+    void triangulateSeed(const TwoViewMatches& pm, const TwoViewGeometry& geometry, Emit emit) const {
+        const uint32_t a = pm.image1, b = pm.image2;
+        const Camera& ca = camOf(a);
+        const Camera& cb = camOf(b);
+        const Pose origin{mat3Identity(), {0, 0, 0}};
+        const TriangulationView va(ca, origin, ca.errPx(opt_.max_reproj_error));
+        const TriangulationView vb(cb, geometry.pose, cb.errPx(opt_.max_reproj_error));
+        for (size_t k = 0; k < pm.matches.size(); k++) {
+            if (k % 256 == 0) cancel::check();
+            if (!geometry.inlier_mask[k]) continue;
+            const uint32_t fa = pm.matches[k].idx1, fb = pm.matches[k].idx2;
+            if (opt_.tracks.ignore_two_view && graph_.isolatedPair(a, fa)) continue;
+            const Vec2 oa = kp(a, fa), ob = kp(b, fb);
+            Vec3 X;
+            double angle;
+            if (triangulatePair(va, oa, ca.bearing(oa), vb, ob, cb.bearing(ob), X, angle))
+                emit(fa, fb, X, angle);
+        }
+    }
+
+    static double seedForwardMotion(const TwoViewGeometry& g) {
+        const Vec3 c2 = cameraCenter(g.pose).normalized();
+        return std::max(std::fabs(c2.z),
+                        std::fabs(c2.x * g.pose.R[6] + c2.y * g.pose.R[7] + c2.z * g.pose.R[8]));
+    }
+
+    bool seedPosePasses(const TwoViewMatches& pm, const SeedGeometry& candidate,
+                        const InitLevel& level) const {
+        const auto& g = candidate.geometry;
+        return g.has_pose && g.config == TwoViewConfig::Uncalibrated &&
+               g.num_inliers >= level.inliers &&
+               (level.allow_forward || (camOf(pm.image1).isSpherical() && camOf(pm.image2).isSpherical()) ||
+                !(seedForwardMotion(g) > opt_.init_max_forward_motion));
+    }
+
+    static bool seedStructurePasses(const SeedGeometry& candidate, const InitLevel& level) {
+        return candidate.created >= std::max(30, level.inliers / 2) &&
+               candidate.median_angle >= level.angle;
+    }
+
+    bool seedNeedsEvaluation(const TwoViewMatches& pm, const SeedGeometry& candidate,
+                             const InitLevel& level) const {
+        return seedPosePasses(pm, candidate, level) &&
+               (candidate.created < 0 || (!candidate.complete && seedStructurePasses(candidate, level)));
+    }
+
+    void evaluateSeed(const TwoViewMatches& pm, SeedGeometry& candidate, const InitLevel& level) const {
+        if (!seedNeedsEvaluation(pm, candidate, level)) return;
+        if (candidate.created < 0) {
+            std::vector<double> angles;
+            angles.reserve(candidate.geometry.num_inliers);
+            triangulateSeed(pm, candidate.geometry, [&](uint32_t, uint32_t, const Vec3&, double angle) {
+                angles.push_back(angle);
+            });
+            candidate.created = (int)angles.size();
+            candidate.median_angle = 0;
+            if (!angles.empty()) {
+                std::sort(angles.begin(), angles.end());
+                candidate.median_angle = angles[angles.size() / 2];
+            }
+        }
+        if (!candidate.complete && seedStructurePasses(candidate, level)) {
+            auto full = seedGeometry(pm, true);
+            candidate.geometry = std::move(full.geometry);
+            candidate.complete = full.complete;
+        }
+    }
+
+    // Workers read the model; only the ordered consumer may commit a seed to it.
     void prefetchSeedGeometry(const std::vector<const TwoViewMatches*>& cand, size_t lo,
-                              size_t hi) {
+                              size_t hi, const InitLevel& level) {
+        cancel::check();
         std::vector<const TwoViewMatches*> todo;
+        std::vector<SeedGeometry> out;
+        std::vector<uint8_t> estimate;
         for (size_t i = lo; i < hi; i++) {
             const TwoViewMatches* p = cand[i];
-            std::pair<uint32_t, uint32_t> key{p->image1, p->image2};
-            if (used_seeds_.count(key) || claimed(key.first) || claimed(key.second)) continue;
-            if (seed_geom_.count(key)) continue;
+            const std::pair<uint32_t, uint32_t> key{p->image1, p->image2};
+            if ((int)p->matches.size() < level.inliers) break;
+            if (used_seeds_.count(key) || claimed(key.first) || claimed(key.second) ||
+                seedBlocked(key.first) || seedBlocked(key.second)) continue;
+            auto cached = seed_geom_.find(key);
+            if (cached != seed_geom_.end() && !seedNeedsEvaluation(*p, cached->second, level)) continue;
             todo.push_back(p);
+            estimate.push_back(cached == seed_geom_.end());
+            out.push_back(cached == seed_geom_.end() ? SeedGeometry{} : cached->second);
         }
-        if (todo.size() < 2) return;  // one pair is not worth a pool
-        std::vector<TwoViewGeometry> out(todo.size());
-        std::atomic<size_t> next{0};
-        const unsigned hc = spirula::hardware_threads();
-        const size_t want = opt_.threads > 0 ? (size_t)opt_.threads : std::max(1u, hc);
-        const size_t nt = std::min<size_t>(todo.size(), want);
-        std::vector<std::thread> pool;
-        pool.reserve(nt);
-        for (size_t t = 0; t < nt; t++)
-            pool.emplace_back([&] {
-                for (size_t i = next++; i < todo.size(); i = next++)
-                    out[i] = seedGeometry(*todo[i]);
-            });
-        for (std::thread& t : pool) t.join();
+        if (todo.size() < 2) return;
+        std::atomic<bool> failed{false};
+        std::vector<std::exception_ptr> errors(todo.size());
+        auto& pool = bacpu::Pool::get();
+        const int workers = opt_.threads > 0 ? std::min(opt_.threads, pool.size()) : pool.size();
+        pool.run((int)todo.size(), workers, [&](int i, int) {
+            if (failed || cancel::requested()) return;
+            try {
+                if (estimate[i]) out[i] = seedGeometry(*todo[i]);
+                evaluateSeed(*todo[i], out[i], level);
+            } catch (...) {
+                errors[i] = std::current_exception();
+                failed = true;
+            }
+        });
+        for (const auto& error : errors) if (error) std::rethrow_exception(error);
+        cancel::check();
         for (size_t i = 0; i < todo.size(); i++)
             seed_geom_[{todo[i]->image1, todo[i]->image2}] = std::move(out[i]);
     }
 
-    // Build the two-camera seed on one candidate pair and keep it if it clears
-    // the level's thresholds; otherwise roll the model back to empty. Split out
-    // of the candidate scan so the focal bootstrap can rebuild *the same* pair
-    // under a different focal -- comparing hypotheses on one pair is what makes
-    // its scores comparable.
+    // Focal hypotheses must rebuild the same seed pair for their scores to be comparable.
     bool trySeedPair(const TwoViewMatches& pm, double min_ang_deg, int min_inliers,
                      bool allow_forward, bool memoize) {
-        const TwoViewMatches* p = &pm;
-        const uint32_t a = p->image1, b = p->image2;
-        // Memoized (D38): relaxation levels and later seed attempts rescan
-        // the candidate list, and estimateTwoView (full two-view RANSAC) is by
-        // far its cost. The result is identical on every rescan -- cameras are
-        // pristine defaults whenever initialize() runs (resetModel precedes
-        // it), and the estimator is deterministic. The focal bootstrap passes
-        // memoize=false because it is *changing* the cameras between calls,
-        // which is exactly the assumption the cache rests on.
-        TwoViewGeometry g;
+        cancel::check();
+        const uint32_t a = pm.image1, b = pm.image2;
+        const InitLevel level{min_ang_deg, min_inliers, allow_forward};
+        // Focal bootstrapping changes intrinsics, so it cannot reuse cached geometry (D38).
         auto cached = memoize ? seed_geom_.find({a, b}) : seed_geom_.end();
-        if (cached != seed_geom_.end()) {
-            g = cached->second;
-        } else {
-            g = seedGeometry(pm);
-            if (memoize) seed_geom_[{a, b}] = g;
-        }
+        SeedGeometry candidate = cached != seed_geom_.end() ? cached->second : seedGeometry(pm);
+        evaluateSeed(pm, candidate, level);
+        if (memoize) seed_geom_[{a, b}] = candidate;
+        const TwoViewGeometry& g = candidate.geometry;
         init_tally_.candidates++;
+        if (candidate.created >= 0 &&
+            (!seedPosePasses(pm, candidate, level) || !seedStructurePasses(candidate, level)))
+            rec_.next_point3D_id = 1;
         if (!g.has_pose) { init_tally_.no_pose++; return false; }
         if (g.config != TwoViewConfig::Uncalibrated) { init_tally_.config++; return false; }
         if (g.num_inliers < min_inliers) { init_tally_.few_inliers++; return false; }
 
-        // Near-pure forward motion: the baseline is parallel to the
-        // viewing directions, points triangulate on needle-thin cones
-        // around the epipole (COLMAP init_max_forward_motion).
-        //
-        // The veto is about what the *image* covers, not about the motion:
-        // a narrow lens pointed along its own baseline sees only the pencil of
-        // rays around the epipole. A spherical camera sees the whole sphere, so
-        // the points abeam have full parallax and driving straight forward is
-        // as well conditioned as any other motion -- the cap would be measuring
-        // a degeneracy that is not there (D49).
-        double fwd;
-        {
-            Vec3 c2 = cameraCenter(g.pose).normalized();  // cam1 is at origin
-            fwd = std::max(std::fabs(c2.z),
-                           std::fabs(c2.x * g.pose.R[6] + c2.y * g.pose.R[7] +
-                                     c2.z * g.pose.R[8]));
-            init_tally_.best_forward = std::min(init_tally_.best_forward, fwd);
-            const bool spherical = camOf(a).isSpherical() && camOf(b).isSpherical();
-            if (!allow_forward && !spherical && fwd > opt_.init_max_forward_motion) {
-                init_tally_.forward++;
-                return false;
-            }
-        }
+        const double fwd = seedForwardMotion(g);
+        init_tally_.best_forward = std::min(init_tally_.best_forward, fwd);
+        if (!seedPosePasses(pm, candidate, level)) { init_tally_.forward++; return false; }
+        init_tally_.best_angle = std::max(init_tally_.best_angle, candidate.median_angle);
+        if (candidate.created < std::max(30, min_inliers / 2)) init_tally_.few_points++;
+        else if (candidate.median_angle < min_ang_deg) init_tally_.low_angle++;
+        if (!seedStructurePasses(candidate, level)) return false;
 
-        // Set up the two cameras and triangulate the inliers.
         rec_.images[a].pose = {mat3Identity(), {0, 0, 0}};
         rec_.images[a].registered = true;
         rec_.images[b].pose = g.pose;
         rec_.images[b].registered = true;
-
-        std::vector<double> angles;
-        int created = 0;
-        for (size_t k = 0; k < p->matches.size(); k++) {
-            if (!g.inlier_mask[k]) continue;
-            uint32_t fa = p->matches[k].idx1, fb = p->matches[k].idx2;
-            Vec3 X;
-            if (!triangulatePair(a, fa, b, fb, X)) continue;
-            double ang = triangulationAngle(X, cameraCenter(rec_.images[a].pose),
-                                            cameraCenter(rec_.images[b].pose));
-            angles.push_back(ang * 180.0 / M_PI);
+        triangulateSeed(pm, g, [&](uint32_t fa, uint32_t fb, const Vec3& X, double) {
             rec_.addPoint3D(X, {{a, fa}, {b, fb}});
-            created++;
+        });
+        // The seed cameras' first BA must not be overwritten by a later focal search.
+        focal_known_.insert(rec_.images[a].camera_id);
+        focal_known_.insert(rec_.images[b].camera_id);
+        if (opt_.report_progress) {
+            events::map_placed(a);
+            events::map_placed(b);
         }
-        double medAng = 0;
-        if (!angles.empty()) {
-            std::sort(angles.begin(), angles.end());
-            medAng = angles[angles.size() / 2];
-        }
-        init_tally_.best_angle = std::max(init_tally_.best_angle, medAng);
-        if (created < std::max(30, min_inliers / 2)) init_tally_.few_points++;
-        else if (medAng < min_ang_deg) init_tally_.low_angle++;
-        if (created >= std::max(30, min_inliers / 2) && medAng >= min_ang_deg) {
-            // The seed cameras are about to be refined by the first global
-            // BA; do not let a later focal search overwrite that.
-            focal_known_.insert(rec_.images[a].camera_id);
-            focal_known_.insert(rec_.images[b].camera_id);
-            // Only now: a rolled-back candidate is not progress, and the scan
-            // tries dozens. Counting each one that merely had a pose put 120 of
-            // a 120-image capture on the bar before the model existed.
-            if (opt_.report_progress) {
-                events::map_placed(a);
-                events::map_placed(b);
-            }
-            seed_pair_ = &pm;
-            seed_forward_ = fwd;
-            completeFrameOf(a);
-            completeFrameOf(b);
-            if (opt_.verbose)
-                slog::out(slog::Tag::Map, spirula::i18n::msg::sfm::map_init_pair,
-                         {(long long)a, (long long)b, (long long)created, slog::num(medAng, 1),
-                          (fwd > 0.5 ? spirula::i18n::msg::sfm::baseline_forward
-                                     : spirula::i18n::msg::sfm::baseline_sideways).get()});
-            return true;
-        }
-        // Roll back and let the caller try the next candidate.
-        rollbackInit(a, b);
-        return false;
-    }
-
-    // Candidates are tried on a reset model (resetModel precedes initialize) and
-    // touch only their two images: sweeping every image cost a 3000-frame video,
-    // which rejects every neighbour pair, 80 MB of stores per candidate.
-    void rollbackInit(uint32_t a, uint32_t b) {
-        rec_.points3D.clear();
-        rec_.next_point3D_id = 1;
-        for (uint32_t i : {a, b}) {
-            Image& im = rec_.images[i];
-            im.registered = false;
-            std::fill(im.point3D_ids.begin(), im.point3D_ids.end(), kInvalidPoint3D);
-        }
+        seed_pair_ = &pm;
+        seed_forward_ = fwd;
+        completeFrameOf(a);
+        completeFrameOf(b);
+        if (opt_.verbose)
+            slog::out(slog::Tag::Map, spirula::i18n::msg::sfm::map_init_pair,
+                     {(long long)a, (long long)b, (long long)candidate.created,
+                      slog::num(candidate.median_angle, 1),
+                      (fwd > 0.5 ? spirula::i18n::msg::sfm::baseline_forward
+                                 : spirula::i18n::msg::sfm::baseline_sideways).get()});
+        return true;
     }
 
     // ---- registration ----
@@ -4222,32 +4763,77 @@ private:
         return out;
     }
 
-    // The 2D-3D correspondences an unregistered image has to the model, one 3D
-    // point per feature: the first a sequence neighbour sees, else the first
-    // seen. `nearf`, when asked for, says which came from a neighbour.
+    // Sequence-neighbor support takes precedence over more distant views.
     void gatherCorrespondences(uint32_t img, std::vector<Vec3>& X, std::vector<Vec3>& br,
                                std::vector<uint32_t>& feat, std::vector<uint64_t>& pid,
                                std::vector<char>* nearf = nullptr) const {
+        std::vector<AssociationVote> votes;
+        std::vector<PointAssociation> associations;
+        const bool unique_before = opt_.tracks.unique_points == 1;
+        const bool inspect = opt_.tracks.association || unique_before || MapProf::enabled();
         for (uint32_t f = 0; f < feats_[img].count(); f++) {
             uint64_t chosen = kInvalidPoint3D;
             bool from_near = false;
+            votes.clear();
             for (const Correspondence& c : graph_.at(img, f)) {
                 const Image& oi = rec_.images.at(c.image_id);
                 if (!oi.registered || oi.point3D_ids[c.feature_idx] == kInvalidPoint3D) continue;
-                if (chosen == kInvalidPoint3D) chosen = oi.point3D_ids[c.feature_idx];
-                if (!seq_) break;
-                if (nearby(img, c.image_id)) {
-                    chosen = oi.point3D_ids[c.feature_idx];
-                    from_near = true;
-                    break;
+                const uint64_t candidate = oi.point3D_ids[c.feature_idx];
+                const bool nearby_support = seq_ && nearby(img, c.image_id);
+                if (chosen == kInvalidPoint3D || (nearby_support && !from_near)) {
+                    chosen = candidate;
+                    from_near = nearby_support;
                 }
+                if (inspect) votes.push_back({candidate, c.image_id,
+                                              rec_.points3D.at(candidate).track.size(), nearby_support});
+                else if (!seq_ || nearby_support) break;
             }
             if (chosen == kInvalidPoint3D) continue;
+            size_t support = 0;
+            if (inspect) {
+                const TrackAssociation association = supportedAssociation(votes);
+                if (MapProf::enabled()) {
+                    ++g_map_prof.association_features;
+                    if (association.alternatives > 1) ++g_map_prof.association_ambiguous;
+                }
+                if (opt_.tracks.association) {
+                    if (opt_.tracks.association == 2 && association.tied) {
+                        if (MapProf::enabled()) ++g_map_prof.association_deferred;
+                        continue;
+                    }
+                    if (MapProf::enabled() && chosen != association.point)
+                        ++g_map_prof.association_changed;
+                    chosen = association.point;
+                    from_near = association.nearby;
+                }
+                if (unique_before)
+                    for (size_t k = 0; k < votes.size(); ++k)
+                        if (votes[k].point == chosen &&
+                            (!k || votes[k - 1].point != chosen || votes[k - 1].image != votes[k].image))
+                            ++support;
+            }
             X.push_back(rec_.points3D.at(chosen).xyz);
             br.push_back(bearing(img, f));
             feat.push_back(f);
             pid.push_back(chosen);
             if (nearf) nearf->push_back(from_near ? 1 : 0);
+            if (unique_before) associations.push_back({chosen, f, support, from_near});
+        }
+        if (unique_before) {
+            const auto kept = uniquePointAssociations(associations);
+            if (MapProf::enabled()) g_map_prof.association_duplicates += X.size() - kept.size();
+            for (size_t k = 0; k < kept.size(); ++k) {
+                X[k] = X[kept[k]];
+                br[k] = br[kept[k]];
+                feat[k] = feat[kept[k]];
+                pid[k] = pid[kept[k]];
+                if (nearf) (*nearf)[k] = (*nearf)[kept[k]];
+            }
+            X.resize(kept.size());
+            br.resize(kept.size());
+            feat.resize(kept.size());
+            pid.resize(kept.size());
+            if (nearf) nearf->resize(kept.size());
         }
     }
 
@@ -4317,18 +4903,33 @@ private:
         return true;
     }
 
-    // Commit a pose: register, continue the tracks its inliers belong to, and
-    // report. Shared by PnP and by the rig completion.
     void commitPose(uint32_t img, const Pose& pose, const std::vector<uint32_t>& feat,
                     const std::vector<uint64_t>& pid, const std::vector<char>& inlier,
                     int num_inliers, size_t pool) {
         rec_.images[img].pose = pose;
         rec_.images[img].registered = true;
+        std::vector<char> distinct;
+        if (opt_.tracks.unique_points == 2) {
+            std::vector<double> errors(pid.size(), std::numeric_limits<double>::infinity());
+            size_t eligible = 0;
+            for (size_t k = 0; k < pid.size(); ++k) {
+                if (!inlier[k] || rec_.images[img].point3D_ids[feat[k]] != kInvalidPoint3D) continue;
+                const double error = reprojErr(img, feat[k], rec_.points3D.at(pid[k]).xyz);
+                if (std::isfinite(error) && error <= errPx(img)) { errors[k] = error; ++eligible; }
+            }
+            const auto kept = bestPointObservations(pid, errors);
+            distinct.assign(pid.size(), 0);
+            for (size_t k : kept) distinct[k] = 1;
+            if (MapProf::enabled()) g_map_prof.association_duplicates += eligible - kept.size();
+        }
         for (size_t k = 0; k < feat.size(); k++) {
-            if (!inlier[k]) continue;
+            if (!inlier[k] || (!distinct.empty() && !distinct[k])) continue;
             uint32_t f = feat[k];
             if (rec_.images[img].point3D_ids[f] != kInvalidPoint3D) continue;
             Point3D& pt = rec_.points3D[pid[k]];
+            if (opt_.tracks.unique_points &&
+                std::any_of(pt.track.begin(), pt.track.end(),
+                            [img](const TrackElement& t) { return t.image_id == img; })) continue;
             if (reprojErr(img, f, pt.xyz) > errPx(img)) continue;
             pt.track.push_back({img, f});
             rec_.images[img].point3D_ids[f] = pid[k];
@@ -4342,21 +4943,26 @@ private:
         // one point at which the model visibly grows. The colouring is a
         // callback so it runs only over the points a snapshot writes.
         if (opt_.report_progress) {
-            progress::model(rec_, false,
-                            [this](const Point3D& p, uint8_t rgb[3]) {
-                                pointColor(p, rgb);
-                            });
-            Event ev;
-            ev.kind = Event::Kind::ModelUpdated;
-            ev.stage = Stage::Map;
-            ev.registered = rec_.numRegistered();
-            ev.images = (int64_t)db_.images.size();
-            ev.points = (int64_t)rec_.points3D.size();
-            events::emit(ev);
+            publishModel(false);
             // The bar, which counts the capture and not this attempt: a seed
             // retry resets the model, so `numRegistered` falls back to nothing.
             events::map_placed(img);
         }
+    }
+
+    // The model as it stands, for whoever is watching (rate-limited unless
+    // forced, and nothing at all without --progress-dir).
+    void publishModel(bool force) {
+        if (!opt_.report_progress) return;
+        progress::model(rec_, force,
+                        [this](const Point3D& p, uint8_t rgb[3]) { pointColor(p, rgb); });
+        Event ev;
+        ev.kind = Event::Kind::ModelUpdated;
+        ev.stage = Stage::Map;
+        ev.registered = rec_.numRegistered();
+        ev.images = (int64_t)db_.images.size();
+        ev.points = (int64_t)rec_.points3D.size();
+        events::emit(ev);
     }
 
     bool registerImage(uint32_t img) {
@@ -4602,6 +5208,44 @@ private:
             }
         }
         return newly;
+    }
+
+    // Supplied poses carry each lens where its calibration has it, and a member
+    // free to move starts there, in what it may move, not at a stated zero.
+    void seedRigsFromPoses() {
+        if (!rigs_) return;
+        initRigCalib(rec_);
+        for (size_t r = 0; r < rigs_->rigs.size(); r++) {
+            const RigSpec& spec = rigs_->rigs[r];
+            RigCalib& c = rec_.rigs[r];
+            if (c.ref < 0) continue;
+            const uint32_t ref = (uint32_t)c.ref;
+            auto regd = [&](uint32_t img) {
+                if (img == kNoImage) return false;
+                auto it = rec_.images.find(img);
+                return it != rec_.images.end() && it->second.registered;
+            };
+            for (uint32_t m = 0; m < spec.members.size(); m++) {
+                const uint8_t dof = spec.members[m].dof;
+                if (m == ref || !c.established[m] || c.fixed[m] || !(dof & kRigDofTranslation)) continue;
+                std::vector<Pose> rel;
+                for (const auto& fr : spec.frames)
+                    if (regd(fr[ref]) && regd(fr[m]))
+                        rel.push_back(relativePose(rec_.images.at(fr[ref]).pose,
+                                                   rec_.images.at(fr[m]).pose));
+                Pose avg;
+                double spread = 0;
+                const bool turns = (dof & kRigDofRotation) == kRigDofRotation;
+                if ((int)rel.size() < opt_.rig_calib.min_frames ||
+                    averageRelativePoses(rel, opt_.rig_calib, avg, spread,
+                                         turns ? nullptr : &c.cam_from_rig[m].R) <
+                        opt_.rig_calib.min_frames)
+                    continue;
+                if (turns) c.cam_from_rig[m].R = avg.R;
+                for (int a = 0; a < 3; a++)
+                    if (dof & (0x08u << a)) (&c.cam_from_rig[m].t.x)[a] = (&avg.t.x)[a];
+            }
+        }
     }
 
     // Where the rig puts the whole frame, from a registered member whose
@@ -5145,7 +5789,7 @@ private:
                       const WorldRays* rays = nullptr) const {
         const Image& me = *mi.img[img];
         if (me.point3D_ids[f] != kInvalidPoint3D) return false;
-        // candidate observations: registered, feature not yet on a 3D point
+        if (opt_.tracks.ignore_two_view && graph_.isolatedPair(img, f)) return false;
         obs.clear();
         for (const Correspondence& c : graph_.at(img, f))
             if (mi.img[c.image_id]->registered &&
@@ -5170,6 +5814,7 @@ private:
         Vec3 bestX;
         double bestAng = -1;
         const Correspondence* bestC = nullptr;
+        std::vector<std::pair<double, Vec3>> hypotheses;
         for (size_t k = 0; k < obs.size(); k++) {
             const Correspondence& c = obs[k];
             const double lim = opt_.min_tri_angle_deg * M_PI / 180.0 - tol_a -
@@ -5192,10 +5837,53 @@ private:
             double ang = triangulationAngle(X, cameraCenter(me.pose),
                                             cameraCenter(mi.img[c.image_id]->pose));
             if (ang > bestAng) { bestAng = ang; bestX = X; bestC = &c; }
+            if (opt_.tracks.refine_points) {
+                hypotheses.emplace_back(ang, X);
+                std::sort(hypotheses.begin(), hypotheses.end(), [](const auto& a, const auto& b) {
+                    return a.first > b.first;
+                });
+                if (hypotheses.size() > 4) hypotheses.resize(4);
+            }
         }
         if (!bestC) return false;
 
-        // Build the track: this obs + every candidate that reprojects well.
+        if (opt_.tracks.refine_points) {
+            auto bestObservations = [&](const Vec3& x) {
+                std::map<uint32_t, std::pair<double, size_t>> chosen;
+                for (size_t k = 0; k < obs.size(); ++k) {
+                    const auto& c = obs[k];
+                    const double limit = err_scale * opt_.max_reproj_error * mi.pixel_scale[c.image_id];
+                    const double error = reprojErrAt(mi, c.image_id, c.feature_idx, x, bearingOf(k)) / limit;
+                    auto it = chosen.find(c.image_id);
+                    if (it == chosen.end() || error < it->second.first)
+                        chosen[c.image_id] = {error, k};
+                }
+                return chosen;
+            };
+            double best_cost = std::numeric_limits<double>::infinity();
+            for (const auto& candidate : hypotheses) {
+                double cost = 0;
+                for (const auto& entry : bestObservations(candidate.second)) {
+                    const double r = entry.second.first;
+                    cost += std::min(1.0, r * r);
+                }
+                if (cost < best_cost) { best_cost = cost; bestX = candidate.second; }
+            }
+            std::vector<PointObservation> observations;
+            observations.push_back({poseToP(me.pose), bf,
+                                    mi.cam[img]->errRad(err_scale * opt_.max_reproj_error)});
+            for (const auto& entry : bestObservations(bestX)) {
+                if (entry.second.first > 1) continue;
+                const size_t k = entry.second.second;
+                const auto& c = obs[k];
+                observations.push_back({poseToP(mi.img[c.image_id]->pose), bearingOf(k),
+                                        mi.cam[c.image_id]->errRad(err_scale * opt_.max_reproj_error)});
+            }
+            bestX = refineTriangulatedPoint(bestX, observations);
+            if (reprojErrAt(mi, img, f, bestX, bf) >
+                err_scale * opt_.max_reproj_error * mi.pixel_scale[img]) return false;
+        }
+
         std::vector<TrackElement>& track = out.track;
         track.clear();
         track.push_back({img, f});
@@ -5208,8 +5896,11 @@ private:
         if (track.size() < 2) return false;
         // Guard against two features from the same image on one track.
         std::sort(track.begin(), track.end(),
-                  [](const TrackElement& a, const TrackElement& b) {
-                      return a.image_id < b.image_id;
+                  [&](const TrackElement& a, const TrackElement& b) {
+                      if (a.image_id != b.image_id) return a.image_id < b.image_id;
+                      if (!opt_.tracks.refine_points) return false;
+                      return reprojErrAt(mi, a.image_id, a.point2D_idx, bestX) <
+                             reprojErrAt(mi, b.image_id, b.point2D_idx, bestX);
                   });
         track.erase(std::unique(track.begin(), track.end(),
                                 [](const TrackElement& a, const TrackElement& b) {
@@ -5217,6 +5908,13 @@ private:
                                 }),
                     track.end());
         if (track.size() < 2) return false;
+        if (opt_.tracks.refine_points) {
+            double angle = 0;
+            for (const auto& e : track)
+                angle = std::max(angle, triangulationAngle(bestX, cameraCenter(me.pose),
+                                                           cameraCenter(mi.img[e.image_id]->pose)));
+            if (angle < opt_.min_tri_angle_deg * M_PI / 180.0) return false;
+        }
         out.X = bestX;
         out.f = f;
         return true;
@@ -5264,21 +5962,15 @@ private:
 
     void commitNewTrack(const NewTrack& t) {
         rec_.addPoint3D(t.X, t.track);
+        if (MapProf::enabled()) g_map_prof.track_created += t.track.size();
         // Each element joins a point. Completion's direct track edits leave these
         // counts behind -- harmless: nothing ranks before rebuildScores().
         for (const TrackElement& e : t.track) attachObservation(e.image_id, e.point2D_idx);
     }
 
 
-    // ---- global refinement: BA + filtering + image de-registration ----
-    //
-    // COLMAP's IterativeGlobalRefinement in miniature: bundle-adjust, filter,
-    // and repeat while the model keeps changing, then de-register images the
-    // filtering hollowed out. De-registration is the mapper's undo: a
-    // registration that passed its PnP gates but stopped agreeing with the
-    // refined model exits (and may re-register later, better) instead of
-    // staying and bending everything around it (D36).
-    void globalRefine(bool final_pass) {
+    // Completion uses a stricter threshold than filtering to avoid observation churn.
+    void globalRefine(bool final_pass, bool fixed_rotation_stage = false) {
         std::unordered_set<uint64_t> welded;
         welded.swap(welded_);
         if (rec_.numRegistered() < 2 || rec_.points3D.size() < 10) return;
@@ -5288,15 +5980,14 @@ private:
         for (int i = 0; i < rounds; i++) {
             refine_rounds_ = i + 1;
             const bool weld_round = i == 0 && !welded.empty();
-            // Observations shredded by the previous round's filtering (or
-            // never triangulated because the poses were still rough) get a
-            // second chance against the refined geometry -- COLMAP's
-            // Retriangulate + CompleteTracks. Without it refinement can only
-            // ever LOSE observations, and on sparse match graphs the model
-            // starves right after bootstrap (D36).
-            if (i > 0 && opt_.retri_scale > 0 && !final_.no_retri) {
+            const bool complete_first = opt_.tracks.completion == 2 ||
+                                        (opt_.tracks.completion == 1 && final_pass) ||
+                                        (opt_.tracks.completion == 3 && final_pass &&
+                                         rec_.numRegistered() >= (uint32_t)std::max(3, opt_.min_model_size));
+            size_t track_changes = 0;
+            if ((i > 0 || complete_first) && opt_.retri_scale > 0 && !final_.no_retri) {
                 ProfTimer pt(g_map_prof.retri);
-                completeAndRetriangulate();
+                track_changes = completeAndRetriangulate();
             }
             size_t before = countObservations();
             BundleOptions bo;
@@ -5310,24 +6001,11 @@ private:
             bo.refine_principal_point = opt_.refine_principal_point || final_.pp;
             bo.refine_extra_params = opt_.refine_extra_params || final_.extra;
             bo.pp_min_images = opt_.pp_min_images;
-            // Convergence-adaptive iterations (D38): the first round of a
-            // growth refine runs to a loose tolerance -- most refines stop
-            // there because the model barely changed. A round beyond the
-            // first only happens when the previous one moved >ba_refine_change
-            // of the observations (retriangulation just rebuilt structure, or
-            // filtering shredded it), and those rounds run to the solver's
-            // full tolerance: the filters that follow are about to make
-            // kill/keep decisions against this geometry, and judging them
-            // against a half-converged model is what cost a dataset
-            // its tail under D37's fixed cap. Final passes are always tight.
-            //
-            // The scalar follows the *tolerance*, not the pass: fp32 belongs
-            // exactly where the stopping threshold is one it can reach. A round
-            // past the first runs to the solver's full tolerance even in a
-            // growth refine, and asking fp32 for that means the LM loop spends
-            // its whole iteration budget on a threshold below its noise floor.
-            // Measured on a 1194-image capture, getting this pairing wrong took
-            // the finishing passes from 48 s to 260 s.
+            bo.lens_prior = final_.lens_prior;
+            bo.lens_prior_cpu_reported = &lens_prior_cpu_reported_;
+            bo.held_cameras = final_.held.empty() ? &opt_.held_cameras : &final_.held;
+            // Precision follows tolerance: fp32 cannot reach the tight stopping threshold.
+            // Mismatching them took finishing passes from 48 s to 260 s on 1194 images (D38).
             const bool loose = !tight && i == 0 && opt_.ba_growth_rtol > 0;
             if (loose) {
                 bo.rtol = opt_.ba_growth_rtol;
@@ -5339,7 +6017,12 @@ private:
             bo.over_budget_throws = ba_over_budget_throws_;
             bo.rigs = rigs_;
             bo.use_rigs = !final_.no_rig;
-            bo.refine_rigs = opt_.refine_rigs && rigRefineDue(tight && i == 0);
+            // Seeding refines rigs in every solve: a baseline held is a ruler, and
+            // one frozen part-way to its 30 mm shrank a model 13 %. A loose solve
+            // moves the rotation only -- one threw a baseline 35 cm the wrong way.
+            const bool rigs_due = rigRefineDue(tight && i == 0);
+            bo.refine_rigs = opt_.refine_rigs && (rigs_due || seeding_);
+            if (seeding_ && loose) bo.rig_dof = kRigDofRotation;
             if (rigs_ && !final_.no_rig) calibrateRigs(rec_);
             PosePriors pf;
             if (priors_) {
@@ -5357,17 +6040,17 @@ private:
                         bo.metres_per_unit = std::sqrt(A[0] * A[0] + A[3] * A[3] + A[6] * A[6]);
                 }
             }
+            if (fixed_rotation_stage) {
+                BundleOptions fixed = bo;
+                fixed.fix_rotations = true;
+                runGlobalBA(rec_, fixed);
+            }
             double cost = runGlobalBA(rec_, bo);
             if (rigs_ && !final_.no_rig) snapRigFrames();
+            if (seeding_) publishModel(false);
             ProfTimer pt(g_map_prof.filter);
-            // Runs after every mapping BA, and it is load-bearing: without it
-            // a capture whose distortion terms drift lands in a self-consistent
-            // pancake it cannot climb out of. Measured on an 811-image object
-            // capture, disabling it took AUC@10 from 84.3 to 0.0 and the focal
-            // to 25219 from a 2813 default. It was once disabled as breaking
-            // internet image collections; on the only such collection here
-            // (1363 images, one camera each) it is the other way round --
-            // AUC@10 83.2 with, 68.7 without.
+            // Unbounded distortion can flatten a model while keeping residuals low.
+            // Disabling sanitization took AUC@10 from 84.3 to 0.0 on an 811-image capture.
             if (!final_.no_sanitize) sanitizeCameras();
             int removedObs = 0, removedPts = 0;
             filterPoints(removedObs, removedPts, weld_round ? &welded : nullptr);
@@ -5378,7 +6061,14 @@ private:
                          {cost_s, (long long)removedObs, (long long)removedPts,
                           (long long)rec_.points3D.size()});
             }
-            const bool converged = !before || (double)removedObs / (double)before <=
+            if (MapProf::enabled()) {
+                g_map_prof.track_removed += removedObs;
+                slog::diag(slog::Tag::Map,
+                           "[tracks] refine final %d round %d observations %zu changed %zu removed %d",
+                           final_pass, i + 1, before, track_changes, removedObs);
+            }
+            const size_t changed = removedObs + (complete_first ? track_changes : 0);
+            const bool converged = !before || (double)changed / (double)before <=
                                                    opt_.ba_refine_change;
             if (converged && refine_rounds_ >= std::max(1, final_.min_rounds)) break;
         }
@@ -5394,45 +6084,58 @@ private:
         if (rigs_ && !final_.no_rig) completeRigFrames();
     }
 
-    // Fuse two 3D points that a correspondence says are the same feature
-    // (COLMAP's IncrementalTriangulator::MergeTracks). Track *creation* only
-    // ever gathers features that are still free, so a point triangulated from
-    // images A,B and one triangulated from C,D stay separate for good once the
-    // pose that connects them arrives -- every later pass sees both features
-    // already assigned and leaves them alone. Fusing them is what turns a
-    // revisit into a loop closure: one long track constrains the two ends of
-    // the loop against each other, two short ones constrain nothing.
-    //
-    // A merge is accepted only if *every* element of the union reprojects
-    // within `err` of the track-length-weighted average position -- the same
-    // all-inliers rule COLMAP uses -- if the union keeps at most one
-    // observation per image, the invariant the rest of the mapper relies on,
-    // and if it still subtends the minimum triangulation angle (D54).
+    // A correspondence permits fusion only when the entire union still fits. Each
+    // point's walk and checks run on every core against the pass's starting state;
+    // the serial commit reuses them while neither point has fused since.
     size_t mergeTracks(const ModelIndex& mi, double err_scale) {
         const double err = err_scale * opt_.max_reproj_error;
         size_t merged = 0;
-        std::vector<uint64_t> ids;
-        ids.reserve(rec_.points3D.size());
-        for (const auto& kv : rec_.points3D) ids.push_back(kv.first);
-        // Pairs already judged, so a pair reached from both of its ends costs
-        // one test rather than two. Keyed by the two ids packed into one word:
-        // this set takes a lookup per (observation, correspondence) over the
-        // whole model, which is millions per pass, and a tree node each was
-        // most of the cost. Point ids are handed out one per triangulation, so
-        // the 32-bit halves are not a practical limit.
-        std::unordered_set<uint64_t> tried;
-        tried.reserve(4 * rec_.points3D.size());
-        std::vector<uint8_t> on_track(db_.images.size(), 0);
+        std::vector<std::pair<uint64_t, Point3D*>> pts;
+        pts.reserve(rec_.points3D.size());
+        for (auto& kv : rec_.points3D) pts.emplace_back(kv.first, &kv.second);
         std::vector<Vec3> centers(db_.images.size());
         for (uint32_t i = 0; i < db_.images.size(); i++)
             if (mi.img[i] && mi.img[i]->registered) centers[i] = cameraCenter(mi.img[i]->pose);
-        for (uint64_t pid : ids) {
-            // The loop below may absorb a point into another and erase it, so
-            // the id is re-checked and the walk restarted from the survivor.
-            for (int hop = 0; hop < 8; hop++) {
+
+        constexpr size_t kBlock = 256;
+        fusion_blocks_.resize((pts.size() + kBlock - 1) / kBlock);
+        fusion_span_.resize(pts.size());
+        {
+            ProfTimer pt(g_map_prof.merge_propose);
+            parallelFor(pts.size(), kBlock, [&](size_t lo, size_t hi, std::vector<uint8_t>& on_track) {
+                std::vector<FusionCandidate>& out = fusion_blocks_[lo / kBlock];
+                out.clear();
+                for (size_t i = lo; i < hi; i++) {
+                    const size_t first = out.size();
+                    proposeFusions(mi, pts[i].first, *pts[i].second, err, on_track, centers, out);
+                    fusion_span_[i] = {first, out.size()};
+                }
+            });
+        }
+        // Point IDs occupy 32-bit halves; duplicate graph paths must not repeat a merge test.
+        fusion_tried_.clear();
+        KeySet& tried = fusion_tried_;
+        std::vector<uint8_t> on_track(db_.images.size(), 0);
+        fusion_dirty_.clear();
+        fusion_replay_ = true;
+        for (size_t i = 0; i < pts.size(); i++) {
+            const uint64_t pid = pts[i].first;
+            int hop = 0;
+            if (fusion_replay_ && !fusion_dirty_.contains(pid)) {
+                const FusionCandidate* block = fusion_blocks_[i / kBlock].data();
+                const size_t absorbed = replayFusions(mi, pid, *pts[i].second, err, tried, on_track,
+                                                      centers, block + fusion_span_[i].first,
+                                                      block + fusion_span_[i].second);
+                if (!absorbed) continue;
+                merged += absorbed;
+                hop = 1;
+            }
+            // A fusion may erase this point into another, so the id is re-checked
+            // and the walk restarted from the survivor.
+            for (; hop < 8; hop++) {
                 auto pit = rec_.points3D.find(pid);
                 if (pit == rec_.points3D.end()) break;
-                uint64_t absorbed = mergeOne(mi, pit->first, err, tried, on_track, centers);
+                const size_t absorbed = mergeOne(mi, pid, err, tried, on_track, centers);
                 if (!absorbed) break;
                 merged += absorbed;
             }
@@ -5440,72 +6143,220 @@ private:
         return merged;
     }
 
-    // One merge attempt over every correspondence of `pid`'s track; returns the
-    // number of observations absorbed (0 if nothing merged).
-    // Observations a merged track may reach; see the note in mergeOne.
-    static constexpr size_t kMergeMaxTrack = 20;
+    static constexpr size_t kSeamMergeMaxTrack = 20;
+
+    // Insert-only open-addressing set of 64-bit keys. A fusion pass inserts ~1.5M
+    // keys; std::unordered_set's node per insert cost 0.4 s of that, this ~0.03 s.
+    class KeySet {
+    public:
+        void clear() {
+            std::fill(slots_.begin(), slots_.end(), kEmpty);
+            n_ = 0;
+            has_empty_ = false;
+        }
+        bool contains(uint64_t k) const {
+            if (k == kEmpty) return has_empty_;
+            if (slots_.empty()) return false;
+            const size_t m = slots_.size() - 1;
+            for (size_t i = slot(k, m);; i = (i + 1) & m)
+                if (slots_[i] == k) return true;
+                else if (slots_[i] == kEmpty) return false;
+        }
+        // True if `k` was not present.
+        bool insert(uint64_t k) {
+            if (k == kEmpty) return !std::exchange(has_empty_, true);
+            if (2 * (n_ + 1) > slots_.size()) grow();
+            const size_t m = slots_.size() - 1;
+            size_t i = slot(k, m);
+            for (; slots_[i] != kEmpty; i = (i + 1) & m)
+                if (slots_[i] == k) return false;
+            slots_[i] = k;
+            n_++;
+            return true;
+        }
+
+    private:
+        static constexpr uint64_t kEmpty = ~0ull;
+        static size_t slot(uint64_t k, size_t m) { return (size_t)((k * 0x9E3779B97F4A7C15ull) >> 20) & m; }
+        void grow() {
+            std::vector<uint64_t> old(std::max<size_t>(1u << 16, 2 * slots_.size()), kEmpty);
+            old.swap(slots_);
+            n_ = 0;
+            for (uint64_t k : old)
+                if (k != kEmpty) insert(k);
+        }
+        std::vector<uint64_t> slots_;
+        size_t n_ = 0;
+        bool has_empty_ = false;
+    };
+
+    // kUnknown: not checked ahead, as the serial pass meets that pair from the
+    // lower id's side first. kMissing: the id names no point.
+    enum class Fusion : uint8_t { kAccept, kCap, kClash, kError, kAngle, kUnknown, kMissing };
+
+    // A point's walk reaches `q` first at track element `ti`, correspondence `ci`.
+    struct FusionCandidate {
+        uint64_t qid;
+        const Point3D* q;
+        uint32_t ti, ci;
+        Fusion verdict;
+        Vec3 x;
+    };
+
+    static void countFusion(Fusion v) {
+        if (!MapProf::enabled()) return;
+        if (v == Fusion::kCap) ++g_map_prof.fusion_cap;
+        else if (v == Fusion::kClash) ++g_map_prof.fusion_clash;
+        else if (v == Fusion::kError) ++g_map_prof.fusion_error;
+        else if (v == Fusion::kAngle) ++g_map_prof.fusion_angle;
+    }
+
+    // Reads only the two points and the poses, so a verdict computed on another
+    // thread holds while neither point changes. `x` is the fused position on accept.
+    Fusion fusionVerdict(const ModelIndex& mi, const Point3D& pt, const Point3D& q, double err,
+                         std::vector<uint8_t>& on_track, const std::vector<Vec3>& centers,
+                         Vec3& x) const {
+        // Dense Schur work grows quadratically with track length; PCG does not form it.
+        if (!opt_.tracks.allowsMerge(pt.track.size(), q.track.size())) return Fusion::kCap;
+        // One observation per image, or the union is not a track.
+        bool clash = false;
+        for (const TrackElement& a : pt.track) on_track[a.image_id] = 1;
+        for (const TrackElement& b : q.track)
+            if (on_track[b.image_id]) { clash = true; break; }
+        for (const TrackElement& a : pt.track) on_track[a.image_id] = 0;
+        if (clash) return Fusion::kClash;
+
+        const double wa = (double)pt.track.size(), wb = (double)q.track.size();
+        x = (pt.xyz * wa + q.xyz * wb) * (1.0 / (wa + wb));
+        if (opt_.tracks.refine_fusion) {
+            std::vector<PointObservation> observations;
+            observations.reserve(pt.track.size() + q.track.size());
+            for (const auto* track : {&pt.track, &q.track})
+                for (const auto& el : *track)
+                    observations.push_back({poseToP(mi.img[el.image_id]->pose),
+                        mi.cam[el.image_id]->bearing(kp(el.image_id, el.point2D_idx)),
+                        mi.cam[el.image_id]->errRad(err)});
+            x = refineTriangulatedPoint(x, observations);
+        }
+        for (const std::vector<TrackElement>* tr : {&pt.track, &q.track})
+            for (const TrackElement& el : *tr)
+                if (reprojErrAt(mi, el.image_id, el.point2D_idx, x) >
+                    err * mi.pixel_scale[el.image_id])
+                    return Fusion::kError;
+        // A union with no parallax would be filtered and rebuilt on the next round.
+        if (!wellTriangulated(pt.track, q.track, x, centers)) return Fusion::kAngle;
+        return Fusion::kAccept;
+    }
+
+    size_t fuse(const ModelIndex& mi, uint64_t pid, Point3D& pt,
+                std::map<uint64_t, Point3D>::iterator qit, const Vec3& x) {
+        ProfTimer t(g_map_prof.merge_commit);
+        const size_t absorbed = qit->second.track.size();
+        pt.xyz = x;
+        // Whoever owned a rewritten feature is marked too: a seed can leave a
+        // feature on two tracks, and walks reaching it must not trust a proposal.
+        for (const TrackElement& el : qit->second.track) {
+            uint64_t& owner = mi.img[el.image_id]->point3D_ids[el.point2D_idx];
+            if (owner == kInvalidPoint3D) fusion_replay_ = false;
+            else fusion_dirty_.insert(owner);
+            owner = pid;
+            pt.track.push_back(el);
+        }
+        fusion_dirty_.insert(pid);
+        fusion_dirty_.insert(qit->first);
+        rec_.points3D.erase(qit);
+        return absorbed;
+    }
+
+    // mergeOne's walk and checks without the shared `tried` set: each partner once,
+    // in first-reached order, up to the first accepted one. Appends to `out`.
+    void proposeFusions(const ModelIndex& mi, uint64_t pid, const Point3D& pt, double err,
+                        std::vector<uint8_t>& on_track, const std::vector<Vec3>& centers,
+                        std::vector<FusionCandidate>& out) const {
+        const size_t first = out.size();
+        for (uint32_t ti = 0; ti < pt.track.size(); ti++) {
+            const TrackElement e = pt.track[ti];
+            uint32_t ci = 0;
+            for (const Correspondence& c : graph_.at(e.image_id, e.point2D_idx)) {
+                const uint32_t at = ci++;
+                const Image* oi = mi.img[c.image_id];
+                if (!oi || !oi->registered) continue;
+                const uint64_t qid = oi->point3D_ids[c.feature_idx];
+                if (qid == kInvalidPoint3D || qid == pid) continue;
+                bool seen = false;  // ponytail: linear; a hash set if partners per point reach hundreds
+                for (size_t k = first; k < out.size() && !seen; k++) seen = out[k].qid == qid;
+                if (seen) continue;
+                FusionCandidate f{qid, nullptr, ti, at, Fusion::kMissing, {}};
+                auto qit = rec_.points3D.find(qid);
+                if (qit != rec_.points3D.end()) {
+                    f.q = &qit->second;
+                    f.verdict = qid > pid ? fusionVerdict(mi, pt, *f.q, err, on_track, centers, f.x)
+                                          : Fusion::kUnknown;
+                }
+                out.push_back(f);
+                if (f.verdict == Fusion::kAccept) return;
+            }
+        }
+    }
+
+    // mergeOne for a point no fusion has touched this pass, from its proposals.
+    // Until the walk reaches a touched partner, it meets exactly the proposals'
+    // partners in their order; from there it continues live.
+    size_t replayFusions(const ModelIndex& mi, uint64_t pid, Point3D& pt, double err,
+                         KeySet& tried, std::vector<uint8_t>& on_track,
+                         const std::vector<Vec3>& centers, const FusionCandidate* f,
+                         const FusionCandidate* end) {
+        for (; f != end; f++) {
+            if (fusion_dirty_.contains(f->qid))
+                return mergeOne(mi, pid, err, tried, on_track, centers, f->ti, f->ci);
+            const uint64_t lo = std::min(pid, f->qid), hi = std::max(pid, f->qid);
+            if (!tried.insert((lo << 32) ^ hi)) {
+                // The proposals stop at an accept; the serial walk goes on past a skipped one.
+                if (f->verdict == Fusion::kAccept)
+                    return mergeOne(mi, pid, err, tried, on_track, centers, f->ti, f->ci + 1);
+                continue;
+            }
+            if (f->verdict == Fusion::kMissing) continue;
+            Fusion v = f->verdict;
+            Vec3 x = f->x;
+            if (v == Fusion::kUnknown) {
+                ProfTimer t(g_map_prof.merge_check);
+                v = fusionVerdict(mi, pt, *f->q, err, on_track, centers, x);
+            }
+            countFusion(v);
+            if (v == Fusion::kAccept) return fuse(mi, pid, pt, rec_.points3D.find(f->qid), x);
+        }
+        return 0;
+    }
 
     size_t mergeOne(const ModelIndex& mi, uint64_t pid, double err,
-                    std::unordered_set<uint64_t>& tried, std::vector<uint8_t>& on_track,
-                    const std::vector<Vec3>& centers) {
+                    KeySet& tried, std::vector<uint8_t>& on_track,
+                    const std::vector<Vec3>& centers, size_t ti0 = 0, size_t ci0 = 0) {
         Point3D& pt = rec_.points3D.at(pid);
-        for (size_t ti = 0; ti < pt.track.size(); ti++) {
+        for (size_t ti = ti0; ti < pt.track.size(); ti++) {
             const TrackElement e = pt.track[ti];
+            size_t skip = ti == ti0 ? ci0 : 0;
             for (const Correspondence& c : graph_.at(e.image_id, e.point2D_idx)) {
+                if (skip) {
+                    skip--;
+                    continue;
+                }
                 const Image* oi = mi.img[c.image_id];
                 if (!oi || !oi->registered) continue;
                 const uint64_t qid = oi->point3D_ids[c.feature_idx];
                 if (qid == kInvalidPoint3D || qid == pid) continue;
                 const uint64_t lo = std::min(pid, qid), hi = std::max(pid, qid);
-                if (!tried.insert((lo << 32) ^ hi).second) continue;
+                if (!tried.insert((lo << 32) ^ hi)) continue;
                 auto qit = rec_.points3D.find(qid);
                 if (qit == rec_.points3D.end()) continue;
-                Point3D& q = qit->second;
-
-                // The reduced camera system the solver builds has an entry per
-                // image *pair* on a track, so a track of length t costs
-                // t(t+1)/2 -- fusing two length-10 tracks into one costs three
-                // times what the two cost apart, for a twentieth observation
-                // that constrains a point nineteen views already pin down. On a
-                // 1194-image fisheye capture, unbounded fusion took the mean
-                // track from 3.5 to 7.2 observations and the bundle adjustment
-                // from 0.03 to 0.36 seconds per iteration.
-                if (pt.track.size() + q.track.size() > kMergeMaxTrack) continue;
-                // One observation per image, or the union is not a track.
-                bool clash = false;
-                for (const TrackElement& a : pt.track) on_track[a.image_id] = 1;
-                for (const TrackElement& b : q.track)
-                    if (on_track[b.image_id]) { clash = true; break; }
-                for (const TrackElement& a : pt.track) on_track[a.image_id] = 0;
-                if (clash) continue;
-
-                const double wa = (double)pt.track.size(), wb = (double)q.track.size();
-                const Vec3 x = (pt.xyz * wa + q.xyz * wb) * (1.0 / (wa + wb));
-                bool ok = true;
-                for (const std::vector<TrackElement>* tr : {&pt.track, &q.track}) {
-                    for (const TrackElement& el : *tr)
-                        if (reprojErrAt(mi, el.image_id, el.point2D_idx, x) >
-                            err * mi.pixel_scale[el.image_id]) { ok = false; break; }
-                    if (!ok) break;
+                Vec3 x;
+                Fusion v;
+                {
+                    ProfTimer t(g_map_prof.merge_check);
+                    v = fusionVerdict(mi, pt, qit->second, err, on_track, centers, x);
                 }
-                if (!ok) continue;
-                // The union must still be a triangulation. Without this a merge
-                // can produce a point whose views all sit on one line -- every
-                // observation reprojects, so the test above passes -- and the
-                // very next filterPoints kills it for lost parallax. The two
-                // halves are then retriangulated and merged again on the next
-                // round: churn that costs a bundle adjustment each time and
-                // ends where it started.
-                if (!wellTriangulated(pt.track, q.track, x, centers)) continue;
-
-                const size_t absorbed = q.track.size();
-                pt.xyz = x;
-                for (const TrackElement& el : q.track) {
-                    mi.img[el.image_id]->point3D_ids[el.point2D_idx] = pid;
-                    pt.track.push_back(el);
-                }
-                rec_.points3D.erase(qit);
-                return absorbed;
+                countFusion(v);
+                if (v == Fusion::kAccept) return fuse(mi, pid, pt, qit, x);
             }
         }
         return 0;
@@ -5535,17 +6386,10 @@ private:
         return false;
     }
 
-    // Extend existing tracks to unassigned features that reproject well
-    // (transitively: added elements are sources for further completion), then
-    // re-run triangulation for every registered image so features whose
-    // earlier points were filtered can rebuild them from the refined poses, and
-    // finally fuse the tracks that turn out to be the same point.
-    //
-    // Everything re-added must clear a *stricter* bar (0.75x) than the filter
-    // kills at: without the hysteresis, junk in the borderline band churns --
-    // filtered at >4 px, immediately re-created at <=4 px -- and every BA
-    // round drags the poses toward it again (D36).
-    void completeAndRetriangulate() {
+    // Hysteresis keeps borderline observations from being removed and recreated each round.
+    size_t completeAndRetriangulate() {
+        const size_t before = countObservations();
+        size_t completed = 0, merged = 0;
         const double err = opt_.retri_scale * opt_.max_reproj_error;  // x pixel_scale below
         ModelIndex mi = indexModel();
         std::vector<std::pair<uint64_t, Point3D*>> pts;
@@ -5574,6 +6418,7 @@ private:
             for (const TrackElement& e : clash ? redo : added[i]) {
                 pt.track.push_back(e);
                 mi.img[e.image_id]->point3D_ids[e.point2D_idx] = pts[i].first;
+                ++completed;
             }
         }
 
@@ -5595,8 +6440,11 @@ private:
             commitCollected(mi, imgs[i], made[i], opt_.retri_scale);
         if (opt_.merge_tracks) {
             ProfTimer pt(g_map_prof.merge);
-            g_map_prof.n_merged += mergeTracks(mi, opt_.retri_scale);
+            merged = mergeTracks(mi, opt_.retri_scale);
+            g_map_prof.n_merged += merged;
         }
+        if (MapProf::enabled()) g_map_prof.track_completed += completed;
+        return countObservations() - before + merged;
     }
 
     // The observations track completion adds to `pt`: every correspondence of
@@ -5778,6 +6626,9 @@ private:
     // them, and de-registration proceeds from evidence (D36).
     void sanitizeCameras() {
         for (auto& kv : rec_.cameras) {
+            // A held lens never moved, and a given one may start far out: a
+            // maker's rational model runs k1 -6, k2 13.6 (a DJI M4E's).
+            if (opt_.held_cameras.count(kv.first)) continue;
             Camera& c = kv.second;
             const Camera& d = default_cams_.at(kv.first);
             int fixed = 0;
@@ -5788,9 +6639,10 @@ private:
             }
             // FullOpenCV's k4..k6 are the rational denominator, but in the same
             // normalized-radius units as k1..k3, so one threshold covers both.
-            for (double* k : {&c.k1, &c.k2, &c.k3, &c.k4, &c.k5, &c.k6, &c.p1, &c.p2,
-                              &c.sx1, &c.sy1})
-                if (std::fabs(*k) > opt_.max_extra_param) { *k = 0; fixed++; }
+            // Measured from the start, which is zero unless a lens was given.
+            for (double Camera::*k : {&Camera::k1, &Camera::k2, &Camera::k3, &Camera::k4, &Camera::k5,
+                                      &Camera::k6, &Camera::p1, &Camera::p2, &Camera::sx1, &Camera::sy1})
+                if (std::fabs(c.*k - d.*k) > opt_.max_extra_param) { c.*k = d.*k; fixed++; }
             // The mapper never has evidence to move the principal point far
             // from the center (COLMAP does not refine it at all during
             // mapping); a large excursion is BA absorbing something else.
@@ -5800,6 +6652,22 @@ private:
                 slog::out(slog::Tag::Map, spirula::i18n::msg::sfm::map_runaway_params,
                          {(long long)kv.first, (long long)fixed});
         }
+    }
+
+    // A seeded frame the prior source still ties to a registered neighbour: its
+    // pose stands on that tie, so it need not see a point to stay.
+    bool heldByPriors(const std::vector<uint32_t>& frame) const {
+        if (!priors_ || held_.empty()) return false;
+        for (uint32_t img : frame) {
+            if (!held_[img] || !priors_->holds(img)) continue;
+            for (uint32_t n : priors_->neighbours(img)) {
+                auto it = rec_.images.find(n);
+                if (it != rec_.images.end() && it->second.registered &&
+                    std::find(frame.begin(), frame.end(), n) == frame.end())
+                    return true;
+            }
+        }
+        return false;
     }
 
     // COLMAP's FilterImages, minus the bogus-camera criterion (cameras are
@@ -5818,7 +6686,7 @@ private:
                 seen.insert(j);
                 points += rec_.images.at(j).numPoint3D();
             }
-            if ((int)points < opt_.min_image_points)
+            if ((int)points < opt_.min_image_points && !heldByPriors(frame))
                 drop.insert(drop.end(), frame.begin(), frame.end());
         }
         for (uint32_t id : drop) deregisterImage(id);
@@ -5828,7 +6696,7 @@ private:
 
     // Give every registered image its own camera, copied from the group it was
     // in. Returns how many were made; 0 when the images already have one each.
-    size_t splitCamerasPerImage() {
+    size_t splitCamerasPerImage(PerImageLensPrior& lens_prior) {
         std::set<uint32_t> used;
         size_t registered = 0;
         uint32_t next = 0;
@@ -5846,10 +6714,41 @@ private:
             c.id = ++next;
             rec_.cameras[c.id] = c;
             default_cams_[c.id] = c;
+            lens_prior.record(kv.second.camera_id, c);
             kv.second.camera_id = c.id;
             made++;
         }
         return made;
+    }
+
+    // adopt() puts a model on this run's camera groups, merging per-image cameras.
+    // Restore them. False, changing nothing, unless every image had its own camera,
+    // the groups shared some, and no group already uses one of the model's ids.
+    bool keepPerImageCameras(const Reconstruction& m) {
+        std::set<uint32_t> own, groups;
+        size_t registered = 0;
+        for (const auto& kv : m.images) {
+            if (!kv.second.registered || !rec_.images.count(kv.first)) continue;
+            const uint32_t cid = kv.second.camera_id;
+            if (!m.cameras.count(cid) || rec_.cameras.count(cid)) return false;
+            own.insert(cid);
+            groups.insert(rec_.images.at(kv.first).camera_id);
+            registered++;
+        }
+        if (own.size() < registered || groups.size() >= registered) return false;
+        for (const auto& kv : m.images) {
+            if (!kv.second.registered || !rec_.images.count(kv.first)) continue;
+            Image& im = rec_.images.at(kv.first);
+            const Camera& group = rec_.cameras.at(im.camera_id);
+            Camera c = m.cameras.at(kv.second.camera_id);
+            c.id = kv.second.camera_id;
+            c.width = group.width;
+            c.height = group.height;
+            c.pixel_scale = group.pixel_scale;
+            rec_.cameras[c.id] = c;
+            im.camera_id = c.id;
+        }
+        return true;
     }
 
     // A camera whose registered images all went away starts over from the
@@ -5881,6 +6780,8 @@ private:
         bool extra = false;        // the distortion coefficients (D72)
         bool no_sanitize = false;  // per-image intrinsics: no group to clamp to (D73)
         bool no_rig = false;       // every image on its own pose (releaseRigs)
+        const PerImageLensPrior* lens_prior = nullptr;
+        std::set<uint32_t> held;   // cameras BA keeps fixed; empty = opt_.held_cameras
         // weldSeams: min_rounds keeps globalRefine's own cap from exiting before round 2 has
         // run (a fuse-only round rarely converges by itself, leaving a large kink half-pulled).
         // no_retri keeps that round from reintroducing the retriangulation the weld dropped.
@@ -5888,6 +6789,7 @@ private:
         bool no_retri = false;
     };
     FinalRelease final_;
+    bool lens_prior_cpu_reported_ = false;
     std::map<uint32_t, Camera> default_cams_;  // pristine per-group defaults
     // Best intrinsics any admitted model has produced for each camera group,
     // with the number of images that constrained them (D45; recordCameras).
@@ -5906,7 +6808,7 @@ private:
     const TwoViewMatches* seed_pair_ = nullptr;  // pair the last seed was built on
     double seed_forward_ = 0;         // its |baseline . viewing dir|
     std::set<std::pair<uint32_t, uint32_t>> used_seeds_;  // seeds already grown
-    std::map<std::pair<uint32_t, uint32_t>, TwoViewGeometry> seed_geom_;  // memoized (D38)
+    std::map<std::pair<uint32_t, uint32_t>, SeedGeometry> seed_geom_;
     Reconstruction rec_;
     CorrespondenceGraph graph_;
     std::vector<std::vector<uint16_t>> support_;  // per (image, feature), see rebuildScores
@@ -6083,6 +6985,12 @@ private:
     bool ba_requested_ = false;
     std::unordered_set<uint64_t> welded_;  // fused by fuseSeams; the next globalRefine spares them
     int refine_rounds_ = 0;                // BA rounds the last globalRefine ran
+    // mergeTracks scratch, kept across passes: proposals per 256-point block, each
+    // point's [first, last) in its block, and the points fused so far this pass.
+    std::vector<std::vector<FusionCandidate>> fusion_blocks_;
+    std::vector<std::pair<size_t, size_t>> fusion_span_;
+    KeySet fusion_dirty_, fusion_tried_;
+    bool fusion_replay_ = true;  // false once a fusion took an ownerless feature: walk live
     // Counted from const passes that fan out over threads (the audit, the
     // seed prefetch).
     mutable std::atomic<uint32_t> prior_vouched_{0}, prior_seeds_{0};
@@ -6097,6 +7005,12 @@ private:
     uint32_t reg_rig_word_ = 0;       // ... of them with no inlier of their own
     uint32_t frame_regs_ = 0;         // rig-mates placed beside the candidate
     uint32_t rig_refined_at_ = 0;     // model size at the last extrinsic refinement
+    bool seeding_ = false;            // inside seedFromPoses()
+    SeedLoops seed_loops_;
+    std::function<void(double)> seed_progress_;
+    void seedStep(double done) const {
+        if (seed_progress_) seed_progress_(done);
+    }
 
     // A refined member costs every one of its observations six more columns,
     // so growth refines hold the extrinsics and let them move only each time
@@ -6108,6 +7022,13 @@ private:
         return true;
     }
     std::vector<uint8_t> allow_;      // restrictTo(); empty = every image
+    std::vector<uint8_t> held_;       // seedFromPoses(): images placed by a supplied pose
+    std::vector<std::pair<uint32_t, uint32_t>> closed_ties_;   // closeLoops(): taken so far
+    static constexpr int kLoopMinInliers = 30;
+    // A pass of loop closing needs this many ties, each within this many
+    // sigmas of what drift could have done (SeedDrift).
+    static constexpr size_t kLoopMinTies = 10;
+    static constexpr double kLoopDriftSigmas = 3.0;
     size_t allow_count_ = 0;          // ... and how many are set
     std::vector<uint32_t> model_count_;
     std::vector<uint8_t> seeded_;     // blockSeeds(); images an attempt reached

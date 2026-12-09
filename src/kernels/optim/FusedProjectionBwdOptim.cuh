@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/ProjectiveDepthState.h"
 #include "backend/api/BackendTypes.h"
 #include <cstdint>
 
@@ -42,7 +43,7 @@ void fused_projection_bwd_optimizer_3dgs(
     const std::optional<TorchTensorView> sh_value_packed,
     const std::optional<TorchTensorView> sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     DeviceVector<float> radii,
     DeviceVector<float> densify_score,
     const float lr_means,
@@ -59,6 +60,7 @@ void fused_projection_bwd_optimizer_3dgs(
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
@@ -66,6 +68,7 @@ void fused_projection_bwd_optimizer_3dgs(
     bool use_scale_agnostic_mean,
     bool color_trust_linear,
     float eps_tr,
+    bool sh_relative_step,
     std::variant<int32_t, TorchTensorView> step,
     int quantization_level
 );
@@ -94,7 +97,7 @@ void fused_projection_bwd_optimizer_mip(
     const std::optional<TorchTensorView> sh_value_packed,
     const std::optional<TorchTensorView> sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     DeviceVector<float> radii,
     DeviceVector<float> densify_score,
     const float lr_means,
@@ -111,6 +114,7 @@ void fused_projection_bwd_optimizer_mip(
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
@@ -118,6 +122,7 @@ void fused_projection_bwd_optimizer_mip(
     bool use_scale_agnostic_mean,
     bool color_trust_linear,
     float eps_tr,
+    bool sh_relative_step,
     std::variant<int32_t, TorchTensorView> step,
     int quantization_level
 );
@@ -146,7 +151,7 @@ void fused_projection_bwd_optimizer_3dgut(
     const std::optional<TorchTensorView> sh_value_packed,
     const std::optional<TorchTensorView> sh_value_bounds,
     NonShQuantState non_sh,
-    SplatVisitState visit,
+    SplatVisitState visit, ProjectiveDepthOptim depth,
     DeviceVector<float> radii,
     DeviceVector<float> densify_score,
     const float lr_means,
@@ -163,6 +168,7 @@ void fused_projection_bwd_optimizer_3dgut(
     const float erank_reg_weight,
     const float erank_reg_weight_s3,
     const float quat_norm_reg_weight,
+    const bool surfel,
     const float dc_reg_weight,
     const float sh_reg_weight,
     const float max_screen_size,
@@ -170,6 +176,7 @@ void fused_projection_bwd_optimizer_3dgut(
     bool use_scale_agnostic_mean,
     bool color_trust_linear,
     float eps_tr,
+    bool sh_relative_step,
     std::variant<int32_t, TorchTensorView> step,
     int quantization_level
 );

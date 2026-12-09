@@ -13,6 +13,7 @@
 #include "loma/Common.h"
 #include "loma/model/Fetch.h"
 #include "loma/model/Weights.h"
+#include "nn/Blocks.h"
 #include "nn/Ops.h"
 #include "nn/Tensor.h"
 #include "nn/vk/EmbeddedSpirv.h"
@@ -58,24 +59,14 @@ struct Matcher::Impl {
         char p[128];
         std::snprintf(p, sizeof p, "model.transformers.%d.%s", layer, which);
         const std::string b = p;
-        const int64_t d = dim();
-        vk::ArenaScope scope(arena);
-
-        Tensor cat = nn::arena_tensor(arena, DType::F32, n, 2 * d);
-        nn::strided_copy(cat, x, n, d, d, 2 * d);
-        nn::strided_copy(cat.offsetElems(d), message, n, d, d, 2 * d);
-
-        Tensor h = nn::arena_tensor(arena, DType::F32, n, 2 * d);
-        LinearOpts l0;
-        l0.bias = w.get(b + ".ffn.0.bias");
-        nn::linear(h, cat, w.get(b + ".ffn.0.weight"), l0);
-        nn::layer_norm(h, h, w.get(b + ".ffn.1.weight"), w.get(b + ".ffn.1.bias"), 1e-5f);
-        nn::unary(h, h, Act::GeluErf);
-
-        LinearOpts l1;
-        l1.bias = w.get(b + ".ffn.3.bias");
-        l1.residual = x;
-        nn::linear(x, h, w.get(b + ".ffn.3.weight"), l1);
+        nn::ConcatFfn f;
+        f.w0 = w.get(b + ".ffn.0.weight");
+        f.b0 = w.get(b + ".ffn.0.bias");
+        f.ln_w = w.get(b + ".ffn.1.weight");
+        f.ln_b = w.get(b + ".ffn.1.bias");
+        f.w3 = w.get(b + ".ffn.3.weight");
+        f.b3 = w.get(b + ".ffn.3.bias");
+        nn::concat_ffn(arena, x, message, n, dim(), f);
     }
 };
 
@@ -156,6 +147,7 @@ std::vector<Match> Matcher::match(const MatchInput& A, const MatchInput& B,
     }
 
     for (int l = 0; l < hp.n_layers; ++l) {
+        const bool allow_fp16_pv = hp.n_layers == 9 && hp.input_dim == 128 && l >= hp.n_layers - 2;
         for (int s = 0; s < 2; ++s) {
             const int64_t n = ns[s];
             vk::ArenaScope scope(arena);
@@ -174,6 +166,7 @@ std::vector<Match> Matcher::match(const MatchInput& A, const MatchInput& B,
 
             Tensor ctx = nn::arena_tensor(arena, DType::F32, n, d);
             AttnOpts ao;
+            ao.allow_fp16_pv = allow_fp16_pv;
             ao.n_heads = hp.n_heads;
             ao.head_dim = (int)hd;
             ao.q_stride = ao.k_stride = ao.v_stride = 3 * d;
@@ -207,6 +200,7 @@ std::vector<Match> Matcher::match(const MatchInput& A, const MatchInput& B,
                 const int o = 1 - s;
                 Tensor ctx = nn::arena_tensor(arena, DType::F32, ns[s], d);
                 AttnOpts ao;
+                ao.allow_fp16_pv = allow_fp16_pv;
                 ao.n_heads = hp.n_heads;
                 ao.head_dim = (int)hd;
                 ao.arena = &arena;

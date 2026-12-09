@@ -10,6 +10,7 @@
 // beat the table's `--audit` / `--no-audit` switch.
 #include "app/RunReport.h"
 #include "app/Tools.h"
+#include "app/cli/FinishCommand.h"
 #include "sfm/Pipeline.h"
 
 #include <algorithm>
@@ -43,6 +44,8 @@
 #include "sfm/core/FeatureCompaction.h"
 #include "sfm/core/Log.h"
 #include "sfm/core/Features.h"
+#include "sfm/core/Experiment.h"
+#include "sfm/core/FeatureCoordinates.h"
 #include "sfm/core/Image.h"
 #include "sfm/core/ImageLoader.h"
 #include "sfm/map/Orient.h"
@@ -62,8 +65,10 @@
 
 #include "i18n/catalog/Sfm.h"
 #include "i18n/catalog/Cli.h"
+#include "i18n/catalog/Dataset.h"
 #include "i18n/catalog/SfmHelp.h"
 #include "i18n/TimeFormat.h"
+#include "sfm/core/WorkspaceLock.h"
 
 // `spirula-sfm ba`, in sfm_ba.cpp. It prints its own help.
 int cmdBa(int argc, char** argv);
@@ -92,6 +97,7 @@ namespace L = sfm::slog;
 namespace M = spirula::i18n::msg::sfm;
 namespace CM = spirula::i18n::msg::cli;
 namespace H = spirula::i18n::msg::sfmhelp;
+namespace D = spirula::i18n::msg::dataset;
 using sfm::slog::Tag;
 
 // How this tool was invoked ("spirula sfm" as dispatched); see app/Tools.h.
@@ -156,6 +162,7 @@ static void ownOptionsAuto(FILE* out) {
     helpLine(out, "--no-masks", "", H::opt_no_masks.get());
     helpLine(out, "--no-manage", "", H::opt_no_manage_auto.get());
     helpLine(out, "--progress-dir DIR", "", H::opt_progress_dir.get());
+    helpLine(out, "--finish-command COMMAND", "", D::finish_command_help.get());
     helpLine(out, "-h, --help", "", H::opt_help.get());
 }
 static void ownOptionsExtract(FILE* out) {
@@ -189,7 +196,7 @@ static const CommandInfo kCommands[] = {
      ownOptionsAuto,
      "  spirula-sfm auto images/ -o workspace/\n"
      "  spirula-sfm auto -o ws/                       # ./images and ./masks, all defaults\n"
-     "  spirula-sfm auto DATASET/ -o ws/ --data-type video --quality medium\n"
+     "  spirula-sfm auto DATASET/ -o ws/ --sequence . --quality medium\n"
      "  spirula-sfm auto images/ -o ws/ --camera-model opencv-fisheye --focal 520\n"
      "  spirula-sfm auto images/ -o ws/ --camera-model cam0=thin-prism-fisheye",
      /*exit_status=*/true},
@@ -310,17 +317,19 @@ static int tableFlag(SfmConfig& cfg, uint32_t cmd, const char* cmdname, const st
     return 0;
 }
 
-// --camera-model / --focal / --distortion: a bare value sets the dataset-wide
-// default (which is a table field), PREFIX=VALUE names one camera group (which
-// is not).
+// --camera-model / --focal / --distortion / --principal-point: a bare value
+// sets the dataset-wide default (a table field), PREFIX=VALUE names one camera
+// group (not one).
 static bool cameraOverride(SfmConfig& cfg, OverrideKind kind, const std::string& v,
                            std::set<std::string>& seen, std::string& err) {
-    const char* flag = kind == OverrideKind::Focal        ? "focal"
-                       : kind == OverrideKind::Distortion ? "distortion"
-                                                          : "camera-model";
-    const char* form = kind == OverrideKind::Focal        ? "F or PREFIX=F"
-                       : kind == OverrideKind::Distortion ? "k1,k2,... or PREFIX=k1,k2,..."
-                                                          : "MODEL or PREFIX=MODEL";
+    const char* flag = kind == OverrideKind::Focal            ? "focal"
+                       : kind == OverrideKind::Distortion     ? "distortion"
+                       : kind == OverrideKind::PrincipalPoint ? "principal-point"
+                                                              : "camera-model";
+    const char* form = kind == OverrideKind::Focal            ? "F or PREFIX=F"
+                       : kind == OverrideKind::Distortion     ? "k1,k2,... or PREFIX=k1,k2,..."
+                       : kind == OverrideKind::PrincipalPoint ? "CX,CY or PREFIX=CX,CY"
+                                                              : "MODEL or PREFIX=MODEL";
     if (!parseCameraOverride(v, kind, cfg.camera.overrides)) {
         err = std::string("bad --") + flag + " '" + v + "' (" + form + ")";
         return false;
@@ -332,6 +341,9 @@ static bool cameraOverride(SfmConfig& cfg, OverrideKind kind, const std::string&
             break;
         case OverrideKind::Distortion:
             cfg.distortion = v;
+            break;
+        case OverrideKind::PrincipalPoint:
+            cfg.principal_point = v;
             break;
         case OverrideKind::Model: {
             CamModel m;
@@ -347,11 +359,12 @@ static bool cameraOverride(SfmConfig& cfg, OverrideKind kind, const std::string&
     return true;
 }
 
-// The three flags above, recognized by name; false for anything else.
+// The four flags above, recognized by name; false for anything else.
 static bool cameraOverrideFlag(const std::string& a, OverrideKind& kind) {
     if (a == "--camera-model") kind = OverrideKind::Model;
     else if (a == "--focal") kind = OverrideKind::Focal;
     else if (a == "--distortion") kind = OverrideKind::Distortion;
+    else if (a == "--principal-point") kind = OverrideKind::PrincipalPoint;
     else return false;
     return true;
 }
@@ -360,7 +373,8 @@ static bool cameraOverrideFlag(const std::string& a, OverrideKind& kind) {
 // setup verification recorded in matches.bin rather than deriving its own (D47).
 static bool sawCameraFlags(const std::set<std::string>& seen) {
     static const char* kCameraFlags[] = {"camera-mode", "camera-model", "focal", "distortion",
-                                         "exif-focal", "exif-groups", "exif-focal-tol"};
+                                         "principal-point", "exif-focal", "exif-groups",
+                                         "exif-focal-tol"};
     for (const char* f : kCameraFlags)
         if (seen.count(f)) return true;
     return false;
@@ -386,7 +400,7 @@ static void printEvent(const sfm::Event& e) {
                                       "image", "pair", "model", "result"};
         static const char* kStage[] = {"extract", "match", "map",  "merge",
                                        "orient",  "finish", "load", "select",
-                                       "seed",    "refine", "focal"};
+                                       "seed",    "refine", "focal", "global-init"};
         static_assert(sizeof kStage / sizeof *kStage == sfm::kNumStages, "");
         L::diag(Tag::Run, "[ev] %-11s %-7s done=%lld/%lld reg=%lld pts=%lld %s",
                 kKind[(int)e.kind], kStage[(int)e.stage], (long long)e.done,
@@ -640,8 +654,11 @@ static int cmdExtract(int argc, char** argv) {
             L::warn(Tag::Extract, M::match_no_mask_for,
                     {image, cfg.mask_dir});
     }
+    const auto* color = spirula::image_color_for(cfg.image_colors, fs::path(image).filename());
     GrayImage img = loadGrayImage(image, cfg.max_image_size, /*want_color=*/true, maskpath,
-                                  cfg.image_gamut, cfg.image_is_linear, cfg.flip_mask,
+                                  color ? color->gamut : cfg.image_gamut,
+                                  color ? color->linear : std::optional<bool>{cfg.image_is_linear},
+                                  cfg.flip_mask,
                                   false, "", cfg.exposure);
     if (cfg.sift.verbose)
         L::err(Tag::Extract, M::extract_to_gray,
@@ -649,9 +666,11 @@ static int cmdExtract(int argc, char** argv) {
     std::unique_ptr<IFeatureExtractor> ext =
         createFeatureExtractor(cfg.features, cfg.sift, cfg.aliked, cfg.loma);
     FeatureSet fset = ext->extract(img);
+    const bool colmap_corners = experimentInt("SFM_PIXEL_CENTER", 0, 1) != 0;
+    if (colmap_corners) centerExtractedKeypoints(fset, cfg.features == "sift");
     sampleFeatureColors(fset, img);
     uint32_t masked_out = applyMask(fset, img.mask);
-    finishFeatures(fset, img);
+    finishFeatures(fset, img, colmap_corners);
     L::out(Tag::Extract, M::extract_one_done,
            {fset.count(), fset.dim, fset.width, fset.height});
     if (fset.exif_focal > 0)
@@ -916,6 +935,7 @@ static int cmdMap(int argc, char** argv) {
     opt.initial_cameras = cs.cameras;
     opt.known_focal_cameras = cs.focal_known;
     opt.given_focal_cameras = cs.focal_given;
+    opt.held_cameras = cs.held;
     opt.measured_focal_cameras = cs.focal_measured;
 
     RigTable rigs;
@@ -927,7 +947,6 @@ static int cmdMap(int argc, char** argv) {
         L::fail(Tag::Map, M::rig_bad, {e.what()});
         return 1;
     }
-    // The sensors, calibrated against the gyro on the verified pairs.
     const SensorCaptures sensors = loadSensorCaptures(cfg, opt.verbose);
     applyMetricGpsAuto(cfg, sensors, cfg.image_dir);
     std::unique_ptr<TelemetryPriors> priors =
@@ -939,11 +958,16 @@ static int cmdMap(int argc, char** argv) {
         cfg.sensor_map && !priors ? makeExifGpsPriors(cfg, cfg.image_dir, db, cs, opt.verbose)
                                   : nullptr;
     PriorSource* mapped = priors ? static_cast<PriorSource*>(priors.get()) : exif_priors.get();
+    // A camera track answers for that source too, and seeds the models.
+    const std::vector<TrackFile> tracks = loadTracks(cfg);
+    std::unique_ptr<TrackPriors> track_priors =
+        cfg.sensor_map ? makeTrackPriors(tracks, db, mapped, opt.verbose) : nullptr;
+    if (track_priors) mapped = track_priors.get();
     Mapper mapper(db, feats, opt, cs.ids, &rigs, &seqs, mapped);
     std::vector<Reconstruction> models;
     AssembleStats ast;
     if (cfg.resume.empty()) {
-        models = runMapper(mapper, db, feats, cfg, ast);
+        models = runMapper(mapper, db, feats, cfg, ast, cfg.track_seed ? track_priors.get() : nullptr);
     } else {
         // Adopt what a previous run wrote and work on it instead. The models
         // must come from this database (image ids are positions in it); adopt()
@@ -1084,7 +1108,7 @@ static int cmdMap(int argc, char** argv) {
         fixGauge(models, cfg, cfg.image_dir, opt.verbose, map_gauge, &sensors, mapped);
     recolorPoints(models, cfg);
     splitCamerasBySize(models, feats);
-    if (!output.empty()) writeModels(models, output, opt.verbose, map_gauge, &rigs);
+    if (!output.empty()) writeModels(models, output, opt.verbose, map_gauge, &rigs, cfg.point_color);
     if (!output.empty() && !ast.pre_weld.empty()) {
         resolveImageNames(ast.pre_weld, cfg.image_dir);
         writeModels(ast.pre_weld, fs::path(output) / "pre_weld", opt.verbose, {}, &rigs);
@@ -1228,19 +1252,45 @@ static int cmdMerge(int argc, char** argv) {
 static int cmdAuto(int argc, char** argv) {
     std::vector<std::string> args(argv, argv + argc);
     AutoRequest req;
-    if (std::string err = parse_auto_args(args, req); !err.empty())
+    std::string command;
+    if (std::string err = parse_auto_args(args, req, &command); !err.empty())
         return usageError("auto", err);
     if (req.wants_help) { printCommandHelp(*findCommand("auto")); return 0; }
-    if (!req.progress_dir.empty()) sfm::progress::set_dir(req.progress_dir);
-    spirula::RunReporter memory(req.progress_dir, [](spirula::RunReporter::Device& d) {
-        const sfm::DeviceMemoryTally& t = sfm::DeviceMemoryTally::get();
-        d.capacity = t.capacity.load();
-        d.ours = t.bytes.load();
-        d.others = t.others.load();
-        return d.capacity > 0;
-    });
-    installEventPrinter(req.cfg);
-    return run_auto(req.cfg, req.in).exit_code;
+    using spirula::i18n::format;
+    AutoResult result;
+    try {
+        const resume::WorkspaceLock workspace_lock(req.workspace, resume::inherited_workspace_lock());
+        sfm::RunContext ctx;
+        if (!req.progress_dir.empty()) ctx.set_progress_dir(req.progress_dir);
+        spirula::RunReporter memory(req.progress_dir, [](spirula::RunReporter::Device& d) {
+            const sfm::DeviceMemoryTally& t = sfm::DeviceMemoryTally::get();
+            d.capacity = t.capacity.load();
+            d.ours = t.bytes.load();
+            d.others = t.others.load();
+            return d.capacity > 0;
+        });
+        installEventPrinter(req.cfg);
+        result = run_auto(req.cfg, req.in, workspace_lock);
+    } catch (const sfm::Cancelled&) {
+        throw;
+    } catch (const resume::WorkspaceLockError& e) {
+        L::err_raw(Tag::Run, e.what());
+        spirula::cli::run_finish_command(command, format(D::finish_cmd_failed, {e.what()}),
+                                         g_interrupted);
+        return 1;
+    } catch (const std::exception& e) {
+        spirula::cli::run_finish_command(command, format(D::finish_cmd_failed, {e.what()}),
+                                         g_interrupted);
+        throw;
+    }
+    if (!command.empty() && !g_interrupted.load()) {
+        const int code = result.exit_code;
+        const std::string message = code == 0 || code == 3 || code == 4
+            ? format(D::finish_cmd_ready, {req.workspace})
+            : format(D::finish_cmd_failed, {(code == 2 ? H::exit_2 : H::exit_1).get()});
+        spirula::cli::run_finish_command(command, message, g_interrupted);
+    }
+    return result.exit_code;
 }
 
 int spirula_sfm_main(int argc, char** argv) {

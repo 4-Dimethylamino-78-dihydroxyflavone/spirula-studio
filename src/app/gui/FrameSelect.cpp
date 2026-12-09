@@ -1,6 +1,8 @@
 // FrameSelect.cpp -- see FrameSelect.h.
 
+#include "data/ImageDiscovery.h"
 #include "app/gui/FrameSelect.h"
+#include "core/BufferedFile.h"
 
 #include "app/FrameSharpness.h"
 #include "app/gui/PickSheet.h"
@@ -132,6 +134,7 @@ void move_file(const fs::path& from, const fs::path& to) {
 }
 
 bool is_picture(const fs::path& p) {
+    if (image_discovery::generated_cache(p)) return false;
     std::string ext = p.extension().string();
     for (char& c : ext) c = (char)std::tolower((unsigned char)c);
     return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".bmp" || ext == ".tga" ||
@@ -141,8 +144,16 @@ bool is_picture(const fs::path& p) {
 bool same_bytes(const fs::path& a, const fs::path& b) {
     std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
     if (!fa || !fb) return false;
-    return std::equal(std::istreambuf_iterator<char>(fa), std::istreambuf_iterator<char>(),
-                      std::istreambuf_iterator<char>(fb), std::istreambuf_iterator<char>());
+    thread_local std::vector<char> left(spirula::kFileBufferBytes), right(spirula::kFileBufferBytes);
+    for (;;) {
+        fa.read(left.data(), (std::streamsize)left.size());
+        fb.read(right.data(), (std::streamsize)right.size());
+        const auto n = fa.gcount();
+        if (n != fb.gcount() || !std::equal(left.begin(), left.begin() + n, right.begin())) return false;
+        if (fa.bad() || fb.bad()) return false;
+        if (fa.eof() || fb.eof()) return fa.eof() && fb.eof();
+        if (!fa || !fb) return false;
+    }
 }
 
 // ffmpeg's fps filter repeats a source frame to reach a rate above the
@@ -194,7 +205,11 @@ int select_sharpest_frames(const std::string& cand_dir,
         if (options.eac.valid()) {
             mo.eac = options.eac;
             mo.eac.margin = 0;
-            if (options.eac.sphere()) {
+            if (options.eac.is_fisheye()) {
+                // Both lenses side by side, as one packed frame.
+                mo.eac.track_w = options.eac.canvasW();
+                mo.eac.packed = true;
+            } else if (options.eac.sphere()) {
                 mo.eac.track_w = options.eac.canvasW();
             } else {
                 mo.eac.strip = 0;
@@ -378,8 +393,10 @@ int judge_image_folder(const std::string& dir, const FrameSelectOptions& options
     std::error_code ec;
     const fs::path root(dir);
     std::vector<fs::path> files;
-    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+    for (fs::recursive_directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (image_discovery::skip_cache(it)) continue;
         if (it->is_regular_file(ec) && is_picture(it->path())) files.push_back(it->path());
+    }
     std::sort(files.begin(), files.end());
     app::PickRule rule{options.blur_reject, options.blur_neighbour, options.similar_bits};
     if (files.empty() || (!rule.on() && !options.judged)) return (int)files.size();

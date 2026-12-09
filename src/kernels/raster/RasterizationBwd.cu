@@ -159,8 +159,11 @@ inline std::tuple<
 ) {
     // Opens the raster-backward phase: the screen-gradient buffer below shares
     // the tile intersector's arena (POOL_ALIAS_TABLE, core/PoolSlots.h).
+    const size_t aw_span = accum_any(accum_mode)
+        ? DevicePool::arena_span({(size_t)num_splats * accum_lanes(accum_mode) * sizeof(float)})
+        : 0;
     pool_begin_phase(PoolPhase::RasterBwd,
-                     v_splats_s.has_value() ? 0 : pool_arena_span_like(splats_s));
+                     (v_splats_s.has_value() ? 0 : pool_arena_span_like(splats_s)) + aw_span);
     if (!v_splats_w.has_value())
         v_splats_w = SplatPrimitive::WorldBuffer::zeros_pool(splats_w, PoolSlot::RasterBwdVWorld);
     if (!v_splats_s.has_value())
@@ -177,8 +180,8 @@ inline std::tuple<
     // a contiguous [num_splats] score once finalize divides in place.
     DeviceVector<float> o_accum_weight;
     if (accum_any(accum_mode)) {
-        o_accum_weight.resize(PoolSlot::RasterBwdAccumWeight,
-                              num_splats * accum_lanes(accum_mode));
+        o_accum_weight.resize_reused(PoolSlot::RasterBwdAccumWeight,
+                                     num_splats * accum_lanes(accum_mode));
         o_accum_weight.zero();
     }
     float* aw = o_accum_weight.data_ptr();
@@ -250,8 +253,7 @@ inline std::tuple<
     using Fn = decltype(&A(None,None,false));
 #define ROW(DT) { { A(DT,None,false), A(DT,None,true) }, { A(DT,Max,false), A(DT,Max,true) }, \
                   { A(DT,Sum,false),  A(DT,Sum,true)  }, { A(DT,Avg,false), A(DT,Avg,true) } }
-    // [dist_type: None/D/RGB_D][DensifyAccumMode][median]. DN/RGB_DN omitted
-    // (placeholders until a normal-rendering primitive exists).
+    // [dist_type: None/D/RGB_D][DensifyAccumMode][median]
     static constexpr Fn funcs[3][4][2] = { ROW(None), ROW(D), ROW(RGB_D) };
 #undef ROW
 #undef F
@@ -260,7 +262,7 @@ inline std::tuple<
                    dist_type == DistortionType::D     ? 1 :
                    dist_type == DistortionType::RGB_D ? 2 : -1;
     if (di < 0)
-        throw std::runtime_error("rasterize_to_pixels_bwd: distortion type not instantiated (normal needs a normal-rendering primitive)");
+        throw std::runtime_error("rasterize_to_pixels_bwd: 3DGS renders no normal distortion");
     // No map means nothing to accumulate, whatever the caller asked for.
     if (accum_weight_map.data_ptr() == nullptr) accum_mode = DensifyAccumMode::None;
     const bool md = v_median.data_ptr() != nullptr;

@@ -10,6 +10,7 @@
 #include <future>
 #include <map>
 #include <optional>
+#include <utility>
 
 namespace sam {
 
@@ -29,70 +30,52 @@ std::vector<std::string> split_phrases(const std::string& s) {
     return out;
 }
 
-nn::Image downscale_to_fit(const nn::Image& src, int max_size) {
-    const int longest = std::max(src.width, src.height);
-    if (max_size <= 0 || longest <= max_size || src.empty()) return src;
-
-    // PIL's Image.resize((w, h)) rounds the target down, as mask.py's
-    // int(size * scale) does; the sampling below is the plain box-free bilinear
-    // the model's own preprocessing would have applied anyway.
+std::pair<int, int> mask_grid_size(int width, int height, int max_size) {
+    const int longest = std::max(width, height);
+    if (max_size <= 0 || longest <= max_size || width <= 0 || height <= 0)
+        return {width, height};
+    // Keep the truncation used by the masking script for both axes.
     const double sc = (double)max_size / (double)longest;
+    return {std::max(1, (int)(width * sc)), std::max(1, (int)(height * sc))};
+}
+
+nn::Image downscale_to_fit(const nn::Image& src, int max_size) {
+    const auto [width, height] = mask_grid_size(src.width, src.height, max_size);
+    if (src.empty() || (width == src.width && height == src.height)) return src;
     nn::Image out;
-    out.width = std::max(1, (int)(src.width * sc));
-    out.height = std::max(1, (int)(src.height * sc));
+    out.width = width;
+    out.height = height;
     out.channels = src.channels;
     out.data.resize((size_t)out.width * out.height * 3);
 
     const double sx = (double)src.width / out.width;
     const double sy = (double)src.height / out.height;
-    // Each column's taps once, as byte offsets. A source row's horizontal blend
-    // is the same double whichever output row reads it, so each is made once and
-    // kept while the next output row may want it; the sums are unchanged.
-    std::vector<int> xa((size_t)out.width), xb((size_t)out.width);
-    std::vector<double> wxs((size_t)out.width);
-    for (int x = 0; x < out.width; ++x) {
-        double fx = (x + 0.5) * sx - 0.5;
-        if (fx < 0.0) fx = 0.0;
-        const int x0 = (int)fx;
-        xa[(size_t)x] = x0 * 3;
-        xb[(size_t)x] = ((x0 < src.width - 1) ? x0 + 1 : x0) * 3;
-        wxs[(size_t)x] = fx - x0;
-    }
-    const size_t row_n = (size_t)out.width * 3;
     // Row-parallel: at 4K in, this is tens of milliseconds of the per-frame
     // budget on one thread and a rounding error on many, and every caller runs
     // it once per frame with the GPU idle behind it.
     nn::parallel_for(out.height, [&](int64_t y_lo, int64_t y_hi) {
-    std::vector<double> slot[2] = {std::vector<double>(row_n), std::vector<double>(row_n)};
-    int key[2] = {-1, -1};
-    auto blended = [&](int r, int other) -> const double* {
-        for (int i = 0; i < 2; ++i)
-            if (key[i] == r) return slot[i].data();
-        const int i = key[0] == other ? 1 : 0;
-        const uint8_t* row = &src.data[(size_t)r * src.width * 3];
-        double* h = slot[i].data();
-        for (int x = 0; x < out.width; ++x) {
-            const double wx = wxs[(size_t)x];
-            const uint8_t* p = row + xa[(size_t)x];
-            const uint8_t* q = row + xb[(size_t)x];
-            for (int c = 0; c < 3; ++c)
-                h[x * 3 + c] = (1 - wx) * (double)p[c] + wx * (double)q[c];
-        }
-        key[i] = r;
-        return h;
-    };
     for (int y = (int)y_lo; y < (int)y_hi; ++y) {
         double fy = (y + 0.5) * sy - 0.5;
         if (fy < 0.0) fy = 0.0;
         const int y0 = (int)fy;
         const int y1 = (y0 < src.height - 1) ? y0 + 1 : y0;
         const double wy = fy - y0;
-        const double* h0 = blended(y0, y1);
-        const double* h1 = blended(y1, y0);
-        uint8_t* o = &out.data[(size_t)y * row_n];
-        for (size_t i = 0; i < row_n; ++i) {
-            const double v = (1 - wy) * h0[i] + wy * h1[i];
-            o[i] = (uint8_t)std::min(255, std::max(0, (int)(v + 0.5)));
+        for (int x = 0; x < out.width; ++x) {
+            double fx = (x + 0.5) * sx - 0.5;
+            if (fx < 0.0) fx = 0.0;
+            const int x0 = (int)fx;
+            const int x1 = (x0 < src.width - 1) ? x0 + 1 : x0;
+            const double wx = fx - x0;
+            for (int c = 0; c < 3; ++c) {
+                const double p00 = src.data[((size_t)y0 * src.width + x0) * 3 + c];
+                const double p01 = src.data[((size_t)y0 * src.width + x1) * 3 + c];
+                const double p10 = src.data[((size_t)y1 * src.width + x0) * 3 + c];
+                const double p11 = src.data[((size_t)y1 * src.width + x1) * 3 + c];
+                const double v = (1 - wy) * ((1 - wx) * p00 + wx * p01) +
+                                 wy * ((1 - wx) * p10 + wx * p11);
+                out.data[((size_t)y * out.width + x) * 3 + c] =
+                    (uint8_t)std::min(255, std::max(0, (int)(v + 0.5)));
+            }
         }
     }
     }, /*min_chunk=*/16);
@@ -101,27 +84,30 @@ nn::Image downscale_to_fit(const nn::Image& src, int max_size) {
 
 namespace {
 
-// Nearest-neighbour, matching mask.py's Image.NEAREST upscale back to the
-// source resolution, each byte through `map` on the way. Anything smoother
-// would put grey along every edge of a mask that is by definition binary.
-template <class Map>
+// Nearest-neighbour preserves the binary mask on the source grid.
 void upscale_nearest(const std::vector<uint8_t>& src, int sw, int sh,
-                     std::vector<uint8_t>& dst, int dw, int dh, const Map& map) {
+                     std::vector<uint8_t>& dst, int dw, int dh) {
     dst.resize((size_t)dw * dh);
-    std::vector<int> xs((size_t)dw);
-    for (int x = 0; x < dw; ++x) xs[(size_t)x] = std::min(sw - 1, (int)((int64_t)x * sw / dw));
+    if (dst.empty()) return;
+    std::vector<int> sx;
+    if (sw != dw) {
+        sx.resize(dw);
+        for (int x = 0; x < dw; ++x) sx[x] = (int)((int64_t)x * sw / dw);
+    }
     nn::parallel_for(dh, [&](int64_t y_lo, int64_t y_hi) {
-        int prev = -1;
-        for (int y = (int)y_lo; y < (int)y_hi; ++y) {
-            const int sy = std::min(sh - 1, (int)((int64_t)y * sh / dh));
-            uint8_t* d = dst.data() + (size_t)y * dw;
-            if (sy == prev) {
-                std::memcpy(d, d - dw, (size_t)dw);
-                continue;
+        int previous_sy = -1;
+        for (int64_t y = y_lo; y < y_hi; ++y) {
+            const int sy = (int)(y * sh / dh);
+            const uint8_t* src_row = src.data() + (size_t)sy * sw;
+            uint8_t* dst_row = dst.data() + (size_t)y * dw;
+            if (sy == previous_sy) {
+                std::memcpy(dst_row, dst_row - dw, dw);
+            } else if (sw == dw) {
+                std::memcpy(dst_row, src_row, dw);
+            } else {
+                for (int x = 0; x < dw; ++x) dst_row[x] = src_row[sx[x]];
             }
-            prev = sy;
-            const uint8_t* s = src.data() + (size_t)sy * sw;
-            for (int x = 0; x < dw; ++x) d[x] = map(s[xs[(size_t)x]]);
+            previous_sy = sy;
         }
     }, /*min_chunk=*/64);
 }
@@ -156,13 +142,15 @@ struct Masker::Impl {
     std::vector<std::pair<int64_t, yolo::DetectOptions::Seen>> seen;
     int64_t step = 0;
 
+    // Whether `feature_model` answers the feature phrases in place of `model`.
+    bool featOwn() const { return !opts.feature_model.empty() && !feat.empty(); }
+
     static void append(sam::Result& all, const sam::Result& r) {
         all.detections.insert(all.detections.end(), r.detections.begin(),
                               r.detections.end());
     }
 
-    // Clicks arrive in pixels of the caller's image; the model sees the
-    // downscaled one.
+    // Convert clicks and boxes from source pixels to the mask grid.
     static sam::VisualPrompt scaled_prompt(const sam::VisualPrompt& in, double fx,
                                            double fy) {
         sam::VisualPrompt vp = in;
@@ -289,10 +277,13 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
     impl_->error.clear();
     impl_->subject_mode = is_subject_model(o.model);
     impl_->class_mode = !impl_->subject_mode && is_class_model(o.model);
-    const bool feat_own = !o.feature_model.empty() && !impl_->feat.empty();
     // BiRefNet reads no words and a COCO model has no sky class: without a
     // feature model of their own, feature phrases have nothing to run on.
-    if ((impl_->subject_mode || impl_->class_mode) && !feat_own) impl_->feat.clear();
+    if ((impl_->subject_mode || impl_->class_mode) && o.feature_model.empty())
+        impl_->feat.clear();
+    const bool feat_own = impl_->featOwn();
+    // The phrases `model` (or its detector) is left to answer.
+    const bool feat_sam = !impl_->feat.empty() && !feat_own;
     try {
         if (!impl_->subject_mode && !impl_->loaded_subject.empty()) {
             impl_->subject.unload();
@@ -362,7 +353,7 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
             impl_->detector.unload();
             impl_->loaded_detector.clear();
         } else if (impl_->loaded_detector != o.detector &&
-                   (!impl_->pos.empty() || !impl_->neg.empty() || !impl_->feat.empty())) {
+                   (!impl_->pos.empty() || !impl_->neg.empty() || feat_sam)) {
             impl_->detector.load(o.detector);
             impl_->loaded_detector = o.detector;
         }
@@ -387,7 +378,7 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
         error = impl_->session.lastError();
         return false;
     }
-    if ((!impl_->pos.empty() || !impl_->feat.empty()) && o.detector.empty() &&
+    if ((!impl_->pos.empty() || feat_sam) && o.detector.empty() &&
         !impl_->session.supportsTextPrompts()) {
         error = "this checkpoint has no text encoder, so --text cannot be used; seed an "
                 "instance with --point, or pair it with --detector gdino-tiny (SAM 2 "
@@ -416,23 +407,8 @@ bool Masker::init(const MaskOptions& o, std::string& error) {
     return true;
 }
 
-struct Masker::Prepared {
-    int src_w = 0, src_h = 0;
-    nn::Image scaled;   // empty when the frame already fits: run() reads the frame
-};
-
-std::shared_ptr<const Masker::Prepared> Masker::prepare(const nn::Image& image) const {
-    const Impl& s = *impl_;
-    auto p = std::make_shared<Prepared>();
-    p->src_w = image.width;
-    p->src_h = image.height;
-    if (s.opts.max_size > 0 && std::max(image.width, image.height) > s.opts.max_size)
-        p->scaled = downscale_to_fit(image, s.opts.max_size);
-    return p;
-}
-
 bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_out,
-                 int64_t frame_id, sam::Mask* features_out, const Prepared* prepared) {
+                 int64_t frame_id, sam::Mask* features_out) {
     Impl& s = *impl_;
     if (frame_id < 0) frame_id = s.frame;
     if (features_out) *features_out = sam::Mask{};
@@ -440,27 +416,29 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
     // side when a feature model answers the phrases itself.
     const std::vector<std::string> no_phrases;
     const std::vector<std::string>& feat = features_out ? s.feat : no_phrases;
-    const bool feat_own = !s.opts.feature_model.empty();
+    const bool feat_own = s.featOwn() && !feat.empty();
     const std::vector<std::string>& feat_sam = feat_own ? no_phrases : feat;
-    std::shared_ptr<const Prepared> own;
-    if (!prepared) {
-        own = prepare(image);
-        prepared = own.get();
-    }
-    if (prepared->src_w != image.width || prepared->src_h != image.height) {
-        s.error = "the prepared frame was made from another image";
-        return false;
-    }
-    const nn::Image& scaled = prepared->scaled.empty() ? image : prepared->scaled;
-    const size_t n = (size_t)scaled.width * scaled.height;
-    const double fx = (double)scaled.width / std::max(1, image.width);
-    const double fy = (double)scaled.height / std::max(1, image.height);
+    const auto scaled_size = mask_grid_size(image.width, image.height, s.opts.max_size);
+    const int scaled_w = scaled_size.first;
+    const int scaled_h = scaled_size.second;
+    const bool capped = scaled_w != image.width || scaled_h != image.height;
+    const bool resize_rgb = capped && (s.subject_mode || !s.opts.detector.empty());
+    // YOLO answers on the mask grid, so it reads the capped frame whatever
+    // `model` reads.
+    const bool yolo_runs = s.class_mode || feat_own;
+    nn::Image scaled_rgb;
+    if (resize_rgb || (capped && yolo_runs)) scaled_rgb = downscale_to_fit(image, s.opts.max_size);
+    const nn::Image& rgb = resize_rgb ? scaled_rgb : image;
+    const nn::Image& grid_rgb = capped ? scaled_rgb : image;
+    const size_t n = (size_t)scaled_w * scaled_h;
+    const double fx = (double)scaled_w / std::max(1, image.width);
+    const double fy = (double)scaled_h / std::max(1, image.height);
     std::vector<uint8_t> hit(n, 0);
     // Both YOLO models read the same canvas, made once.
     const int yolo_size = s.opts.img_size > 0 ? s.opts.img_size : 640;
     std::optional<yolo::Canvas> canvas;
     auto yolo_canvas = [&]() -> const yolo::Canvas* {
-        if (!canvas) canvas = yolo::letterbox(scaled, yolo_size);
+        if (!canvas) canvas = yolo::letterbox(grid_rgb, yolo_size);
         return &*canvas;
     };
     sam::Result all;
@@ -473,9 +451,9 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         // polarity below treat it exactly as they treat a prompted object.
         try {
             sam::Detection d;
-            d.mask.width = scaled.width;
-            d.mask.height = scaled.height;
-            d.mask.data = s.subject.segment(scaled);
+            d.mask.width = scaled_w;
+            d.mask.height = scaled_h;
+            d.mask.data = s.subject.segment(rgb);
             d.box = Impl::bounding_box(d.mask);
             d.score = d.mask.iou_score = 1.0f;
             const bool any = std::any_of(d.mask.data.begin(), d.mask.data.end(),
@@ -487,8 +465,8 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         }
     } else if (s.class_mode) {
         // YOLO: every instance of a named class is one detection, positive or
-        // negative by its class, at the scaled image's own size. Nothing named
-        // means the sky model alone, and no forward here.
+        // negative by its class, on the mask grid. Nothing named means the sky
+        // model alone, and no forward here.
         try {
             yolo::DetectOptions yo;
             yo.conf = s.opts.threshold;
@@ -506,16 +484,13 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             }
             std::vector<yolo::Detection> found =
                 s.pos_ids.empty() ? std::vector<yolo::Detection>{}
-                                  : s.classes.detect(scaled, yo, yolo_canvas());
+                                  : s.classes.detect(grid_rgb, yo, yolo_canvas());
             for (yolo::Detection& f : found) {
                 sam::Detection d;
-                // A semantic class comes with an empty box, so the margin
-                // measured from it stays at its floor rather than growing a
-                // sky by a share of the frame.
                 d.box = {f.box.x0, f.box.y0, f.box.x1, f.box.y1};
                 d.score = d.mask.iou_score = f.score;
-                d.mask.width = scaled.width;
-                d.mask.height = scaled.height;
+                d.mask.width = scaled_w;
+                d.mask.height = scaled_h;
                 d.mask.data = std::move(f.mask);
                 const bool positive =
                     std::find(s.pos_ids.begin(), s.pos_ids.end(), f.cls) != s.pos_ids.end();
@@ -529,8 +504,32 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             s.error = e.what();
             return false;
         }
-    } else if (!s.session.encodeImage(scaled)) {
+    } else if (!s.session.encodeImage(rgb, scaled_w, scaled_h)) {
         return false;
+    }
+
+    std::vector<sam::Result> phrase_results;
+    size_t positive_count = 0, negative_count = 0;
+    if (!s.subject_mode && !s.class_mode && s.opts.detector.empty()) {
+        std::vector<sam::ConceptPrompt> prompts;
+        auto add = [&](const std::vector<std::string>& phrases) {
+            for (const auto& phrase : phrases) {
+                sam::ConceptPrompt cp;
+                cp.text = phrase;
+                cp.score_threshold = s.opts.threshold;
+                cp.nms_threshold = s.opts.nms;
+                prompts.push_back(std::move(cp));
+            }
+        };
+        if (!s.opts.video) add(s.pos);
+        positive_count = prompts.size();
+        add(s.neg);
+        negative_count = prompts.size() - positive_count;
+        add(feat_sam);
+        if (!prompts.empty()) {
+            phrase_results = s.session.segmentConcepts(prompts);
+            if (!s.session.lastError().empty()) return false;
+        }
     }
 
     if (s.subject_mode || s.class_mode) {
@@ -578,15 +577,8 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             }
         }
     } else {
-        for (const std::string& phrase : s.opts.detector.empty() ? s.pos
-                                                                 : std::vector<std::string>{}) {
-            sam::ConceptPrompt cp;
-            cp.text = phrase;
-            cp.score_threshold = s.opts.threshold;
-            cp.nms_threshold = s.opts.nms;
-            sam::Result r = s.session.segmentConcept(cp);
-            Impl::append(all, r);
-        }
+        for (size_t i = 0; i < positive_count; ++i)
+            Impl::append(all, phrase_results[i]);
         // Without a memory bank a click means nothing on any frame but its own,
         // so only the seeds drawn on this one are used -- one segmentation per
         // object, unioned, never one prompt holding everybody's clicks.
@@ -619,7 +611,7 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         try {
             gdino::DetectOptions go;
             go.box_threshold = s.opts.detector_threshold;
-            boxes = s.detector.detect(scaled, phrases, go);
+            boxes = s.detector.detect(rgb, phrases, go);
         } catch (const std::exception& e) {
             s.error = e.what();
             return false;
@@ -644,46 +636,38 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         }
     }
 
-    // Negative phrases carve back out of what the positives found. The features
-    // are already on the device, so this is a decoder pass only.
-    for (const std::string& phrase : s.subject_mode || s.class_mode || !s.opts.detector.empty()
-                                         ? std::vector<std::string>{}
-                                         : s.neg) {
-        sam::ConceptPrompt cp;
-        cp.text = phrase;
-        cp.score_threshold = s.opts.threshold;
-        cp.nms_threshold = s.opts.nms;
-        Impl::append(neg, s.session.segmentConcept(cp));
-    }
-    for (const std::string& phrase : s.opts.detector.empty() ? feat_sam : no_phrases) {
-        sam::ConceptPrompt cp;
-        cp.text = phrase;
-        cp.score_threshold = s.opts.threshold;
-        cp.nms_threshold = s.opts.nms;
-        Impl::append(feat_found, s.session.segmentConcept(cp));
-    }
-    // Covered (a byte over `above`) -> 0, 255 under `keep`, at the caller's
-    // resolution.
-    auto emit = [&](const std::vector<uint8_t>& covered, uint8_t above, bool keep,
-                    sam::Mask& m) {
-        const uint8_t on = keep ? 255 : 0, off = keep ? 0 : 255;
+    for (size_t i = positive_count; i < positive_count + negative_count; ++i)
+        Impl::append(neg, phrase_results[i]);
+    for (size_t i = positive_count + negative_count; i < phrase_results.size(); ++i)
+        Impl::append(feat_found, phrase_results[i]);
+
+    // Covered -> 0 (255 under `keep`), at the caller's resolution.
+    auto emit = [&](const std::vector<uint8_t>& covered, bool keep, sam::Mask& m) {
+        std::vector<uint8_t> mask(n);
+        const uint8_t* src = covered.data();
+        uint8_t* dst = mask.data();
+        nn::parallel_for((int64_t)n, [src, dst, keep](int64_t lo, int64_t hi) {
+            for (int64_t i = lo; i < hi; ++i)
+                dst[i] = (uint8_t)(((src[i] != 0) == keep) ? 255 : 0);
+        }, /*min_chunk=*/65536);
         m.width = image.width;
         m.height = image.height;
-        upscale_nearest(covered, scaled.width, scaled.height, m.data, image.width, image.height,
-                        [on, off, above](uint8_t c) { return c > above ? on : off; });
+        if (!capped)
+            m.data = std::move(mask);
+        else
+            upscale_nearest(mask, scaled_w, scaled_h, m.data, image.width,
+                            image.height);
     };
-    // Every positive detection reached `all` as it was found, so the union and
-    // the margin happen once here. The boxes it measures the margin from are
-    // still in `scaled` pixels; the overlay below is what converts them.
     auto compose_out = [&] {
+        // Component bounds and margins are measured in scaled-image pixels.
         compose_hit(all, neg, s.opts.dilate_ratio, hit);
         // With nothing to keep by name, "keep the named" would keep nothing.
-        emit(hit, 0, s.opts.keep_prompted && hasTarget(), out);
+        emit(hit, s.opts.keep_prompted && hasTarget(), out);
     };
     // The feature model: one mask per named class, boxes left empty so the
     // margin has nothing to measure. `out` needs nothing from it, so it is
     // composed on another thread while this pass waits on the GPU.
-    if (features_out && feat_own && !feat.empty()) {
+    if (feat_own) {
         std::future<void> composed = std::async(std::launch::async, compose_out);
         try {
             yolo::DetectOptions yo;
@@ -691,11 +675,11 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
             yo.img_size = yolo_size;
             yo.classes = s.feat_ids;
             yo.refine = s.opts.refine_sky;
-            for (yolo::Detection& f : s.features.detect(scaled, yo, yolo_canvas())) {
+            for (yolo::Detection& f : s.features.detect(grid_rgb, yo, yolo_canvas())) {
                 sam::Detection d;
                 d.score = d.mask.iou_score = f.score;
-                d.mask.width = scaled.width;
-                d.mask.height = scaled.height;
+                d.mask.width = scaled_w;
+                d.mask.height = scaled_h;
                 d.mask.data = std::move(f.mask);
                 feat_found.detections.push_back(std::move(d));
             }
@@ -711,7 +695,7 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         // Grounding DINO answers a phrase it cannot place with a box round the
         // whole frame (0.32 for "sky" indoors, 0.59 on real sky), which SAM
         // fills with everything: as a feature mask that hides the frame.
-        const float fw = 0.95f * scaled.width, fh = 0.95f * scaled.height;
+        const float fw = 0.95f * scaled_w, fh = 0.95f * scaled_h;
         auto& fd = feat_found.detections;
         fd.erase(std::remove_if(fd.begin(), fd.end(),
                                 [&](const sam::Detection& d) {
@@ -721,30 +705,25 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
                  fd.end());
         // No margin: it covers the halo round a moving object, and grown into
         // the skyline it would take the rooftops a distant scene registers by.
-        // So one mask, the sky alone, is its own union.
-        if (fd.size() == 1 && fd[0].mask.data.size() == n) {
-            emit(fd[0].mask.data, 127, false, *features_out);
-        } else {
-            std::vector<uint8_t> covered(n, 0);
-            compose_hit(feat_found, sam::Result{}, 0.0f, covered);
-            emit(covered, 0, false, *features_out);
-        }
+        std::vector<uint8_t> covered(n, 0);
+        compose_hit(feat_found, sam::Result{}, 0.0f, covered);
+        emit(covered, false, *features_out);
     }
 
     if (overlay_out) {
         // The overlay is drawn over the caller's image, so per-instance masks
         // have to come back to its resolution too.
-        if (scaled.width != image.width || scaled.height != image.height) {
+        if (capped) {
             for (auto& d : all.detections) {
                 if (d.mask.data.size() != n) continue;
                 std::vector<uint8_t> up;
-                upscale_nearest(d.mask.data, scaled.width, scaled.height, up, image.width,
-                                image.height, [](uint8_t v) { return v; });
+                upscale_nearest(d.mask.data, scaled_w, scaled_h, up, image.width,
+                                image.height);
                 d.mask.data = std::move(up);
                 d.mask.width = image.width;
                 d.mask.height = image.height;
-                const double fx = (double)image.width / scaled.width;
-                const double fy = (double)image.height / scaled.height;
+                const double fx = (double)image.width / scaled_w;
+                const double fy = (double)image.height / scaled_h;
                 d.box.x0 = (float)(d.box.x0 * fx);
                 d.box.x1 = (float)(d.box.x1 * fx);
                 d.box.y0 = (float)(d.box.y0 * fy);

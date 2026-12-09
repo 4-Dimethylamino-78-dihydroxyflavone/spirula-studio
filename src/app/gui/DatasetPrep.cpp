@@ -1,6 +1,9 @@
 // DatasetPrep.cpp -- see DatasetPrep.h.
 
+#include "data/ImageDiscovery.h"
 #include "app/gui/DatasetPrep.h"
+
+#include "app/TrackLive.h"
 
 #include "app/CubeLut.h"
 #include "app/LidarDataset.h"
@@ -18,9 +21,12 @@
 #include "app/gui/PickSheet.h"
 #include "app/gui/Subprocess.h"
 
+#include "core/BufferedFile.h"
 #include "core/HardwareThreads.h"
 #include "core/ImageFile.h"
 #include "core/ImageOrient.h"
+#include "core/Sha256.h"
+#include <utility>
 #include "sfm/core/Exif.h"
 #ifdef SS_TOOL_SFM
 #include "sfm/core/Telemetry.h"
@@ -32,7 +38,8 @@
 #include "app/FrameExtract.h"
 #endif
 #ifdef SS_BUILD_SAM
-#include "app/WriterPool.h"
+#include "app/InferenceWorkerDevices.h"
+#include "app/MaskFrames.h"
 #include "nn/Device.h"
 #include "nn/io/Image.h"
 #include "sam/Masking.h"
@@ -41,7 +48,16 @@
 #include "video/Video.h"
 #endif
 
-#ifndef _WIN32
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <share.h>
+#include <windows.h>
+#else
 #include <ftw.h>
 #endif
 
@@ -53,14 +69,17 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <thread>
+#include <tuple>
 
 namespace fs = std::filesystem;
 namespace lmsg = spirula::i18n::msg::log;
@@ -76,17 +95,54 @@ inline std::string fmt(const spirula::i18n::Msg& m,
 
 namespace gui {
 
+// Not decltype(&std::fclose): GCC drops fclose's attributes there and warns.
+struct FileClose {
+    void operator()(std::FILE* f) const { std::fclose(f); }
+};
+
 const char* const kVideoExtensions[kNumVideoExtensions] = {
     ".mp4", ".mov", ".mkv", ".webm", ".m4v", ".insv", ".osv", ".avi",
-    ".mts", ".m2ts", ".360", ".ts", ".wmv", ".lrv", ".prx",
+    ".mts", ".m2ts", ".360", ".ts", ".wmv", ".lrv", ".prx", ".xtv", ".lrf", ".xrf",
 };
 
 bool is_image_file(const fs::path& p) {
+    if (image_discovery::generated_cache(p)) return false;
     std::string e = p.extension().string();
     for (auto& c : e) c = (char)std::tolower((unsigned char)c);
     return e == ".jpg" || e == ".jpeg" || e == ".png" || e == ".webp" ||
            e == ".tif" || e == ".tiff" || e == ".bmp" || e == ".exr" ||
            e == ".insp" || is_heif_path(p.string());
+}
+
+spirula::ImageColor probe_photo_color(const std::string& path, const std::atomic<bool>& cancel) {
+    std::error_code walk, ec;
+    for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, walk), end;
+         !walk && it != end && !cancel.load(); it.increment(walk)) {
+        if (image_discovery::skip_cache(it)) continue;
+        if (it->is_directory(ec) && it->path().filename() == "masks") {
+            it.disable_recursion_pending();
+            continue;
+        }
+        if (!it->is_regular_file(ec) || !is_image_file(it->path())) continue;
+        imagefile::DeclaredColor declared;
+        if (imagefile::declared_color_space(it->path().string(), declared))
+            return {declared.gamut, declared.is_linear};
+        break;
+    }
+    return {};
+}
+
+bool MaskOutputOwners::Less::operator()(const fs::path& a, const fs::path& b) const {
+#ifdef _WIN32
+    return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+#else
+    return a < b;
+#endif
+}
+
+void MaskOutputOwners::claim(const fs::path& path) {
+    if (!paths.insert(fs::weakly_canonical(fs::absolute(path))).second)
+        throw std::runtime_error("Multiple mask images own the same output path");
 }
 
 namespace {
@@ -146,14 +202,20 @@ constexpr fs::directory_options kWalk =
     fs::directory_options::follow_directory_symlink;
 
 // Images under `dir`, sorted, never descending into `skip` (see count_images).
-std::vector<fs::path> walk_images(const fs::path& dir, const fs::path& skip = {}) {
+std::vector<fs::path> walk_images(const fs::path& dir, const std::vector<fs::path>& skip) {
     std::vector<fs::path> out;
     std::error_code ec;
-    const bool guard = !skip.empty() && fs::is_directory(skip, ec);
+    std::vector<fs::path> guard;
+    for (const fs::path& s : skip)
+        if (!s.empty() && fs::is_directory(s, ec)) guard.push_back(s);
     for (fs::recursive_directory_iterator it(dir, kWalk, ec), end; !ec && it != end;
          it.increment(ec)) {
-        if (guard && it->is_directory(ec) &&
-            fs::equivalent(it->path(), skip, ec)) {
+        if (image_discovery::skip_cache(it)) continue;
+        if (!guard.empty() && it->is_directory(ec) &&
+            std::any_of(guard.begin(), guard.end(), [&](const fs::path& s) {
+                std::error_code eq;
+                return fs::equivalent(it->path(), s, eq);
+            })) {
             it.disable_recursion_pending();
             continue;
         }
@@ -162,6 +224,33 @@ std::vector<fs::path> walk_images(const fs::path& dir, const fs::path& skip = {}
     }
     std::sort(out.begin(), out.end());
     return out;
+}
+std::vector<fs::path> walk_images(const fs::path& dir, const fs::path& skip = {}) {
+    return walk_images(dir, std::vector<fs::path>{skip});
+}
+
+// The other inputs' folders inside this one's `images`: a lone video keeps
+// images/ to itself, and the photographs of a scan join it in folders of their own.
+std::vector<fs::path> nested_inputs(const PrepJob& job, const PrepInput& in,
+                                    const fs::path& images) {
+    std::vector<fs::path> out;
+    const std::string mine =
+        in.subdir.empty() ? "" : fs::path(in.subdir).lexically_normal().generic_string() + "/";
+    for (const PrepInput& o : job.inputs) {
+        if (o.subdir.empty()) continue;
+        const std::string theirs = fs::path(o.subdir).lexically_normal().generic_string();
+        if (theirs.size() > mine.size() && theirs.compare(0, mine.size(), mine) == 0)
+            out.push_back(images / theirs.substr(mine.size()));
+    }
+    return out;
+}
+
+// An input's own images: neither its masks nor another input's folder in it.
+std::vector<fs::path> own_images(const PrepJob& job, const PrepInput& in,
+                                 const std::string& images, const std::string& masks) {
+    std::vector<fs::path> skip = nested_inputs(job, in, images);
+    skip.push_back(masks);
+    return walk_images(images, skip);
 }
 
 // Where a file sits under the tree it was walked from. Lexical on purpose:
@@ -178,6 +267,24 @@ fs::path under_root(const fs::path& file, const fs::path& root) {
 bool inside(const fs::path& p, const fs::path& root) {
     const fs::path rel = p.lexically_relative(root);
     return !rel.empty() && *rel.begin() != "..";
+}
+
+#ifdef SS_BUILD_SAM
+bool separate_frame_dirs(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    const auto left = fs::weakly_canonical(a, ec);
+    if (ec) return false;
+    const auto right = fs::weakly_canonical(b, ec);
+    if (ec) return false;
+    auto l = left.begin(), r = right.begin();
+    for (; l != left.end() && r != right.end(); ++l, ++r)
+#ifdef _WIN32
+        if (CompareStringOrdinal(l->c_str(), -1, r->c_str(), -1, TRUE) != CSTR_EQUAL)
+            return true;
+#else
+        if (*l != *r) return true;
+#endif
+    return false;
 }
 
 // The frame number the masker should be given for each file, taken from the
@@ -200,7 +307,80 @@ bool frame_ids_from_stems(const std::vector<fs::path>& files,
     return true;
 }
 
-#ifdef SS_BUILD_SAM
+class HostBytes {
+public:
+    explicit HostBytes(uint64_t total) : _total(total), _free(total) {}
+    uint64_t total() const { return _total; }
+    void acquire(uint64_t bytes) {
+        std::unique_lock<std::mutex> lock(_mutex);
+        _ready.wait(lock, [&] { return _free >= bytes; });
+        _free -= bytes;
+    }
+    void release(uint64_t bytes) {
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _free += bytes;
+        }
+        _ready.notify_all();
+    }
+
+private:
+    const uint64_t _total;
+    uint64_t _free;
+    std::mutex _mutex;
+    std::condition_variable _ready;
+};
+
+bool valid_retained_mask(const fs::path& path, uint64_t size, int width, int height, HostBytes& host) {
+    // Allow for the read buffer, grayscale plane, PNG expansion/filter/conversion and IDAT storage.
+    constexpr uint64_t overhead = spirula::kFileBufferBytes + 4096;
+    const uint64_t pixels = uint64_t(width) * height;
+    const uint64_t room = host.total() > overhead ? host.total() - overhead : 0;
+    const bool fits = pixels <= room / 64 && size <= (room - pixels * 64) / 3;
+    const uint64_t need = fits ? overhead + pixels * 64 + size * 3 : 0;
+    if (fits) host.acquire(need);
+    struct Lease {
+        HostBytes& host;
+        uint64_t bytes;
+        ~Lease() { if (bytes) host.release(bytes); }
+    } lease{host, need};
+#ifdef _WIN32
+    std::unique_ptr<std::FILE, FileClose> file(_wfopen(path.c_str(), L"rb"));
+#else
+    std::unique_ptr<std::FILE, FileClose> file(std::fopen(path.c_str(), "rb"));
+#endif
+    if (!file) return false;
+    std::FILE* f = file.get();
+    std::unique_ptr<char[]> buffer;
+    if (fits) {
+        buffer.reset(new char[spirula::kFileBufferBytes]);
+        if (std::setvbuf(f, buffer.get(), _IOFBF, spirula::kFileBufferBytes) != 0) return false;
+    }
+
+    constexpr unsigned char ihdr[] = {137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+    unsigned char header[sizeof ihdr + 8];
+    auto be32 = [](const unsigned char* p) {
+        return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
+    };
+    if (std::fread(header, 1, sizeof header, f) != sizeof header ||
+        std::memcmp(header, ihdr, sizeof ihdr) != 0 ||
+        be32(header + sizeof ihdr) != uint32_t(width) ||
+        be32(header + sizeof ihdr + 4) != uint32_t(height)) return false;
+
+    constexpr unsigned char iend[] = {0, 0, 0, 0, 'I', 'E', 'N', 'D', 0xae, 0x42, 0x60, 0x82};
+    unsigned char tail[sizeof iend];
+    if (std::fseek(f, -long(sizeof iend), SEEK_END) != 0 ||
+        std::fread(tail, 1, sizeof tail, f) != sizeof tail ||
+        std::memcmp(tail, iend, sizeof iend) != 0 || std::fseek(f, 0, SEEK_SET) != 0)
+        return false;
+    if (!fits) throw std::runtime_error("Mask image exceeds shared host-memory budget");
+    int w = 0, h = 0, channels = 0;
+    unsigned char* data = stbi_load_from_file(f, &w, &h, &channels, 1);
+    const bool valid = data && w == width && h == height && std::fgetc(f) == EOF && !std::ferror(f);
+    stbi_image_free(data);
+    return valid;
+}
+
 // Preview clicks -> the masker's seeds, against the list it will walk
 // (`cameras` per file, `ids` its frame number). A click resolves within its
 // OWN camera: the same fraction through a 360 plan lands in another view.
@@ -239,100 +419,6 @@ std::vector<sam::SeedPrompt> seeds_from_clicks(const std::vector<MaskClick>& cli
     return seeds;
 }
 
-// Reading a frame is ~10-20 ms of CPU that the model it feeds does not need
-// the CPU for, and so is the masker's downscale (sam::Masker::prepare). One
-// thread ahead of the masking loop hides both.
-class ImagePrefetch {
-public:
-    ImagePrefetch(std::vector<fs::path> files, const std::atomic<bool>& cancel,
-                  std::string gamut, std::optional<bool> is_linear,
-                  colorspace::Exposure exposure, const sam::Masker& masker)
-        : _files(std::move(files)), _cancel(cancel), _gamut(std::move(gamut)),
-          _is_linear(is_linear), _exposure(exposure), _masker(masker),
-          _worker([this] { run(); }) {}
-    ~ImagePrefetch() {
-        {
-            std::lock_guard<std::mutex> lk(_mu);
-            _stop = true;
-        }
-        _space.notify_all();
-        _worker.join();
-    }
-    ImagePrefetch(const ImagePrefetch&) = delete;
-    ImagePrefetch& operator=(const ImagePrefetch&) = delete;
-
-    // The next file, the way up the model wants it, with `turn` to undo on the
-    // mask and `prep` for masker.run(). Empty when it could not be read or the
-    // reader stopped; what the reader threw is rethrown here, where it reports.
-    nn::Image take(sfm::ExifTransform& turn,
-                   std::shared_ptr<const sam::Masker::Prepared>& prep) {
-        std::unique_lock<std::mutex> lk(_mu);
-        _ready.wait(lk, [this] { return !_queue.empty() || _done; });
-        if (_queue.empty()) {
-            if (_err) std::rethrow_exception(_err);
-            return nn::Image();
-        }
-        Item item = std::move(_queue.front());
-        _queue.pop_front();
-        _space.notify_one();
-        turn = item.turn;
-        prep = std::move(item.prep);
-        return std::move(item.img);
-    }
-
-private:
-    // Two in hand plus the one being masked: a 4K frame is ~25 MB, and the
-    // depth buys nothing beyond covering one decode.
-    static constexpr size_t kDepth = 2;
-
-    struct Item {
-        nn::Image img;
-        sfm::ExifTransform turn;
-        std::shared_ptr<const sam::Masker::Prepared> prep;
-    };
-
-    void run() {
-        try {
-            for (const fs::path& f : _files) {
-                if (_cancel.load()) break;
-                Item item;
-                item.img = app::load_upright(f.string(), _gamut, _is_linear,
-                                             _exposure, item.turn);
-                if (!item.img.empty()) item.prep = _masker.prepare(item.img);
-                std::unique_lock<std::mutex> lk(_mu);
-                _space.wait(lk, [this] { return _queue.size() < kDepth || _stop; });
-                if (_stop) break;
-                _queue.push_back(std::move(item));
-                _ready.notify_one();
-            }
-        } catch (...) {
-            std::lock_guard<std::mutex> lk(_mu);
-            _err = std::current_exception();
-        }
-        {
-            std::lock_guard<std::mutex> lk(_mu);
-            _done = true;
-        }
-        _ready.notify_all();
-    }
-
-    std::vector<fs::path> _files;
-    const std::atomic<bool>& _cancel;
-    std::string _gamut;
-    std::optional<bool> _is_linear;
-    colorspace::Exposure _exposure;
-    const sam::Masker& _masker;
-    std::deque<Item> _queue;
-    std::mutex _mu;
-    std::condition_variable _ready, _space;
-    bool _stop = false;
-    // The reader is gone. Without it a take() the reader cancelled out from
-    // under waits on a queue nothing will ever fill again.
-    bool _done = false;
-    std::exception_ptr _err;
-    std::thread _worker;
-};
-
 // One input's stencil, resolved per camera folder and rasterized once per
 // frame size, so a generated mask can be intersected with it in memory.
 class StencilRaster {
@@ -356,8 +442,7 @@ public:
                 app::BorderDetectOptions o;
                 o.shrink = cs.shrink;
                 border = app::detect_fisheye_border(group, o);
-                // First, so the shapes drawn on top are applied to it in order.
-                if (border.found) fm.shapes.insert(fm.shapes.begin(), border.shape);
+                if (border.found) fm.border = border.shape;
             }
             if (report) report(camera, border);
             if (!fm.empty()) _fm[camera] = std::move(fm);
@@ -373,17 +458,22 @@ public:
         if (it == _fm.end()) return true;
 
         Key key{it->first, mask.width, mask.height};
-        auto cached = _cache.find(key);
-        if (cached == _cache.end()) {
-            std::vector<uint8_t> px;
-            if (!app::rasterize_frame_mask(it->second, mask.width, mask.height,
-                                           px, error))
-                return false;
-            cached = _cache.emplace(key, std::move(px)).first;
+        const std::vector<uint8_t>* px = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(_cache_mutex);
+            const auto cached = _cache.find(key);
+            if (cached != _cache.end()) px = &cached->second;
         }
-        const std::vector<uint8_t>& px = cached->second;
-        for (size_t i = 0; i < mask.data.size() && i < px.size(); i++)
-            if (!px[i]) mask.data[i] = 0;
+        if (!px) {
+            std::vector<uint8_t> raster;
+            if (!app::rasterize_frame_mask(it->second, mask.width, mask.height,
+                                           raster, error))
+                return false;
+            std::lock_guard<std::mutex> lock(_cache_mutex);
+            px = &_cache.try_emplace(std::move(key), std::move(raster)).first->second;
+        }
+        for (size_t i = 0; i < mask.data.size() && i < px->size(); i++)
+            if (!(*px)[i]) mask.data[i] = 0;
         return true;
     }
 
@@ -399,6 +489,7 @@ private:
     };
     std::map<std::string, app::FrameMask> _fm;
     std::map<Key, std::vector<uint8_t>> _cache;
+    std::mutex _cache_mutex;
 };
 #endif
 
@@ -427,14 +518,6 @@ std::string round_to(double v, int decimals) {
     return b;
 }
 
-std::string human_duration(double seconds) {
-    if (seconds < 1.0) return lmsg::dur_moment.get();
-    if (seconds < 90.0) return fmt(lmsg::dur_seconds, {round_to(seconds, 0)});
-    if (seconds < 5400.0)
-        return fmt(lmsg::dur_minutes, {round_to(seconds / 60.0, 0)});
-    return fmt(lmsg::dur_hours, {round_to(seconds / 3600.0, 1)});
-}
-
 // The adaptive pass writes nothing, so the step's tally cannot move and a long
 // video would sit on an unchanged bar. It shows its own share of `frames`
 // instead -- the whole group, which is measured before any of it is written.
@@ -442,8 +525,10 @@ class ScanProgress {
 public:
     using Clock = std::chrono::steady_clock;
 
-    ScanProgress(RunProgress* prog, int64_t frames)
-        : _prog(prog), _total(frames), _last(Clock::now()) {}
+    // `what` is the pass's line: "{0} of {1} frames of {2}".
+    ScanProgress(RunProgress* prog, int64_t frames,
+                 const spirula::i18n::Msg& what = lmsg::scanning_motion)
+        : _prog(prog), _what(&what), _total(frames), _last(Clock::now()) {}
 
     // The step has to be RUNNING or the panel draws no bar at all: nothing has
     // entered Frames yet when a group is being measured. The same line goes to
@@ -471,17 +556,24 @@ public:
 
     void finish(int64_t frames) { _base += frames; }
 
+    // Another video of the same bar is being read now.
+    void rename(std::string name) {
+        if (name == _name) return;
+        _name = std::move(name);
+        _last = Clock::time_point();
+    }
+
 private:
     float share(int64_t at) const {
         return _total > 0 ? (float)std::min(1.0, (double)at / (double)_total)
                           : -1.0f;
     }
     std::string line(int64_t at) const {
-        return fmt(lmsg::scanning_motion,
-                   {(long long)at, (long long)_total, _name});
+        return fmt(*_what, {(long long)at, (long long)_total, _name});
     }
 
     RunProgress* _prog;
+    const spirula::i18n::Msg* _what;
     int64_t _total = 0, _base = 0;
     std::string _name;
     Clock::time_point _last;
@@ -507,16 +599,7 @@ std::vector<float> spacing_bars(const std::vector<int64_t>& plan, int64_t frames
     return bars;
 }
 
-// Progress that answers "how long is this going to take", which is the only
-// question a user has during a twenty-minute masking pass, and the one a
-// counter that ticks every tenth frame does not answer.
-//
-// Rate-limited by wall clock rather than by a frame count: the same call site
-// serves a decode running at a thousand frames a second and a segmentation
-// running at one every two seconds.
-//
-// Counts are reported against the whole step's tally, so what is on screen is
-// the run's position through every input rather than through this one.
+// Counts span the whole step. Only the rate caption and log are throttled.
 class RateLimitedProgress {
 public:
     using Clock = std::chrono::steady_clock;
@@ -526,37 +609,29 @@ public:
         : _prog(prog), _stage(stage), _noun(&noun), _tally(&tally),
           _base(tally.done), _start(Clock::now()), _last(_start) {}
 
-    void update(int64_t in_segment, bool force = false) {
+    // `at`, when given, is where the bar stands in this segment, which a
+    // planned video's count of frames written is not (WritePace).
+    void update(int64_t in_segment, bool force = false, int64_t at = -1) {
         const auto now = Clock::now();
-        // Never backwards: an input that reports nothing still leaves the bar
-        // where the last one left it.
         _tally->done = std::max(_tally->done, _base + in_segment);
         const int64_t done = _tally->done;
-        _total = _tally->total;
-        // The counter itself is cheap and drives the bar, so it is not
-        // rate-limited; only the sentence built from it is.
-        _prog->count(_stage, done, _total);
+        const int64_t total = _tally->total;
+        _prog->count(_stage, std::min(total, at >= 0 ? _base + at : done), total);
         const double since =
             std::chrono::duration<double>(now - _last).count();
         if (!force && (done == _reported || since < 2.0)) return;
         _reported = done;
         _last = now;
-        // The rate is measured from the first item, not from the start: the
-        // several seconds a checkpoint takes to reach the GPU would otherwise
-        // be spread over every frame and put the first estimate out by 3x.
+        // Anchor throughput after the first report to exclude setup costs.
         if (_anchor_done < 0) {
             _anchor_done = done;
             _start = now;
         }
         const double elapsed = std::chrono::duration<double>(now - _start).count();
         const int64_t measured = done - _anchor_done;
-        // One whole sentence per shape, never a stem with clauses appended:
-        // the rate and the estimate sit in different places in a verb-final
-        // language, and "about ... left" cannot be glued onto a Japanese noun
-        // phrase and still parse.
         const std::string noun = _noun->get();
         if (measured <= 0 || elapsed <= 0.5) {
-            say(_total > 0 ? fmt(lmsg::prog_count_total, {noun, done, _total})
+            say(total > 0 ? fmt(lmsg::prog_count_total, {noun, done, total})
                            : fmt(lmsg::prog_count, {noun, done}));
             return;
         }
@@ -564,19 +639,11 @@ public:
         const std::string rate =
             per >= 0.5 ? fmt(lmsg::rate_each, {round_to(per, 1)})
                        : fmt(lmsg::rate_per_second, {round_to(1.0 / per, 0)});
-        if (_total <= 0)
-            say(fmt(lmsg::prog_count_rate, {noun, done, rate}));
-        else if (_total > done)
-            say(fmt(lmsg::prog_count_total_rate_eta,
-                    {noun, done, _total, rate,
-                     human_duration(per * (double)(_total - done))}));
-        else
-            say(fmt(lmsg::prog_count_total_rate, {noun, done, _total, rate}));
+        say(total > 0 ? fmt(lmsg::prog_count_total_rate, {noun, done, total, rate})
+                      : fmt(lmsg::prog_count_rate, {noun, done, rate}));
     }
 
 private:
-    // The same sentence in both places: under the step's bar, where it is the
-    // answer to "how long", and in the log, which keeps the history.
     void say(const std::string& s) {
         _prog->detail(_stage, s);
         _prog->note(_stage, s, /*detail=*/true);
@@ -587,10 +654,55 @@ private:
     const spirula::i18n::Msg* _noun;
     StageTally* _tally;
     int64_t     _base = 0;           // the tally when this input started
-    int64_t     _total = 0;
     int64_t     _reported = -1;
     int64_t     _anchor_done = -1;   // count at the first report; see update()
     Clock::time_point _start, _last;
+};
+
+// How far a planned video's writing is, as a share of its time. It reads every
+// frame and writes those the plan keeps, bunched where the camera moved, so
+// it costs reads plus writes, at a ratio fitted as it goes.
+class WritePace {
+public:
+    using Clock = std::chrono::steady_clock;
+
+    WritePace(double reads, double writes) : _reads(reads), _writes(writes), _last(Clock::now()) {}
+
+    double share(int64_t read, int64_t written) {
+        // A count that starts over is the next pass over the clip.
+        if (read < _read) _read_base += (double)_read;
+        if (written < _written) _written_base += (double)_written;
+        const double dr = std::max<int64_t>(0, read - _read), dw = std::max<int64_t>(0, written - _written);
+        _read = read;
+        _written = written;
+        const auto now = Clock::now();
+        if (dr + dw > 0) {
+            const double dt = std::chrono::duration<double>(now - _last).count();
+            _last = now;
+            // Fit dt = a * dr + b * dw over recent stretches.
+            for (double* s : {&_rr, &_rw, &_ww, &_rt, &_wt}) *s *= kFade;
+            _rr += dr * dr, _rw += dr * dw, _ww += dw * dw, _rt += dr * dt, _wt += dw * dt;
+            const double det = _rr * _ww - _rw * _rw;
+            // Reads and writes moving in step say nothing of their ratio.
+            if (det > 0.05 * _rr * _ww) {
+                const double a = (_rt * _ww - _wt * _rw) / det, b = (_wt * _rr - _rt * _rw) / det;
+                if (a > 0 && b > 0) _ratio = std::min(1e4, b / a);
+            }
+        }
+        const double cost = _reads + _ratio * _writes;
+        const double at = cost > 0 ? ((_read_base + (double)read) + _ratio * (_written_base + (double)written)) / cost : 0;
+        _shown = std::max(_shown, std::min(1.0, at));
+        return _shown;
+    }
+
+private:
+    static constexpr double kFade = 0.97;   // per report: about the last hundred
+    double _reads, _writes;
+    double _ratio = 10.0;                   // a write costs this many reads, until fitted
+    double _rr = 0, _rw = 0, _ww = 0, _rt = 0, _wt = 0;
+    int64_t _read = 0, _written = 0;
+    double _read_base = 0, _written_base = 0, _shown = 0;
+    Clock::time_point _last;
 };
 
 // One frame is written every this many source frames, from the kept frame rate
@@ -605,6 +717,20 @@ int64_t clip_length(const PrepInput& in, double src_fps, int64_t src_frames) {
     if (!in.clipped()) return src_frames;
     return app::clip_frames(in.clip_start, in.clip_end, src_fps).length(src_frames);
 }
+
+#ifdef SS_BUILD_SAM
+// How many images one kept instant of a video becomes: a view each of a 360
+// plan, a lens each of a rig, one of a single camera.
+int images_per_instant(const PrepJob& job, const PrepInput& in, int tracks) {
+    if (in.pano360.valid()) {
+        const size_t views = app::pano360_views(in.pano360, input_pano(job, in)).size();
+        if (views > 0) return (int)views;
+    }
+    if (in.active_lens >= 0) return 1;
+    if (cut_lenses(in) > 0) return cut_lenses(in);
+    return std::max(tracks, 1);
+}
+#endif
 
 // What a video is expected to yield, for the step's bar. The extraction loop
 // stops on the real end of stream either way.
@@ -629,22 +755,66 @@ bool is_video_path(const std::string& path) {
 }
 
 bool is_dual_fisheye_path(const std::string& path) {
-    return lower_ext(path) == ".insv" || lower_ext(path) == ".osv";
+    const std::string e = lower_ext(path);
+    return e == ".insv" || e == ".osv" || e == ".xtv";
 }
 
 bool is_pano360_path(const std::string& path) {
     return lower_ext(path) == ".360";
 }
 
-bool is_packed_lens_path(const std::string& path) {
-    const std::string e = lower_ext(path);
-    return e == ".insp" || e == ".lrv" || e == ".prx";
+app::Pano360Layout input_layout(const app::Pano360Options& job, const PrepInput& in) {
+    const app::Pano360Options o = input_pano(job, in);
+    if (in.pano360_fit.fisheye.valid() && o.mode == app::Pano360Mode::Off) return {};
+    return in.pano360_fit.chosen(o.read, app::sphere_lenses_of(in.active_lens));
+}
+
+int input_pano_size(const app::Pano360Options& job, const PrepInput& in) {
+    const app::Pano360Options o = input_pano(job, in);
+    return o.size > 0 ? o.size : app::pano360_default_size(input_layout(job, in), o);
+}
+
+bool is_packed_lens_path(const std::string& path) { return app::packed_lens_path(path); }
+
+bool may_be_360(const std::string& path) {
+    return is_pano360_path(path) || is_dual_fisheye_path(path) ||
+           (is_packed_lens_path(path) && lower_ext(path) != ".insp") || app::kandao_recording(path);
+}
+
+LensCamera lens_camera(const std::string& path) {
+    LensCamera out;
+#ifdef SS_TOOL_SFM
+    const sfm::VideoCamera cam = sfm::video_camera(path);
+    if (cam.camera.empty() && cam.serial.empty()) return out;
+    out.name = cam.camera + " " + cam.serial;
+    const std::vector<sfm::LensCalibration> lenses = sfm::video_lenses(path);
+    if (!lenses.empty() && lenses[0].width > 0) out.focal = lenses[0].fx / lenses[0].width;
+#else
+    (void)path;
+#endif
+    return out;
+}
+
+std::string lens_setup(const PrepInput& in, int width, int height, const LensCamera& cam) {
+    if (!is_dual_lens(in)) return {};
+    const std::string size =
+        std::to_string(std::max(width, 0)) + "x" + std::to_string(std::max(height, 0));
+    if (cam.name.empty()) {
+        // A folder holds .insp photos, the only packed kind that comes as one.
+        return (in.is_video ? lower_ext(in.path) : "/") + " " + size;
+    }
+    if (!(cam.focal > 0)) return cam.name + " " + size;
+    // Crop modes differ by 1% of focal or more (an X5's 5312 of 5376 px).
+    char focal[32];
+    std::snprintf(focal, sizeof focal, " f%.3f", cam.focal);
+    return cam.name + focal;
 }
 
 int probe_packed_lenses(const std::string& dir) {
     std::error_code ec;
     for (fs::recursive_directory_iterator it(dir, kWalk, ec), end;
          !ec && it != end; it.increment(ec)) {
+        if (image_discovery::skip_cache(it)) continue;
         if (!it->is_regular_file(ec) || lower_ext(it->path().string()) != ".insp")
             continue;
         int w = 0, h = 0, ch = 0;
@@ -653,6 +823,50 @@ int probe_packed_lenses(const std::string& dir) {
         return app::packed_lens_count(w, h, exact);
     }
     return 0;
+}
+
+std::optional<app::MaskShape> input_lens_border(const app::Pano360Options& pano, const PrepInput& in) {
+    const app::Pano360Options o = input_pano(pano, in);
+    if (!in.pano360.valid() || o.mode != app::Pano360Mode::Equirect) return std::nullopt;
+    const std::vector<app::Pano360View> views = app::pano360_views(in.pano360, o);
+    return views.empty() ? std::nullopt : app::equirect_lens_region(views[0].rot, in.pano360.lenses);
+}
+
+void apply_lens_borders(std::vector<PrepInput>& inputs, const app::Pano360Options& pano) {
+    for (PrepInput& in : inputs) {
+        // A stitch's lens circles lie past its seam: nothing to find.
+        if (in.pano360.is_fisheye()) {
+            in.stencil.detect_border = false;
+            for (auto& [camera, cs] : in.stencil.cameras) cs.detect_border = false;
+        }
+        if (const std::optional<app::MaskShape> border = input_lens_border(pano, in)) {
+            in.stencil.mask.border = *border;
+            in.stencil.detect_border = false;
+        }
+    }
+}
+
+std::string first_packed_photo(const std::string& dir) {
+    std::error_code ec;
+    if (fs::is_regular_file(dir, ec)) return lower_ext(dir) == ".insp" ? dir : std::string();
+    std::vector<fs::path> found;
+    for (fs::recursive_directory_iterator it(dir, kWalk, ec), end; !ec && it != end; it.increment(ec)) {
+        if (image_discovery::skip_cache(it)) continue;
+        if (it->is_regular_file(ec) && lower_ext(it->path().string()) == ".insp") found.push_back(it->path());
+    }
+    return found.empty() ? std::string() : std::min_element(found.begin(), found.end())->string();
+}
+
+app::Pano360Layout packed_photo_stitch(const std::string& photo) {
+    app::Pano360Layout out;
+#ifdef SS_TOOL_SFM
+    int w = 0, h = 0, ch = 0;
+    if (!photo.empty() && stbi_info(photo.c_str(), &w, &h, &ch))
+        app::pano360_fisheye(sfm::video_lenses(photo), {{w, h}}, out);
+#else
+    (void)photo;
+#endif
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -730,19 +944,38 @@ int probe_video_tracks(const std::string& ffmpeg_exe, const std::string& path,
     return 0;
 }
 
-std::vector<std::string> lens_dirs(const PrepJob& job, const PrepInput& in) {
+std::vector<std::string> lens_dirs(const app::Pano360Options& pano, const PrepInput& in) {
     std::vector<std::string> out;
-    for (int k = 0; in.packed_lenses >= 2 && k < in.packed_lenses; k++)
+    // One lens of the file keeps its own folder, so what is keyed by it -- the
+    // file's lens calibration (sfm/core/LensCalibration.h), a drawn area, a
+    // clicked prompt -- still finds it.
+    if (in.active_lens >= 0 && !in.pano360.valid())
+        return {"cam" + std::to_string(in.active_lens)};
+    for (int k = 0; cut_lenses(in) >= 2 && k < cut_lenses(in); k++)
         out.push_back("cam" + std::to_string(k));
-    if (!out.empty() || !in.is_video) return out;
+    if (!out.empty() || (!in.is_video && !in.pano360.valid())) return out;
     if (in.pano360.valid()) {
-        for (const app::Pano360View& v : app::pano360_views(in.pano360, job.pano))
+        for (const app::Pano360View& v : app::pano360_views(in.pano360, input_pano(pano, in)))
             if (!v.dir.empty()) out.push_back(v.dir);
         if (out.size() < 2) out.clear();
         return out;
     }
     for (int t = 0; in.video_tracks >= 2 && t < in.video_tracks; t++)
         out.push_back("cam" + std::to_string(t));
+    return out;
+}
+
+std::vector<std::string> stencil_cameras(const PrepJob& job, const PrepInput& in) {
+    std::vector<std::string> out;
+    for (const SubCamera& sc : in.subcameras) out.push_back(sc.rel);
+    if (out.empty() && !in.pano360.valid() && !is_pano360_path(in.path))
+        out = lens_dirs(job, in);
+    // The other lens of a file cut to one writes nothing, whatever it has drawn
+    // (a 360 file's lens is half its sphere: its views stay rows).
+    if (in.active_lens >= 0 && !in.pano360.valid()) return out;
+    for (const auto& [camera, cs] : in.stencil.cameras)
+        if (std::find(out.begin(), out.end(), camera) == out.end()) out.push_back(camera);
+    if (out.empty()) out.push_back("");
     return out;
 }
 
@@ -763,12 +996,22 @@ std::vector<std::vector<std::string>> input_sequences(const PrepJob& job,
     bool nested = false;
     for (const SubCamera& sc : in.subcameras)
         nested = nested || sc.rel.find('/') != std::string::npos;
-    std::vector<std::string> tops;
+    // Only lenses share positions -- a rig's, or the cam0, cam1, ... a file's
+    // lenses went to (lens_dirs). Flights numbered from 00000 each must not.
+    auto lens_folder = [](const std::string& rel) {
+        const std::string leaf = rel.substr(rel.find_last_of('/') + 1);
+        return leaf.size() > 3 && leaf.compare(0, 3, "cam") == 0 &&
+               leaf.find_first_not_of("0123456789", 3) == std::string::npos;
+    };
+    std::vector<std::string> keys;
     for (const SubCamera& sc : in.subcameras) {
         const std::string top = nested ? sc.rel.substr(0, sc.rel.find('/')) : std::string();
-        const size_t at = (size_t)(std::find(tops.begin(), tops.end(), top) - tops.begin());
-        if (at == tops.size()) {
-            tops.push_back(top);
+        const std::string key = sc.rig != kRigNone    ? top + '/' + std::to_string(sc.rig)
+                                : lens_folder(sc.rel) ? top + '/'
+                                                      : '\n' + sc.rel;
+        const size_t at = (size_t)(std::find(keys.begin(), keys.end(), key) - keys.begin());
+        if (at == keys.size()) {
+            keys.push_back(key);
             out.emplace_back();
         }
         out[at].push_back(join(in.subdir, sc.rel));
@@ -778,34 +1021,9 @@ std::vector<std::vector<std::string>> input_sequences(const PrepJob& job,
 
 Pano360Probe probe_pano360(const std::string& ffmpeg_exe,
                            const std::string& path,
-                           const std::atomic<bool>& cancel) {
-    Pano360Probe out;
-    std::vector<std::pair<int, int>> tracks;
-#ifdef SS_HAVE_VIDEO
-    {
-        std::string err;
-        tracks = app::video_track_sizes(path, err);
-    }
-#endif
-    if (tracks.empty()) {
-        VideoFacts facts;
-        if (ffmpeg_probe_video(ffmpeg_exe, path, facts, cancel))
-            tracks = facts.tracks;
-    }
-    if (tracks.size() != 2 || tracks[0] != tracks[1]) return out;
-    app::Pano360Meta meta;
-#ifdef SS_TOOL_SFM
-    // What the camera says it wrote beats what the frame size suggests: two
-    // GoPro generations pack 5952x1920 differently and only the tag tells them
-    // apart.
-    const sfm::VideoProjection pr = sfm::video_projection(path);
-    meta = app::Pano360Meta{pr.name, pr.mode};
-#endif
-    const int w = tracks[0].first, h = tracks[0].second;
-    if (!app::pano360_detect(2, w, h, meta, out.layout))
-        out.unsupported = app::pano360_unsupported(2, w, h, meta);
-
-    return out;
+                           const std::atomic<bool>& cancel,
+                           const app::Pano360BuiltinGate& builtin) {
+    return app::pano360_probe(path, ffmpeg_exe, builtin, cancel);
 }
 
 namespace {
@@ -828,8 +1046,10 @@ bool any_image(const fs::path& p) {
     std::error_code ec;
     if (!fs::is_directory(p, ec)) return false;
     for (fs::recursive_directory_iterator it(p, kWalk, ec), end; !ec && it != end;
-         it.increment(ec))
+         it.increment(ec)) {
+        if (image_discovery::skip_cache(it)) continue;
         if (it->is_regular_file(ec) && is_image_file(it->path())) return true;
+    }
     return false;
 }
 
@@ -859,6 +1079,7 @@ void collect_image_folders(const fs::path& dir, const std::string& rel, int dept
     std::error_code ec;
     for (fs::directory_iterator it(dir, kWalk, ec), end; !ec && it != end;
          it.increment(ec)) {
+        if (image_discovery::generated_cache(it->path())) continue;
         if (it->is_directory(ec)) {
             if (!is_mask_folder(it->path().string()) &&
                 !is_mask_edits_folder(it->path().string()) &&
@@ -996,8 +1217,7 @@ WorkspaceState probe_workspace(const std::string& workspace,
     };
 
     st.frames = has_content(ws / "images") && !is_input(ws / "images", false);
-    st.masks = (has_content(ws / "masks") && !is_input(ws / "masks", true)) ||
-               has_content(ws / kFeatureMaskDirName);
+    st.masks = has_content(ws / "masks") && !is_input(ws / "masks", true);
     for (const PrepInput& in : inputs)
         st.input_masks = st.input_masks || (!in.mask_dir.empty() && has_content(in.mask_dir));
     st.features = has_content(ws / "features") || fs::exists(ws / "matches.bin", ec) ||
@@ -1017,8 +1237,14 @@ WorkspaceState probe_workspace(const std::string& workspace,
     if (st.extracted) {
         const std::string key = sfm::resume::kSignedImages;
         std::ifstream sig(resume / sfm::resume::kExtractSig);
-        for (std::string line; std::getline(sig, line);)
-            if (line.rfind(key, 0) == 0) st.extracted_images = line.substr(key.size());
+        for (std::string line; std::getline(sig, line);) {
+            if (line.rfind(key, 0) != 0) continue;
+            std::string val = line.substr(key.size());
+            while (!val.empty() && (val.back() == '\r' || val.back() == '\n')) val.pop_back();
+            const fs::path p(val);
+            st.extracted_images =
+                p.empty() || p.is_absolute() ? val : (ws / p).lexically_normal().string();
+        }
     }
     st.matched = fs::exists(ws / "matches.bin", ec) &&
                  fs::exists(resume / sfm::resume::kMatchSig, ec);
@@ -1044,12 +1270,18 @@ std::vector<std::string> workspace_artifacts(const std::string& workspace,
     };
     if (!is_input_folder(ws / "images", inputs, false)) add("images");
     if (!is_input_folder(ws / "masks", inputs, true)) add("masks");
-    for (const char* name : {kFeatureMaskDirName, "features", "sparse", "colmap",
+    for (const char* name : {kLegacyFeatureMaskDirName, "features", "sparse", "colmap",
                              "normals", "depths",
-                             ".progress", sfm::resume::kDir, "matches.bin",
+                             ".progress", "matches.bin",
                              "matches.bin.bak", "database.db", kDatasetRecordFile,
                              ".spirula-recon", ".spirula-frames"})
         add(name);
+    const fs::path resume = ws / sfm::resume::kDir;
+    for (fs::directory_iterator it(resume, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().filename() == sfm::resume::kRunLock) continue;
+        out.push_back(resume.string());
+        break;
+    }
     return out;
 }
 
@@ -1062,7 +1294,7 @@ bool is_mask_edits_folder(const std::string& path) {
 }
 
 bool is_feature_mask_folder(const std::string& path) {
-    return named(fs::path(path), kFeatureMaskDirName);
+    return named(fs::path(path), kLegacyFeatureMaskDirName);
 }
 
 void resolve_photo_folder(const std::string& picked, std::string& images,
@@ -1133,6 +1365,182 @@ static const std::string& native_decode_reason() {
 
 int DatasetPrep::count_images(const std::string& dir, const std::string& skip) {
     return (int)walk_images(dir, skip).size();
+}
+
+using SourceHashScratch = std::unique_ptr<uint8_t[]>;
+
+#ifdef SS_SOURCE_HASH_TEST_HOOKS
+void source_hash_before_read(const fs::path& file, uintmax_t offset);
+#endif
+
+static std::string hash_frame_source(const fs::path& file, uintmax_t size,
+                                     SourceHashScratch& scratch) {
+    constexpr size_t chunk = spirula::kFileBufferBytes;
+    if (!scratch) scratch.reset(new uint8_t[2 * chunk]);
+    uint8_t* const chunks[] = {scratch.get(), scratch.get() + chunk};
+    size_t lengths[2];
+    std::mutex mutex;
+    std::condition_variable changed;
+    size_t pending = 0;
+    bool finished = false, read_ok = false;
+    std::exception_ptr reader_error;
+    spirula::Sha256 hash;
+
+    const auto read = [&] {
+#ifdef SS_SOURCE_HASH_TEST_HOOKS
+        source_hash_before_read(file, 0);
+#endif
+#ifdef _WIN32
+        auto* opened = _wfsopen(file.c_str(), L"rb", _SH_DENYNO);
+#else
+        auto* opened = std::fopen(file.c_str(), "rb");
+#endif
+        std::unique_ptr<std::FILE, FileClose> stream(opened);
+        if (!stream || std::setvbuf(stream.get(), nullptr, _IONBF, 0) != 0) return false;
+        size_t slot = 0;
+        for (uintmax_t left = size; left;) {
+            {
+                std::unique_lock lock(mutex);
+                changed.wait(lock, [&] { return pending < 2 || finished; });
+                if (finished) return false;
+            }
+            const size_t count = (size_t)std::min<uintmax_t>(left, chunk);
+#ifdef SS_SOURCE_HASH_TEST_HOOKS
+            if (left != size) source_hash_before_read(file, size - left);
+#endif
+            if (std::fread(chunks[slot], 1, count, stream.get()) != count ||
+                std::ferror(stream.get())) return false;
+            {
+                std::lock_guard lock(mutex);
+                lengths[slot] = count;
+                ++pending;
+            }
+            changed.notify_one();
+            slot ^= 1;
+            left -= count;
+        }
+        return std::fgetc(stream.get()) == EOF && std::feof(stream.get()) &&
+               !std::ferror(stream.get());
+    };
+
+    std::thread reader([&] {
+        try {
+            read_ok = read();
+        } catch (...) {
+            reader_error = std::current_exception();
+        }
+        {
+            std::lock_guard lock(mutex);
+            finished = true;
+        }
+        changed.notify_one();
+    });
+    try {
+        std::unique_lock lock(mutex);
+        size_t slot = 0;
+        for (;;) {
+            changed.wait(lock, [&] { return pending || finished; });
+            if (finished && (!read_ok || !pending)) break;
+            const size_t count = lengths[slot];
+            lock.unlock();
+            hash.update(chunks[slot], count);
+            lock.lock();
+            // The slot stays pending until SHA no longer reads it.
+            --pending;
+            slot ^= 1;
+            changed.notify_one();
+        }
+    } catch (...) {
+        {
+            std::lock_guard lock(mutex);
+            finished = true;
+        }
+        changed.notify_one();
+        reader.join();
+        throw;
+    }
+    reader.join();
+    if (reader_error) std::rethrow_exception(reader_error);
+    if (!read_ok || hash.total != size) return {};
+    return hash.hex();
+}
+
+static std::string frame_source_identity_impl(
+    const PrepJob& job, const PrepInput& in, bool content, SourceHashScratch& scratch,
+    const std::vector<std::pair<fs::path, fs::path>>* transferred = nullptr) {
+    std::error_code ec;
+    const fs::path root = fs::absolute(in.path, ec).lexically_normal();
+    if (ec) return {};
+    if (!in.is_video &&
+        (reads_photos_in_place(job.inputs, job.photo_import) ||
+         fs::equivalent(root, fs::path(job.workspace) / "images", ec)))
+        return "in-dataset";
+    ec.clear();
+    std::vector<fs::path> files;
+    if (transferred) {
+        for (const auto& file : *transferred) files.push_back(file.first);
+    } else if (in.is_video) files.push_back(root);
+    else {
+        const fs::path workspace = fs::absolute(job.workspace, ec).lexically_normal();
+        if (ec) return {};
+        for (fs::recursive_directory_iterator it(root, fs::directory_options::follow_directory_symlink, ec),
+             end; !ec && it != end; it.increment(ec)) {
+            if (image_discovery::skip_cache(it)) continue;
+            if (it->is_directory(ec) && it->path().lexically_normal() == workspace) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (it->is_regular_file(ec) && is_image_file(it->path())) files.push_back(it->path());
+        }
+        if (ec || files.empty()) return {};
+        std::sort(files.begin(), files.end());
+    }
+    const std::string lut = input_lut(job, in);
+    if (in.is_video && !lut.empty() && !app::is_builtin_lut(lut)) files.emplace_back(lut);
+    spirula::Sha256 identity;
+    const auto append = [&](const std::string& value) {
+        identity.update(reinterpret_cast<const uint8_t*>(value.data()), value.size());
+        const uint8_t zero = 0;
+        identity.update(&zero, 1);
+    };
+    for (size_t i = 0; i < files.size(); ++i) {
+        const fs::path& name = files[i];
+        const fs::path& file = transferred ? (*transferred)[i].second : name;
+        const auto size = fs::file_size(file, ec);
+        if (ec) return {};
+        const auto stamp = fs::last_write_time(file, ec);
+        if (ec) return {};
+        append(name.lexically_relative(root).generic_string());
+        append(std::to_string(size));
+        if (content) {
+            const std::string digest = hash_frame_source(file, size, scratch);
+            if (digest.empty()) return {};
+            append(digest);
+            if (fs::file_size(file, ec) != size || ec) return {};
+            if (fs::last_write_time(file, ec) != stamp || ec) return {};
+        } else append(std::to_string((long long)stamp.time_since_epoch().count()));
+    }
+    return identity.hex();
+}
+
+std::string frame_source_identity(const PrepJob& job, const PrepInput& in, bool content) {
+    SourceHashScratch scratch;
+    return frame_source_identity_impl(job, in, content, scratch);
+}
+
+bool snapshot_frame_sources(PrepJob& job, std::string& error) {
+    SourceHashScratch scratch;
+    std::vector<std::string> identities;
+    for (const PrepInput& in : job.inputs) {
+        std::string identity = frame_source_identity_impl(job, in, true, scratch);
+        if (identity.empty()) {
+            error = "Cannot identify frame source: " + in.path;
+            return false;
+        }
+        identities.push_back(std::move(identity));
+    }
+    job.source_content = std::move(identities);
+    return true;
 }
 
 // Pixel size from the header alone, no decode. STORED, not displayed: an
@@ -1218,6 +1626,7 @@ static bool probe_frame_source(const PrepJob& job, const PrepInput& in,
     }
     error = cancel.load() ? lmsg::err_cancelled.get()
             : !command_exists(job.ffmpeg_exe) ? fmt(lmsg::err_ffmpeg_missing, {job.ffmpeg_exe})
+            : !facts.error.empty() ? fmt(lmsg::err_ffmpeg_unrunnable, {facts.error})
             : probe_error.empty() ? "no video track" : probe_error;
     return false;
 }
@@ -1227,7 +1636,7 @@ int64_t DatasetPrep::estimate_frames(const PrepJob& job, const PrepInput& in,
                                      const std::string& images) {
     // What a resumed run keeps is exactly what is there already.
     if (job.resume && !job.redo_frames) {
-        const int have = count_images(images);
+        const int64_t have = (int64_t)own_images(job, in, images, "").size();
         if (have > 0) return have;
     }
     if (!in.is_video) {
@@ -1237,10 +1646,10 @@ int64_t DatasetPrep::estimate_frames(const PrepJob& job, const PrepInput& in,
         return n;
     }
     // A 360 capture writes one image per view; its two tracks are one frame.
-    const int per_frame =
-        in.pano360.valid()
-            ? (int)app::pano360_views(in.pano360, job.pano).size()
-            : std::max(in.packed_lenses, 0);
+    const int per_frame = in.pano360.valid()
+                              ? (int)app::pano360_views(in.pano360, input_pano(job, in)).size()
+                          : in.active_lens >= 0 ? 1
+                                                : std::max(cut_lenses(in), 0);
 #ifdef SS_BUILD_SAM
     FrameSourceInfo source;
     std::string error;
@@ -1290,6 +1699,28 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
     // it was added would otherwise be read in place.
     for (PrepInput& in : job.inputs)
         if (!in.is_video) in.heif = folder_has_heif(in.path);
+    if (job.source_content.empty() && !snapshot_frame_sources(job, error)) return false;
+    if (job.resume && !job.redo_frames) {
+        const DatasetRecord record = read_dataset_record(job.workspace);
+        const StepRecord& frames = record.step(Step::Frames);
+        for (size_t i = 0; i < job.inputs.size(); ++i) {
+            const PrepInput& in = job.inputs[i];
+            if (!in.is_video ||
+                own_images(job, in, under((ws / "images").string(), in.subdir).string(), "")
+                    .empty())
+                continue;
+            const std::string scope = in.subdir.empty() ? "." : in.subdir;
+            const bool identified = std::any_of(frames.fields.begin(), frames.fields.end(),
+                [&](const StepField& field) {
+                    return field.key == "source_content" && field.scope == scope &&
+                           i < job.source_content.size() && field.value == job.source_content[i];
+                });
+            if (!frames.complete || !identified) {
+                error = "Existing frames have no matching completed source identity; extract frames again.";
+                return false;
+            }
+        }
+    }
 
     // Software decoding still shares GPU frame selection with native decoding.
 #ifdef SS_BUILD_SAM
@@ -1309,14 +1740,13 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
     // can run per input (see generate_masks) instead of over one flat tree.
     struct Prepared {
         std::string images, masks;      // absolute
-        std::string feature_masks;      // absolute; "" without a feature prompt
         // This input's masks already exist: brought along by the input, taken
         // from its alpha channel, or kept by a resumed run.
         bool have_masks = false;
         // Segmentation already intersected this input's stencil into them.
         bool stencil_folded = false;
-        // The tree the stencil pass folds in, when it is not `masks` itself:
-        // the masks the photos arrived with, which stay as they are.
+        // The tree the stencil or sky pass folds in, when it is not `masks`
+        // itself: the masks the photos arrived with, which stay as they are.
         std::string merge_from;
     };
     std::vector<Prepared> per(job.inputs.size());
@@ -1328,6 +1758,19 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
     // stale masks/ from a previous run with masking on must not be picked up by
     // a run that turned it off -- that is what --no-masks exists to say.
     bool want_masks = job.mask_enable;
+    // BiRefNet finds its subject unprompted. It reads no words and a COCO model
+    // has no sky class, so without a sky model of its own the feature prompt
+    // has nothing to run on.
+    bool subject = false, classes = false;
+#ifdef SS_BUILD_SAM
+    subject = job.mask_enable && sam::is_subject_model(job.mask_model_path);
+    classes = job.mask_enable && sam::is_class_model(job.mask_model_path);
+#endif
+    const bool wordless = (subject || classes) && job.mask_feature_model_path.empty();
+    // The sky goes into masks/ as the segment class, so masks an input
+    // brought are folded into a copy like a stencil.
+    const bool want_features =
+        job.mask_enable && !wordless && !job.mask_feature_prompt.empty();
 
     if (reads_photos_in_place(job.inputs, job.photo_import)) {
         // Photos are referenced where they are, not copied: a 40 GB folder of
@@ -1352,7 +1795,7 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
             const std::string bundled = fs::absolute(in.mask_dir, ec).string();
             per[0].have_masks = true;
             log(fmt(lmsg::using_bundled_masks, {bundled}), /*detail=*/false);
-            if (in.stencil.empty()) {
+            if (in.stencil.empty() && !want_features) {
                 // Nothing to fold in, so they are read where they lie and keep
                 // whichever convention they arrived in.
                 per[0].masks = out.mask_dir_cfg = bundled;
@@ -1377,6 +1820,16 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
         // covers the whole step from the first frame rather than restarting on
         // each input (StageTally).
         std::vector<int64_t> planned(job.inputs.size(), 0);
+        // `planned` is this block's: the hook goes when the block does.
+        struct Unhook {
+            std::function<void(size_t, int64_t)>& f;
+            ~Unhook() { f = nullptr; }
+        } unhook{_replan};
+        _replan = [&](size_t row, int64_t images) {
+            if (row >= planned.size() || images <= 0) return;
+            _frames_tally.replan(planned[row], images);
+            planned[row] = images;
+        };
         for (size_t i = 0; i < job.inputs.size(); i++) {
             const PrepInput& in = job.inputs[i];
             Prepared& p = per[i];
@@ -1385,7 +1838,7 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
             // Folded in from where they lie, not from the copies gathered next
             // to the images: a second run would otherwise fold the fold.
             if (!in.mask_dir.empty() &&
-                (!in.stencil.empty() || job.flip_found_masks))
+                (!in.stencil.empty() || job.flip_found_masks || want_features))
                 p.merge_from = fs::absolute(in.mask_dir, ec).string();
             // Several inputs share one image tree only by living in their own
             // folders, and a folder is what makes them separate cameras.
@@ -1419,15 +1872,149 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
         _streamed.assign(job.inputs.size(), false);
         _split_later = job.make_frames && _films.picks &&
                        ((job.review_frames && review_frames) || job.skip_blurry);
+#ifdef SS_BUILD_SAM
+        for (size_t i = 0; i < job.inputs.size(); ++i)
+            if (job.inputs[i].is_video &&
+                !(job.resume && !job.redo_frames &&
+                  !own_images(job, job.inputs[i], per[i].images, per[i].masks).empty()) &&
+                !plan_group(job, i, error))
+                return false;
+        std::vector<bool> extracted(job.inputs.size(), false);
+#endif
         for (size_t i = 0; i < job.inputs.size(); i++) {
             const PrepInput& in = job.inputs[i];
             Prepared& p = per[i];
+#ifdef SS_BUILD_SAM
+            if (in.is_video && !extracted[i] && i + 1 < job.inputs.size() &&
+                job.inputs[i + 1].is_video && spirula::hardware_threads() >= 2 &&
+                separate_frame_dirs(per[i].images, per[i + 1].images)) {
+                std::mutex progress_mu;
+                int64_t written[2] = {}, standing[2] = {};
+                StageTally wave_tally = _frames_tally;
+                RateLimitedProgress progress(_prog, Stage::Frames, lmsg::noun_frames_written,
+                                             wave_tally);
+                // Tracked, both clips are read through before a frame of
+                // either is written: that pass is the bar until both are done.
+                int64_t scanned[2] = {}, clip_frames = 0;
+                bool read[2] = {true, true};
+                for (size_t k = 0; k < 2 && job.track_camera; ++k) {
+                    const PrepInput& vin = job.inputs[i + k];
+                    FrameSourceInfo source;
+                    std::string ignored;
+                    if (every_frame(job, vin) || !_plans[i + k].empty() ||
+                        !probe_frame_source(job, vin, source, _cancel, ignored))
+                        continue;
+                    read[k] = false;
+                    clip_frames += clip_length(vin, source.fps > 1.0 ? source.fps : 30.0, source.frames);
+                }
+                bool reading = !read[0] || !read[1];
+                // Both read under one decoder lock: the second waits for the
+                // first to start, so they go in the order they are listed.
+                std::condition_variable first_cv;
+                bool first_started = read[0] || read[1];
+                ScanProgress wave_scan(_prog, clip_frames, lmsg::tracking_camera);
+                if (reading) wave_scan.begin(leaf_name(job.inputs[read[0] ? i + 1 : i].path));
+                const std::string writing = job.force_external_decode
+                                                ? lmsg::stage_extract_ffmpeg.get()
+                                                : lmsg::stage_extract_gpu.get();
+                // Under progress_mu: clip `k` has been read through.
+                auto clip_read = [&](size_t k) {
+                    read[k] = true;
+                    if (!reading || !read[0] || !read[1]) return;
+                    reading = false;
+                    enter(Stage::Frames, writing);
+                    progress.update(written[0] + written[1], false, standing[0] + standing[1]);
+                };
+                struct VideoResult {
+                    PrepResult output;
+                    std::string error;
+                    bool ok = false, streamed = false;
+                };
+                std::future<VideoResult> pending[2];
+                for (size_t k = 0; k < 2; ++k) {
+                    const size_t row = i + k;
+                    pending[k] = std::async(std::launch::async,
+                        [&, row, k, plan = std::move(_plans[row])]() mutable {
+                            DatasetPrep child(_prog, _films, _cancel);
+                            child._plans.resize(job.inputs.size());
+                            child._plans[row] = std::move(plan);
+                            child._streamed.assign(job.inputs.size(), false);
+                            child._split_later = _split_later;
+                            child._frame_threads = (int)spirula::hardware_threads() / 2;
+                            child._frames_tally.plan(planned[row]);
+                            // The wave's bar and the step's own, which waits.
+                            child._replan = [&, k](size_t r, int64_t images) {
+                                std::lock_guard<std::mutex> lock(progress_mu);
+                                if (r >= planned.size() || images <= 0) return;
+                                wave_tally.replan(planned[r], images);
+                                _frames_tally.replan(planned[r], images);
+                                planned[r] = images;
+                                clip_read(k);
+                            };
+                            child._scan_hook = [&, k](int64_t done) {
+                                std::lock_guard<std::mutex> lock(progress_mu);
+                                scanned[k] = done;
+                                if (k == 0 && !first_started) {
+                                    first_started = true;
+                                    first_cv.notify_all();
+                                }
+                                if (!reading) return;
+                                wave_scan.rename(leaf_name(job.inputs[row].path));
+                                wave_scan.update(scanned[0] + scanned[1], 0);
+                            };
+                            child._frame_progress = [&, k](int64_t count, int64_t bar) {
+                                std::lock_guard<std::mutex> lock(progress_mu);
+                                written[k] = count;
+                                standing[k] = bar;
+                                if (!reading)
+                                    progress.update(written[0] + written[1], false, standing[0] + standing[1]);
+                            };
+                            if (k == 1) {
+                                std::unique_lock<std::mutex> lock(progress_mu);
+                                first_cv.wait(lock, [&] { return first_started; });
+                            }
+                            VideoResult result;
+                            result.ok = child.extract_video(job, job.inputs[row],
+                                per[row].images, result.output, result.error);
+                            {
+                                // One that kept its frames never read its clip.
+                                std::lock_guard<std::mutex> lock(progress_mu);
+                                clip_read(k);
+                                if (k == 0) {
+                                    first_started = true;
+                                    first_cv.notify_all();
+                                }
+                            }
+                            result.streamed = child._streamed[row];
+                            return result;
+                        });
+                }
+                VideoResult results[2] = {pending[0].get(), pending[1].get()};
+                for (size_t k = 0; k < 2; ++k) {
+                    if (!results[k].ok) {
+                        error = results[k].error;
+                        return false;
+                    }
+                    extracted[i + k] = true;
+                    _streamed[i + k] = results[k].streamed;
+                    out.per_folder_cameras |= results[k].output.per_folder_cameras;
+                    out.lens_folders |= results[k].output.lens_folders;
+                    for (auto& capture : results[k].output.captures)
+                        out.captures.push_back(std::move(capture));
+                }
+            }
+#endif
             if (in.is_video) {
                 const bool keeping =
-                    job.resume && !job.redo_frames && count_images(p.images) > 0;
+                    job.resume && !job.redo_frames &&
+                    !own_images(job, in, p.images, p.masks).empty();
                 if (!keeping && !plan_group(job, i, error))
                     return false;
+#ifdef SS_BUILD_SAM
+                if (!extracted[i] && !extract_video(job, in, p.images, out, error))
+#else
                 if (!extract_video(job, in, p.images, out, error))
+#endif
                     return false;
             } else if (!gather_photos(job, in, p.images, p.masks, p.have_masks,
                                       error) ||
@@ -1436,7 +2023,7 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
             }
             if (job.sort_frames && !every_frame(job, in) && !sort_frames(job, in, p.images, error))
                 return false;
-            int64_t produced = count_images(p.images);
+            int64_t produced = (int64_t)own_images(job, in, p.images, p.masks).size();
             if (!in.is_video && !in.mask_dir.empty())
                 produced += count_images(p.masks);
             _frames_tally.settle(produced, planned[i]);
@@ -1534,8 +2121,10 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
     // Reused frames and lenses split after decoding also need reel entries.
     if (_films.frames) {
         std::vector<FilmFrame> listed;
-        for (const Prepared& p : per)
-            for (const fs::path& f : walk_images(p.images, p.masks)) {
+        for (size_t i = 0; i < per.size(); i++)
+            for (const fs::path& f :
+                 own_images(job, job.inputs[i], per[i].images, per[i].masks)) {
+                const Prepared& p = per[i];
                 FilmFrame ff;
                 ff.name = under_root(f, p.images).generic_string();
                 ff.image_path = f.string();
@@ -1546,6 +2135,19 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
 
     // Only once the images are there, so an interrupted extraction is not
     // recorded as having produced what it was asked for.
+    {
+        SourceHashScratch scratch;
+        for (size_t i = 0; i < job.inputs.size(); ++i) {
+            // Move imports were checked at the ownership transfer, before sorting
+            // can relocate their only remaining copies into images_skipped/.
+            if (!job.inputs[i].is_video && job.photo_import == PhotoImport::Move) continue;
+            if (i >= job.source_content.size() ||
+                frame_source_identity_impl(job, job.inputs[i], true, scratch) != job.source_content[i]) {
+                error = "Frame source changed during preparation; run frame extraction again.";
+                return false;
+            }
+        }
+    }
     if (done) done(Stage::Frames, job);
 
     out.n_images = count_images(out.image_dir, skip_dir);
@@ -1559,22 +2161,15 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
     // The frames exist now, so what masking is asked to do can still be the
     // answer the user gave while watching them go by.
     if (refresh_masks) refresh_masks(job);
+    if (!job.keep_masks) {
+        std::vector<std::string> images, masks;
+        for (const Prepared& p : per) {
+            images.push_back(p.images);
+            masks.push_back(p.masks);
+        }
+        fit_shared_borders(job, images, masks);
+    }
 
-    // BiRefNet finds its subject unprompted. It reads no words and a COCO model
-    // has no sky class, so without a sky model of its own the feature prompt
-    // has nothing to run on.
-    bool subject = false, classes = false;
-#ifdef SS_BUILD_SAM
-    subject = job.mask_enable && sam::is_subject_model(job.mask_model_path);
-    classes = job.mask_enable && sam::is_class_model(job.mask_model_path);
-#endif
-    const bool wordless = (subject || classes) && job.mask_feature_model_path.empty();
-    const bool want_features =
-        job.mask_enable && !wordless && !job.mask_feature_prompt.empty();
-    if (want_features)
-        for (size_t i = 0; i < job.inputs.size(); i++)
-            per[i].feature_masks =
-                under((ws / kFeatureMaskDirName).string(), job.inputs[i].subdir).string();
 
     // Masks kept whole skip both passes below and only name their folders.
     const bool segment = job.mask_enable && !job.keep_masks;
@@ -1604,7 +2199,8 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
         }
         for (size_t i = 0; i < job.inputs.size(); i++)
             if (!per[i].have_masks || want_features) {
-                mask_planned[i] = count_images(per[i].images, per[i].masks);
+                mask_planned[i] = (int64_t)own_images(job, job.inputs[i], per[i].images,
+                                                      per[i].masks).size();
                 _masks_tally.plan(mask_planned[i]);
             }
     }
@@ -1617,7 +2213,8 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
         if (folds && !per[i].have_masks && !job.inputs[i].stencil.empty())
             continue;
         if (!job.inputs[i].stencil.empty() || !per[i].merge_from.empty()) {
-            stencil_planned[i] = count_images(per[i].images, per[i].masks);
+            stencil_planned[i] = (int64_t)own_images(job, job.inputs[i], per[i].images,
+                                                         per[i].masks).size();
             _masks_tally.plan(stencil_planned[i]);
         }
     }
@@ -1630,13 +2227,12 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
             // masks an input brought with it are safe.
             if (job.redo_masks && job.inputs[i].mask_dir.empty())
                 clear_generated(per[i].masks, ws);
-            if (job.redo_masks && want_features) clear_generated(per[i].feature_masks, ws);
             // Masks the input arrived with, or its alpha, are an answer the user
             // already has and are not segmented over; the feature prompt asks
             // another question, so it still runs.
             if (per[i].have_masks && !want_features) continue;
             if (!generate_masks(job, job.inputs[i], per[i].images, per[i].masks,
-                                per[i].feature_masks, !per[i].have_masks,
+                                per[i].merge_from, want_features, !per[i].have_masks,
                                 per[i].stencil_folded, error))
                 return false;
             _masks_tally.settle(mask_planned[i], mask_planned[i]);
@@ -1667,10 +2263,7 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
         out.mask_dir = (ws / "masks").string();
         out.mask_dir_cfg = "masks";
     }
-    const fs::path feature_root = ws / kFeatureMaskDirName;
-    if (want_features && fs::is_directory(feature_root, mec) &&
-        !fs::is_empty(feature_root, mec))
-        out.feature_mask_dir = feature_root.string();
+    out.masks_segment = want_features && !out.mask_dir.empty();
     // Hand corrections outlive a re-run: whatever wrote masks/ this time, the
     // editor's layers are re-applied over every mask whose bytes changed.
     const fs::path layer_root = ws / gui::mask::kLayerDirName;
@@ -1681,24 +2274,29 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
         // failing (n == 0 with rerr non-empty), must still say so.
         if (n > 0) log(fmt(mmsg::log_recomposited, {(long long)n}), /*detail=*/false);
         if (!rerr.empty()) log(fmt(mmsg::log_recomposite_failed, {rerr}), /*detail=*/false);
+        if (!job.inference_devices.empty() && !rerr.empty()) {
+            error = rerr;
+            return false;
+        }
     }
-    if (_films.masks && (!out.mask_dir.empty() || !out.feature_mask_dir.empty())) {
+    if (_films.masks && !out.mask_dir.empty()) {
         std::vector<FilmFrame> listed;
         for (const fs::path& f : walk_images(out.image_dir, out.mask_dir)) {
-            if (!out.feature_mask_dir.empty() && inside(f, out.feature_mask_dir)) continue;
             const fs::path rel = under_root(f, out.image_dir);
             const fs::path mask_rel = rel.parent_path() / (rel.stem().string() + ".png");
             FilmFrame ff;
             ff.name = rel.generic_string();
             ff.image_path = f.string();
-            if (!out.mask_dir.empty() && fs::is_regular_file(fs::path(out.mask_dir) / mask_rel, mec))
+            if (fs::is_regular_file(fs::path(out.mask_dir) / mask_rel, mec))
                 ff.mask_path = (fs::path(out.mask_dir) / mask_rel).string();
-            if (!out.feature_mask_dir.empty() && fs::is_regular_file(fs::path(out.feature_mask_dir) / mask_rel, mec))
-                ff.feature_mask_path = (fs::path(out.feature_mask_dir) / mask_rel).string();
-            if (ff.mask_path.empty() && ff.feature_mask_path.empty()) continue;
+            if (ff.mask_path.empty()) continue;
             listed.push_back(std::move(ff));
         }
         _films.masks->relist(std::move(listed));
+    }
+    if (!job.inference_devices.empty() && _cancel.load()) {
+        error = lmsg::err_cancelled.get();
+        return false;
     }
     if (done) done(Stage::Masks, job);
     return true;
@@ -1709,9 +2307,14 @@ bool DatasetPrep::run(const PrepJob& job_in, PrepResult& out, std::string& error
 // ---------------------------------------------------------------------------
 
 static bool lockstep_extraction(const PrepJob& job, const PrepInput& in, bool streaming) {
-    if (in.pano360.valid()) return job.pano.mode != app::Pano360Mode::Off;
-    if (in.packed_lenses >= 2) return true;
+    if (in.pano360.valid()) return input_pano(job, in).mode != app::Pano360Mode::Off;
+    if (cut_lenses(in) >= 2) return true;
     return streaming && job.sync_tracks;
+}
+
+std::string track_file(const std::string& workspace, const std::string& subdir) {
+    return (fs::path(workspace) / "tracks" / ((subdir.empty() ? "images" : subdir) + ".track"))
+        .string();
 }
 
 PrepCapture video_capture(const PrepJob& job, const PrepInput& in, bool source_indices) {
@@ -1730,17 +2333,18 @@ static bool same_path(const std::string& a, const std::string& b) {
 bool DatasetPrep::extract_video(const PrepJob& job, const PrepInput& in,
                                 const std::string& images, PrepResult& out,
                                 std::string& error) {
-    // Resume: frames are moved into place in one batch after selection, so a
-    // non-empty folder means a previous extraction of THIS input finished.
+    // The run preflight checked the completed record and this source's bytes.
     if (job.redo_frames) clear_generated(images, job.workspace);
     if (job.resume && !job.redo_frames) {
-        const int have = count_images(images);
+        const int have = (int)own_images(job, in, images, "").size();
         if (have > 0) {
             log(fmt(lmsg::resume_keep_frames, {(long long)have, images}),
                 /*detail=*/false);
             std::error_code ec;
-            if (fs::is_directory(fs::path(images) / "cam1", ec))
+            if (in.active_lens < 0 && fs::is_directory(fs::path(images) / "cam1", ec)) {
                 out.per_folder_cameras = true;
+                if (!in.pano360.valid()) out.lens_folders = true;
+            }
             auto capture = std::find_if(
                 job.recorded_captures.begin(), job.recorded_captures.end(),
                 [&](const PrepCapture& c) {
@@ -1762,7 +2366,7 @@ bool DatasetPrep::extract_video(const PrepJob& job, const PrepInput& in,
     out.captures.push_back(video_capture(job, in, true));
     return split_packed_frames(in, images, out, error);
 #else
-    const bool ok = in.pano360.valid() && job.pano.mode != app::Pano360Mode::Off
+    const bool ok = in.pano360.valid() && input_pano(job, in).mode != app::Pano360Mode::Off
                         ? extract_360_ffmpeg(job, in, images, out, error)
                         : extract_video_ffmpeg(job, in, images, out, error);
     if (ok) out.captures.push_back(video_capture(job, in, false));
@@ -1778,6 +2382,7 @@ static bool streaming_job(const PrepJob& job, const PrepInput& in,
     const double src_fps = source.fps > 1.0 ? source.fps : 30.0;
     fx.clip_start = in.clip_start;
     fx.clip_end = in.clip_end;
+    fx.track = kept_track(in);
     const bool every = every_frame(job, in);
     const int window = every ? 1 : std::max(job.sharp_window, 1);
     fx.input = in.path;
@@ -1786,10 +2391,27 @@ static bool streaming_job(const PrepJob& job, const PrepInput& in,
                                           : app::FrameDecoder::Auto;
     fx.ffmpeg_exe = job.ffmpeg_exe;
     fx.skip = frame_skip(input_fps(job, in), src_fps);
-    fx.keep = window > 1 ? std::min(window, fx.skip) : 0;
     fx.max_frames = job.max_frames;
     fx.sync_tracks = job.sync_tracks;
-    fx.adaptive = job.adaptive_fps && !every;
+    fx.slam = job.track_camera && !every;
+    // Tracked, the rate spaces nothing: it is what an untracked stretch falls
+    // back to, and the sharpness window is its own.
+    fx.keep = window > 1 ? (fx.slam ? window : std::min(window, fx.skip)) : 0;
+    fx.slam_overlap = job.track_overlap;
+    fx.slam_lens.focal = in.focal_factor;
+    const std::string& lens = in.camera_model.empty() ? job.lens_model : in.camera_model;
+    fx.slam_lens.fisheye = stated_fisheye(lens);
+    fx.slam_lens.equirect = lens == "equirectangular" && !in.pano360.valid();
+    fx.slam_lens.exact = in.lens_exact && in.focal_factor > 0;
+    if (!(in.focal_factor > 0) && in.track_focal_px > 0) {
+        fx.slam_lens.focal_px = in.track_focal_px;
+        fx.slam_lens.exact = in.track_focal_exact;
+    }
+    fx.slam_fallback = fx.skip;
+    if (fx.slam) fx.slam_drawn = in.stencil;
+    fx.track_lenses = cut_lenses(in);
+    fx.track_file = track_file(job.workspace, in.subdir);
+    fx.adaptive = job.adaptive_fps && !every && !fx.slam;
     fx.adaptive_range = job.adaptive_range;
     const app::PickRule rule = pick_rule(job);
     fx.blur_reject = every ? 0.0f : rule.max_blur;
@@ -1800,7 +2422,7 @@ static bool streaming_job(const PrepJob& job, const PrepInput& in,
     fx.quality = 95;
     if (in.pano360.valid()) {
         const std::vector<app::Pano360View> views =
-            app::pano360_views(in.pano360, job.pano);
+            app::pano360_views(in.pano360, input_pano(job, in));
         if (!views.empty()) {
             fx.eac = in.pano360;
             fx.views = views;
@@ -1818,7 +2440,7 @@ bool DatasetPrep::plan_group(const PrepJob& job, size_t at, std::string& error) 
     (void)job; (void)at; (void)error;
     return true;
 #else
-    if (!job.adaptive_fps || _plans.size() != job.inputs.size()) return true;
+    if (!job.adaptive_fps || job.track_camera || _plans.size() != job.inputs.size()) return true;
     if (_planned[at] || every_frame(job, job.inputs[at])) return true;
     const size_t g = fps_group(job.inputs, at);
     std::vector<size_t> rows;
@@ -1844,21 +2466,44 @@ bool DatasetPrep::plan_group(const PrepJob& job, size_t at, std::string& error) 
     sinks.log = [this](const std::string& l) { log(l); };
     sinks.cancel = &_cancel;
     ScanProgress scan(_prog, group_frames);
-    sinks.scanning = [&](int64_t done, int64_t total) { scan.update(done, total); };
+    std::mutex scan_mu;
+    std::vector<int64_t> scanned(rows.size(), 0);
+    int64_t scanned_total = 0;
     std::vector<app::MotionPlanInput> measured(rows.size());
     std::vector<double> fps(rows.size(), 0.0);
     for (size_t k = 0; k < rows.size(); k++) {
         scan.begin(leaf_name(job.inputs[rows[k]].path));
         _prog->scan_open(rows[k]);
-        sinks.measured = [this, row = rows[k]](int64_t at, int64_t of, float c) {
-            _prog->scan_step(row, at, of, c);
-        };
-        app::FrameExtractStats stats;
-        if (!app::scan_motion(jobs[k], sinks, measured[k], stats, error))
-            return false;
-        fps[k] = measured[k].fps;
-        scan.finish(lengths[k] > 0 ? lengths[k] : measured[k].frames);
     }
+    std::atomic<size_t> next{0};
+    std::vector<std::string> errors(rows.size());
+    const size_t concurrency = std::min(rows.size(),
+        (size_t)std::min(2u, std::max(1u, spirula::hardware_threads())));
+    std::vector<std::future<void>> scans;
+    for (size_t t = 0; t < concurrency; ++t)
+        scans.push_back(std::async(std::launch::async, [&] {
+            for (;;) {
+                const size_t k = next.fetch_add(1);
+                if (k >= rows.size()) return;
+                auto local = sinks;
+                local.scanning = [&, k](int64_t done, int64_t) {
+                    std::lock_guard<std::mutex> lock(scan_mu);
+                    scanned_total += done - scanned[k];
+                    scanned[k] = done;
+                    scan.update(scanned_total, group_frames);
+                };
+                local.measured = [this, row = rows[k]](int64_t at, int64_t of, float c) {
+                    _prog->scan_step(row, at, of, c);
+                };
+                app::FrameExtractStats stats;
+                if (!app::scan_motion(jobs[k], local, measured[k], stats, errors[k]))
+                    return;
+                fps[k] = measured[k].fps;
+            }
+        }));
+    for (auto& pending : scans) pending.get();
+    for (const auto& why : errors)
+        if (!why.empty()) { error = why; return false; }
     const std::vector<std::vector<int64_t>> plans =
         app::plan_by_motion(measured, job.adaptive_range);
     for (size_t k = 0; k < rows.size() && k < plans.size(); k++) {
@@ -1868,6 +2513,13 @@ bool DatasetPrep::plan_group(const PrepJob& job, size_t at, std::string& error) 
         }
         _plans[rows[k]] = plans[k];
         _planned[rows[k]] = true;
+        if (_replan) {
+            FrameSourceInfo source;
+            std::string ignored;
+            const PrepInput& in = job.inputs[rows[k]];
+            if (probe_frame_source(job, in, source, _cancel, ignored))
+                _replan(rows[k], (int64_t)plans[k].size() * images_per_instant(job, in, source.tracks));
+        }
         _prog->scan_kept(rows[k], spacing_bars(plans[k], measured[k].frames),
                          (int64_t)plans[k].size());
         sinks.planned = nullptr;
@@ -1888,10 +2540,14 @@ bool DatasetPrep::extract_video_streaming(const PrepJob& job, const PrepInput& i
     app::FrameExtractJob fx;
     FrameSourceInfo source;
     if (!streaming_job(job, in, fx, source, _cancel, error)) return false;
-    fx.image_dir = images;
+    fx.image_dir = kept_track(in) >= 0
+                       ? (fs::path(images) / lens_dirs(job, in).front()).string()
+                       : images;
+    if (_frame_threads > 0) fx.threads = std::max(1, _frame_threads - 1);
     const std::vector<app::Pano360View>& views = fx.views;
     if (!views.empty()) out.per_folder_cameras = out.per_folder_cameras || views.size() > 1;
-    else if (source.tracks > 1) out.per_folder_cameras = true;
+    else if (source.tracks > 1 && in.active_lens < 0)
+        out.per_folder_cameras = out.lens_folders = true;
     const size_t row = input_index(job, in);
     if (row < _plans.size()) fx.plan = _plans[row];
     if (!views.empty())
@@ -1903,25 +2559,54 @@ bool DatasetPrep::extract_video_streaming(const PrepJob& job, const PrepInput& i
     sinks.cancel = &_cancel;
     RateLimitedProgress progress(_prog, Stage::Frames, lmsg::noun_frames_written,
                                  _frames_tally);
+    // A plan bunches its frames where the camera moved: the bar goes by time
+    // (WritePace), not by frames written, or a minute standing still stalls it.
+    int64_t plan_images = 0;
+    std::unique_ptr<WritePace> pace;
+    const int64_t clip = clip_length(in, source.fps > 1.0 ? source.fps : 30.0, source.frames);
+    const int passes = fx.views.empty() && !fx.sync_tracks && kept_track(in) < 0 &&
+                               cut_lenses(in) < 2 ? std::max(1, source.tracks) : 1;
     sinks.progress = [&](int64_t written, int64_t decoded) {
-        (void)decoded;
-        progress.update(written);
+        int64_t at = -1;
+        if (plan_images > 0 && clip > 0) {
+            if (!pace) pace = std::make_unique<WritePace>((double)clip * passes, (double)plan_images);
+            at = (int64_t)std::llround((double)plan_images * pace->share(decoded, written));
+        }
+        if (_frame_progress) _frame_progress(written, at >= 0 ? at : written);
+        else progress.update(written, false, at);
     };
-    // Only where this run is going to measure for itself: a plan handed in was
-    // made by plan_group, which reported its own pass.
+    // Only where this run reads the clip before writing from it (to measure
+    // motion, or to follow the camera): a plan handed in reported its own pass.
     ScanProgress scan(_prog, clip_length(in, source.fps > 1.0 ? source.fps : 30.0,
-                                         source.frames));
-    if (fx.adaptive && fx.plan.empty()) {
+                                         source.frames),
+                      fx.slam ? lmsg::tracking_camera : lmsg::scanning_motion);
+    const bool reads_first = (fx.adaptive || fx.slam) && fx.plan.empty();
+    if (reads_first && _scan_hook) {
+        sinks.scanning = [&](int64_t done, int64_t) { _scan_hook(done); };
+    } else if (reads_first) {
         scan.begin(leaf_name(in.path));
         sinks.scanning = [&](int64_t done, int64_t total) {
             scan.update(done, total);
         };
     }
+    std::shared_ptr<app::TrackLiveSet::Pass> pass;
+    if (fx.slam && fx.plan.empty() && _films.tracks) {
+        pass = _films.tracks->begin(leaf_name(in.path), (int)row);
+        sinks.tracking = &pass->live;
+    }
     sinks.measured = [this, row](int64_t at, int64_t of, float c) {
         _prog->scan_step(row, at, of, c);
     };
-    sinks.planned = [this, row](const std::vector<int64_t>& plan, int64_t frames) {
+    const int per_instant = images_per_instant(job, in, kept_track(in) >= 0 ? 1 : source.tracks);
+    const std::string writing = job.force_external_decode ? lmsg::stage_extract_ffmpeg.get()
+                                                          : lmsg::stage_extract_gpu.get();
+    sinks.planned = [this, row, per_instant, reads_first, writing, &plan_images](
+                        const std::vector<int64_t>& plan, int64_t frames) {
+        plan_images = (int64_t)plan.size() * per_instant;
         _prog->scan_kept(row, spacing_bars(plan, frames), (int64_t)plan.size());
+        if (_replan) _replan(row, (int64_t)plan.size() * per_instant);
+        // The pass over the clip filled the bar once; the frames fill it again.
+        if (reads_first && !_scan_hook) enter(Stage::Frames, writing);
     };
     // One track of ordinary video is the case a frame left out has a file of
     // its own to be looked at: a rig or a sphere is several pictures a frame.
@@ -2028,21 +2713,24 @@ bool DatasetPrep::extract_video_ffmpeg(const PrepJob& job, const PrepInput& in,
     // stream list, which calls an attached cover picture a video track.
     VideoFacts facts;
     ffmpeg_probe_video(job.ffmpeg_exe, in.path, facts, _cancel);
+    const bool lens_tracks = is_dual_fisheye_path(in.path) && facts.tracks.size() > 1;
+    const int kept = kept_track(in);
     size_t streams = 1;
-    if (is_dual_fisheye_path(in.path) && facts.tracks.size() > 1)
-        streams = facts.tracks.size();
-    if (streams > 1) out.per_folder_cameras = true;
+    if (lens_tracks && kept < 0) streams = facts.tracks.size();
+    if (streams > 1) out.per_folder_cameras = out.lens_folders = true;
     // A packed frame's lenses are one picture, so only separate tracks drift.
     if (streams > 1 && job.sync_tracks) log(lmsg::sync_needs_builtin.get(), /*detail=*/false);
 
     const bool every = every_frame(job, in);
     const int window = every ? 1 : std::max(job.sharp_window, 1);
     const int group = candidate_group(job, in);
-    const bool fisheye = streams > 1 && !facts.tracks.empty() &&
-                         facts.tracks[0].first == facts.tracks[0].second;
-    for (size_t tr = 0; tr < streams; tr++) {
+    const bool fisheye = lens_tracks && facts.tracks[0].first == facts.tracks[0].second;
+    const size_t start_tr = kept >= 0 ? (size_t)kept : 0;
+    const size_t end_tr = kept >= 0 ? start_tr + 1 : streams;
+    for (size_t tr = start_tr; tr < end_tr; tr++) {
         std::string track_path = in.path;
-        const fs::path out_dir = streams > 1
+        const bool lens_folder = streams > 1 || kept >= 0;
+        const fs::path out_dir = lens_folder
             ? fs::path(images) / ("cam" + std::to_string(tr))
             : fs::path(images);
         if (job.resume && !job.redo_frames &&
@@ -2051,7 +2739,7 @@ bool DatasetPrep::extract_video_ffmpeg(const PrepJob& job, const PrepInput& in,
                 /*detail=*/false);
             continue;
         }
-        if (streams > 1) {
+        if (lens_folder) {
             enter(Stage::Frames, fmt(lmsg::stage_split_track, {(long long)tr}));
             const fs::path tmp_track =
                 ws / ("track_cam" + std::to_string(tr) + ".mp4");
@@ -2121,7 +2809,7 @@ bool DatasetPrep::extract_video_ffmpeg(const PrepJob& job, const PrepInput& in,
         so.blur_neighbour = rule.neighbour;
         so.similar_bits = every ? 0 : rule.similar_bits;
         fs::path skipped = under((ws / "images_skipped").string(), in.subdir);
-        if (streams > 1) skipped /= "cam" + std::to_string(tr);
+        if (lens_folder) skipped /= "cam" + std::to_string(tr);
         remove_tree(skipped);
         if (job.keep_skipped || job.review_frames) so.skipped_dir = skipped.string();
         // Each track picks and is ruled on alone here, so the view has the
@@ -2236,7 +2924,7 @@ bool DatasetPrep::extract_360_ffmpeg(const PrepJob& job, const PrepInput& in,
         return false;
     }
     const std::vector<app::Pano360View> views =
-        app::pano360_views(in.pano360, job.pano);
+        app::pano360_views(in.pano360, input_pano(job, in));
     if (views.empty()) {
         error = lmsg::err_ffmpeg_extract_failed.get();
         return false;
@@ -2386,15 +3074,12 @@ bool write_jpeg_with_exif(const fs::path& to, int w, int h, int channels,
     if (!stbi_write_jpg_to_func(sink, &jpeg, w, h, channels, px, kPhotoJpegQuality))
         return false;
     if (jpeg.size() < 2) return false;
-    // 65533 is all a segment's 16-bit length can address; a maker note that
-    // long is dropped rather than written back malformed.
+    // A maker note past a segment's 16-bit length is dropped rather than
+    // written back malformed.
     if (exif.size() > 6 && exif.size() + 2 <= 65535) {
         sfm::exifFlattenOrientation(exif.data() + 6, exif.size() - 6, w, h);
         if (drop_focal) sfm::exifClearFocal(exif.data() + 6, exif.size() - 6);
-        const size_t len = exif.size() + 2;
-        const uint8_t head[4] = {0xFF, 0xE1, (uint8_t)(len >> 8), (uint8_t)len};
-        jpeg.insert(jpeg.begin() + 2, exif.begin(), exif.end());
-        jpeg.insert(jpeg.begin() + 2, head, head + 4);
+        sfm::jpegInsertApp1(jpeg, exif);
     }
     std::ofstream f(to, std::ios::binary | std::ios::trunc);
     if (!f) return false;
@@ -2512,8 +3197,8 @@ bool convert_to_jpeg(const fs::path& from, const fs::path& to,
     return true;
 }
 
-// `from`'s lenses in frame order, one file each in `to`, each turned by
-// `orientation` after the cut: the lenses are laid out in the STORED pixels.
+// `from`'s lenses in frame order, one file each in `to` (empty skips the lens),
+// turned by `orientation` after the cut: the layout is in the STORED pixels.
 // The last is written last, so its existence means the set is whole.
 bool split_packed_image(const fs::path& from, const std::vector<fs::path>& to,
                         int orientation) {
@@ -2526,6 +3211,7 @@ bool split_packed_image(const fs::path& from, const std::vector<fs::path>& to,
     std::error_code ec;
     bool ok = true;
     for (size_t k = 0; k < to.size() && ok; k++) {
+        if (to[k].empty()) continue;
         std::vector<uint8_t> lens;
         int lw = 0, lh = 0;
         app::packed_lens_crop(px, w, h, 3, (int)to.size(), (int)k, lens, lw, lh);
@@ -2560,10 +3246,73 @@ struct PhotoMove {
     fs::path from, to, fallback, mask_to;
     bool convert = false;
     int orientation = 1;   // EXIF, baked into the pixels by the re-encode
-    // A packed .insp: one JPEG per lens, `to` being the last of them.
+    // A packed .insp: one JPEG per lens, `to` being the last of them -- or,
+    // `stitch`, one per view of the stitch.
     std::vector<fs::path> split;
+    bool stitch = false;
     bool heif = false;     // converted to `to` whatever the import mode
 };
+
+// A packed photo folder stitched: per frame size, the views and their maps
+// out of the first photo of that size's own calibration, built once and shared.
+class PhotoStitch {
+public:
+    struct Plan {
+        app::Pano360Layout layout;
+        std::vector<app::Pano360View> views;
+        std::vector<app::Pano360Remap> maps;
+    };
+    PhotoStitch(const app::Pano360Options& pano, int lenses) : _pano(pano), _lenses(lenses) {}
+    // Null where the photo calibrates no stitch at its size.
+    std::shared_ptr<const Plan> plan_for(const fs::path& photo, int w, int h) {
+        std::lock_guard<std::mutex> lk(_mu);
+        auto it = _plans.find({w, h});
+        if (it != _plans.end()) return it->second;
+        auto plan = std::make_shared<Plan>();
+        plan->layout = packed_photo_stitch(photo.string());
+        if (plan->layout.valid() && plan->layout.track_w == w && plan->layout.track_h == h) {
+            plan->layout.lenses = _lenses;
+            plan->views = app::pano360_views(plan->layout, _pano);
+            plan->maps.resize(plan->views.size());
+            for (size_t k = 0; k < plan->views.size(); k++)
+                app::pano360_remap(plan->layout, plan->views[k], plan->maps[k]);
+        }
+        if (plan->views.empty()) plan.reset();
+        _plans[{w, h}] = plan;
+        return plan;
+    }
+
+private:
+    app::Pano360Options _pano;
+    int _lenses;
+    std::mutex _mu;
+    std::map<std::pair<int, int>, std::shared_ptr<const Plan>> _plans;
+};
+
+// A packed photo as `stitch` cuts its views, one JPEG each to `to` in view
+// order; the photo's EXIF goes along, but its focal, the whole frame's.
+bool stitch_packed_image(const fs::path& from, const std::vector<fs::path>& to, PhotoStitch& stitch) {
+    int w = 0, h = 0, ch = 0;
+    stbi_uc* px = stbi_load(from.string().c_str(), &w, &h, &ch, 3);
+    if (!px) return false;
+    const std::shared_ptr<const PhotoStitch::Plan> plan = stitch.plan_for(from, w, h);
+    bool ok = plan && plan->views.size() == to.size();
+    const std::vector<uint8_t> exif = ok ? sfm::readExifSegment(from.string()) : std::vector<uint8_t>{};
+    std::error_code ec;
+    std::vector<uint8_t> view;
+    for (size_t k = 0; ok && k < to.size(); k++) {
+        const app::Pano360Remap& m = plan->maps[k];
+        view.resize((size_t)m.width * m.height * 3);
+        // A packed layout's canvas is the photo itself.
+        app::pano360_apply(m, px, w, h, 1, view.data());
+        fs::create_directories(to[k].parent_path(), ec);
+        ok = write_jpeg_with_exif(to[k], m.width, m.height, 3, view.data(), exif, /*drop_focal=*/true);
+    }
+    stbi_image_free(px);
+    if (!ok)
+        for (const fs::path& f : to) fs::remove(f, ec);
+    return ok;
+}
 
 // A re-encoded photo takes the .jpg its bytes now are; the parsers match a
 // mask by stem (find_aux_file), so that is free. A name already spoken for --
@@ -2571,7 +3320,8 @@ struct PhotoMove {
 std::vector<PhotoMove> plan_photo_moves(const std::vector<fs::path>& files,
                                         const fs::path& from, const fs::path& to,
                                         const fs::path& mask_root, bool convert,
-                                        std::vector<std::string>& notes) {
+                                        int kept_lens, std::vector<std::string>& notes,
+                                        const std::vector<std::string>* stitch_dirs = nullptr) {
     std::vector<PhotoMove> plan;
     plan.reserve(files.size());
     std::set<fs::path> taken, mask_taken;
@@ -2583,6 +3333,24 @@ std::vector<PhotoMove> plan_photo_moves(const std::vector<fs::path>& files,
         m.from = f;
         const fs::path rel = under_root(f, from);
         m.to = m.fallback = to / rel;
+        if (stitch_dirs && is_packed_lens_path(f.string())) {
+            // Stitched: a JPEG per view, each in its view's folder.
+            std::string stem = rel.stem().string();
+            for (size_t k = 0; k < stitch_dirs->size(); k++) {
+                const fs::path dir = (*stitch_dirs)[k].empty() ? to : to / (*stitch_dirs)[k];
+                fs::path cand = dir / rel.parent_path() / (stem + ".jpg");
+                if (k == 0 && taken.count(cand)) {
+                    stem += "_insp";
+                    cand = dir / rel.parent_path() / (stem + ".jpg");
+                }
+                taken.insert(cand);
+                m.split.push_back(cand);
+                m.to = cand;
+            }
+            m.stitch = true;
+            plan.push_back(std::move(m));
+            continue;
+        }
         if (is_packed_lens_path(f.string())) {
             // Always cut and re-encoded, whatever the import mode: nothing
             // downstream reads an .insp by that name.
@@ -2593,17 +3361,23 @@ std::vector<PhotoMove> plan_photo_moves(const std::vector<fs::path>& files,
                                    : 1;
             if (!exact) note_packed_shape(f, w, h, lenses, warned, notes);
             std::string stem = rel.stem().string();
+            bool first = true;
             for (int k = 0; k < lenses; k++) {
+                if (lenses > 1 && kept_lens >= 0 && k != kept_lens) {
+                    m.split.emplace_back();
+                    continue;
+                }
                 const fs::path dir = lenses > 1 ? to / ("cam" + std::to_string(k)) : to;
                 fs::path cand = dir / rel.parent_path() / (stem + ".jpg");
-                if (k == 0 && taken.count(cand)) {
+                if (first && taken.count(cand)) {
                     stem += "_insp";
                     cand = dir / rel.parent_path() / (stem + ".jpg");
                 }
+                first = false;
                 taken.insert(cand);
                 m.split.push_back(cand);
+                m.to = cand;
             }
-            m.to = m.split.back();
             m.orientation = sfm::exifOrientation(f.string());
             plan.push_back(std::move(m));
             continue;
@@ -2971,6 +3745,12 @@ bool DatasetPrep::gather_photos(const PrepJob& job, const PrepInput& in,
             error = fmt(*t.empty, {t.from.string()});
             return false;
         }
+        // Packed photos are always rewritten, never moved, so a redo may clear
+        // what the last cut or stitch left: its folders differ by the settings.
+        if (t.photos && job.redo_frames &&
+            std::all_of(files.begin(), files.end(),
+                        [](const fs::path& f) { return is_packed_lens_path(f.string()); }))
+            clear_generated(t.to, job.workspace);
         // Masks are never re-encoded: they are binary, and JPEG's ringing
         // around every edge is exactly what a mask cannot survive.
         const bool convert =
@@ -2982,8 +3762,17 @@ bool DatasetPrep::gather_photos(const PrepJob& job, const PrepInput& in,
         const fs::path derived_masks =
             convert && !with_masks ? fs::path(masks) : fs::path();
         std::vector<std::string> shape_notes;
-        const std::vector<PhotoMove> plan = plan_photo_moves(
-            files, t.from, t.to, derived_masks, convert, shape_notes);
+        // A stitched folder's photos become its views; its masks stay as named.
+        std::vector<std::string> view_dirs;
+        std::unique_ptr<PhotoStitch> stitch;
+        if (t.photos && in.pano360.is_fisheye()) {
+            const app::Pano360Options o = input_pano(job, in);
+            for (const app::Pano360View& v : app::pano360_views(in.pano360, o)) view_dirs.push_back(v.dir);
+            stitch = std::make_unique<PhotoStitch>(o, in.pano360.lenses);
+        }
+        const std::vector<PhotoMove> plan =
+            plan_photo_moves(files, t.from, t.to, derived_masks, convert, in.active_lens, shape_notes,
+                             stitch ? &view_dirs : nullptr);
         for (const std::string& n : shape_notes) log(n, /*detail=*/false);
         bool any_split = false, any_heif = false;
         for (const PhotoMove& m : plan) {
@@ -3013,6 +3802,16 @@ bool DatasetPrep::gather_photos(const PrepJob& job, const PrepInput& in,
                     failure = fmt(lmsg::err_copy_failed,
                                   {m.from.string(), t.to.string(),
                                    dir_ec.message()});
+                return false;
+            }
+            if (m.stitch) {
+                if (stitch && stitch_packed_image(m.from, m.split, *stitch)) {
+                    tally.converted++;
+                    return true;
+                }
+                std::lock_guard<std::mutex> lk(notes_mu);
+                if (failure.empty())
+                    failure = fmt(lmsg::err_packed_stitch_failed, {m.from.string()});
                 return false;
             }
             if (!m.split.empty()) {
@@ -3137,6 +3936,26 @@ bool DatasetPrep::gather_photos(const PrepJob& job, const PrepInput& in,
         for (const std::string& n : notes) log(n);
         if (!failure.empty()) { error = failure; return false; }
         if (_cancel.load()) { error = lmsg::err_cancelled.get(); return false; }
+        if (move && t.photos) {
+            std::vector<std::pair<fs::path, fs::path>> transferred;
+            for (const PhotoMove& m : plan) {
+                std::error_code exists_ec;
+                transferred.emplace_back(m.from, fs::exists(m.from, exists_ec) ? m.from : m.to);
+            }
+            const size_t row = input_index(job, in);
+            SourceHashScratch scratch;
+            if (row >= job.source_content.size() ||
+                frame_source_identity_impl(job, in, true, scratch, &transferred) != job.source_content[row]) {
+                error = "Frame source changed during photo transfer; run preparation again.";
+                return false;
+            }
+            for (const fs::path& file : walk_images(t.from, inside(t.to, t.from) ? t.to : fs::path())) {
+                if (!std::binary_search(files.begin(), files.end(), file)) {
+                    error = "Frame source inventory changed during photo transfer.";
+                    return false;
+                }
+            }
+        }
         if (move)
             log(fmt(lmsg::moved_kept,
                     {(long long)tally.moved.load(), (long long)tally.kept.load()}));
@@ -3168,8 +3987,8 @@ bool DatasetPrep::gather_photos(const PrepJob& job, const PrepInput& in,
 bool DatasetPrep::split_packed_frames(const PrepInput& in,
                                       const std::string& images,
                                       PrepResult& out, std::string& error) {
-    if (in.packed_lenses < 2) return true;
-    out.per_folder_cameras = true;
+    if (cut_lenses(in) < 2) return true;
+    if (in.active_lens < 0) out.per_folder_cameras = out.lens_folders = true;
     // A review moves whole frames between images/ and images_skipped/, so
     // the lenses are cut apart only once it is over (run() calls again).
     if (_split_later) return true;
@@ -3201,12 +4020,14 @@ bool DatasetPrep::split_packed_frames(const PrepInput& in,
             const size_t i = next.fetch_add(1);
             if (i >= frames.size() || failed.load() || _cancel.load()) return;
             const fs::path& f = frames[i];
-            std::vector<fs::path> to;
+            std::vector<fs::path> to((size_t)in.packed_lenses);
             for (int k = 0; k < in.packed_lenses; k++)
-                to.push_back(fs::path(images) / ("cam" + std::to_string(k)) /
-                             f.filename());
+                if (in.active_lens < 0 || in.active_lens == k)
+                    to[(size_t)k] = fs::path(images) / ("cam" + std::to_string(k)) /
+                                    f.filename();
+            const fs::path& last = in.active_lens < 0 ? to.back() : to[(size_t)in.active_lens];
             std::error_code fec;
-            if (fs::exists(to.back(), fec) || split_packed_image(f, to, 1)) {
+            if (fs::exists(last, fec) || split_packed_image(f, to, 1)) {
                 fs::remove(f, fec);
                 continue;
             }
@@ -3216,7 +4037,8 @@ bool DatasetPrep::split_packed_frames(const PrepInput& in,
         }
     };
     const unsigned cores = spirula::hardware_threads();
-    const int threads = (int)std::clamp<unsigned>(cores ? cores : 1u, 1u, 8u);
+    const int threads = (int)std::clamp<unsigned>(
+        _frame_threads > 0 ? (unsigned)_frame_threads : cores ? cores : 1u, 1u, 8u);
     std::vector<std::thread> pool;
     for (int t = 1; t < threads; t++) pool.emplace_back(worker);
     worker();
@@ -3234,11 +4056,15 @@ bool DatasetPrep::split_packed_frames(const PrepInput& in,
 // Masks
 // ---------------------------------------------------------------------------
 
+// Written into the destination when the fold flipped what it read, so a second
+// run over the same folder does not flip an already-flipped mask.
+static const char* kFlippedMarker = ".spirula-mask-convention";
+
 bool DatasetPrep::generate_masks(const PrepJob& job, const PrepInput& in,
                                  const std::string& images,
                                  const std::string& masks,
-                                 const std::string& feature_masks, bool train,
-                                 bool& folded, std::string& error) {
+                                 const std::string& merge_from, bool features,
+                                 bool train, bool& folded, std::string& error) {
     if (!backends().builtin_masking) {
         error = lmsg::err_no_builtin_segmentation.get();
         return false;
@@ -3247,18 +4073,18 @@ bool DatasetPrep::generate_masks(const PrepJob& job, const PrepInput& in,
         error = lmsg::err_mask_model_not_downloaded.get();
         return false;
     }
-    return generate_masks_builtin(job, in, images, masks, feature_masks, train, folded,
-                                  error);
+    return generate_masks_builtin(job, in, images, masks, merge_from, features, train,
+                                  folded, error);
 }
 
 bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in,
                                          const std::string& images,
                                          const std::string& masks,
-                                         const std::string& feature_masks, bool train,
-                                         bool& folded, std::string& error) {
+                                         const std::string& merge_from, bool features,
+                                         bool train, bool& folded, std::string& error) {
 #ifndef SS_BUILD_SAM
-    (void)job; (void)in; (void)images; (void)masks; (void)feature_masks; (void)train;
-    (void)folded;
+    (void)job; (void)in; (void)images; (void)masks; (void)merge_from; (void)features;
+    (void)train; (void)folded;
     error = backends().masking_reason;
     return false;
 #else
@@ -3268,14 +4094,7 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
     // Never the masks themselves: a nested masks/ is only possible for photos
     // read where they are, and those already have masks -- but the guard costs
     // nothing and the alternative is masking a folder of masks.
-    std::vector<fs::path> files = walk_images(images, masks);
-    const bool features = !feature_masks.empty();
-    if (features)
-        files.erase(std::remove_if(files.begin(), files.end(),
-                                   [&](const fs::path& f) {
-                                       return inside(f, fs::path(feature_masks));
-                                   }),
-                    files.end());
+    std::vector<fs::path> files = own_images(job, in, images, masks);
     if (files.empty()) {
         error = lmsg::err_no_images_to_mask.get();
         return false;
@@ -3307,7 +4126,7 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
     mo.text = train ? job.mask_prompt : "";
     mo.neg_text = train ? job.mask_negative_prompt : "";
     mo.feature_text = features ? job.mask_feature_prompt : "";
-    mo.feature_model = job.mask_feature_model_path;
+    mo.feature_model = features ? job.mask_feature_model_path : "";
     mo.refine_sky = job.mask_refine_sky;
     mo.keep_prompted = job.mask_keep_subject;
     mo.max_size = job.mask_max_image_size;
@@ -3323,27 +4142,27 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
     const std::vector<MaskClick> clicks =
         train ? clicks_for(job, in) : std::vector<MaskClick>{};
     mo.video = (in.is_video && job.mask_memory && train) || !clicks.empty();
-    // A class model's memory follows the bank's rule, and each camera folder
-    // is a sequence of its own (new_sequence() below).
+    // A class model's memory follows the bank's rule, one sequence per camera
+    // folder (app::MaskFrame::sequence).
     mo.class_memory = in.is_video && job.mask_memory && train ? job.mask_class_memory_frames : 0;
     // Packed photo previews count files before the lens split.
     mo.seeds = seeds_from_clicks(
         clicks, cameras, ids,
         /*exact=*/(!in.is_video && in.packed_lenses < 2) || by_stem);
 
-    sam::Masker masker;
-    if (!masker.init(mo, error)) return false;
+    const bool isolated = !job.inference_devices.empty();
     // Nothing named for training still writes masks/ when there is a stencil
     // to put in it, and an all-white one when there is not would be noise.
-    const bool write_train = train && (masker.hasTarget() || !in.stencil.empty());
-    const bool write_features = features && masker.hasFeatureMask();
+    const bool write_train = train && (app::mask_has_target(mo) || !in.stencil.empty());
+    const bool write_features = features && app::mask_has_features(mo);
     if (!write_train && !write_features) return true;
 
     // The stencil goes in here rather than in a pass of its own: it is one AND
     // over a mask that is already in memory, against a decode and a re-encode
     // of every PNG on disk (~131 ms per 2880-square fisheye frame).
     StencilRaster stencil;
-    if (write_train && !in.stencil.empty()) {
+    const bool fold_stencil = !in.stencil.empty();
+    auto build_stencil = [&] {
         stencil.build(in.stencil, image_root, files,
                       [&](const std::string& camera, const app::BorderDetect& d) {
                           const std::string name =
@@ -3358,127 +4177,201 @@ bool DatasetPrep::generate_masks_builtin(const PrepJob& job, const PrepInput& in
                                         100.0f * d.kept_fraction);
                           log(fmt(lmsg::frame_mask_border, {name, pct}), false);
                       });
-        folded = true;
-    }
+    };
+    if (fold_stencil || !train) folded = true;
+    if (fold_stencil && !isolated) build_stencil();
 
-    const fs::path mask_root(masks), feature_root(feature_masks);
+    // Without `train` the masks are the input's own, read from `merge_from`
+    // (or the mask itself) and folded with the stencil and the sky here.
+    const fs::path mask_root(masks), merge_root(merge_from);
+    bool flip_base = !train && job.flip_found_masks && !merge_from.empty();
+    const bool base_in_place =
+        !merge_from.empty() &&
+        fs::weakly_canonical(masks, ec) == fs::weakly_canonical(merge_from, ec);
+    const fs::path flip_marker = mask_root / kFlippedMarker;
+    if (base_in_place && flip_base && fs::exists(flip_marker, ec)) flip_base = false;
+    if (!train && base_in_place) log(fmt(lmsg::masks_combined_in_place, {masks}), false);
+    // The trainer's mask in the model's frame (`turn` from the stored one):
+    // the input's own without `train`, then the stencil. mask_frames folds the
+    // sky in after this.
+    auto compose = [&](const fs::path& source, const sfm::ExifTransform& turn,
+                       sam::Mask& mask, std::string& why) {
+        if (!train) {
+            const fs::path rel = under_root(source, image_root);
+            const fs::path name = rel.parent_path() / (rel.stem().string() + ".png");
+            int w = mask.width, h = mask.height;
+            spirula::oriented_size(app::inverse_turn(turn).turns_cw, w, h);
+            mask.data = app::read_mask_classes(
+                ((merge_from.empty() ? mask_root : merge_root) / name).string(), w, h, flip_base);
+            mask.width = w;
+            mask.height = h;
+            app::turn_pixels(turn, 1, mask.data, mask.width, mask.height);
+        }
+        return !fold_stencil || stencil.apply(source, image_root, mask, why);
+    };
 
-    // What a resumed run still has to do, decided before the prefetcher reads
-    // ahead: a frame whose masks are all on disk is a decode that buys nothing.
+    auto probe_size = [](const fs::path& file, int& width, int& height) {
+        if (imagefile::handles(file.string())) {
+            imagefile::Info info;
+            if (!imagefile::probe(file.string(), info).empty()) return false;
+            width = info.width; height = info.height;
+            return width > 0 && height > 0;
+        }
+        int channels = 0;
+        return stbi_info(file.string().c_str(), &width, &height, &channels) != 0 &&
+            width > 0 && height > 0;
+    };
+
     struct Dst {
         fs::path path;       // "" = a mask this run does not make
-        bool write = false;  // false = already on disk
+        bool write = false;  // final publication, not inference demand
     };
     std::vector<size_t> todo;
-    std::vector<fs::path> todo_files;
-    std::vector<Dst> todo_dst, todo_fdst;
+    std::vector<Dst> todo_dst;
+    const bool resume = job.resume && !job.redo_masks;
+    const uint64_t budget = isolated ? app::default_worker_memory_bytes() : 0;
+    bool pending = false;
     int done = 0;
-    auto wanted = [&](bool on, const fs::path& root, const fs::path& rel) {
-        Dst d;
-        if (!on) return d;
-        // Masks mirror the image tree, so cam0/ and cam1/ keep their names.
-        d.path = root / rel.parent_path() / (rel.stem().string() + ".png");
-        d.write = !(job.resume && !job.redo_masks && fs::exists(d.path, ec));
-        if (d.write) fs::create_directories(d.path.parent_path(), ec);
-        return d;
-    };
-    for (size_t i = 0; i < files.size(); i++) {
-        const fs::path rel = under_root(files[i], image_root);
-        Dst dst = wanted(write_train, mask_root, rel);
-        Dst fdst = wanted(write_features, feature_root, rel);
-        if (!dst.write && !fdst.write) {
-            ++done;
-            continue;
+    try {
+        std::vector<Dst> dsts(files.size());
+        {
+            MaskOutputOwners owners;
+            for (size_t i = 0; i < files.size(); ++i) {
+                if (isolated && _cancel.load()) { error = lmsg::err_cancelled.get(); return false; }
+                const fs::path rel = under_root(files[i], image_root);
+                Dst& d = dsts[i];
+                d.path = mask_root / rel.parent_path() / (rel.stem().string() + ".png");
+                if (isolated) owners.claim(d.path);
+                d.write = !(resume && !isolated && fs::exists(d.path, ec));
+            }
         }
-        todo.push_back(i);
-        todo_files.push_back(files[i]);
-        todo_dst.push_back(std::move(dst));
-        todo_fdst.push_back(std::move(fdst));
-    }
-
-    // Encoding a 1080p mask costs about a third of what the model costs to
-    // produce it, and none of it needs the GPU.
-    app::WriterPool writers;
-    colorspace::Exposure exposure;
-    colorspace::parse_exposure(job.image_exposure, exposure);
-    ImagePrefetch reader(todo_files, _cancel, job.image_gamut, job.image_is_linear,
-                         exposure, masker);
-    RateLimitedProgress progress(_prog, Stage::Masks, lmsg::noun_images_masked,
-                                 _masks_tally);
-    std::string sequence;   // the camera folder masked last
-    for (size_t k = 0; k < todo.size(); k++) {
-        if (_cancel.load()) { error = lmsg::err_cancelled.get(); return false; }
-        sfm::ExifTransform turn;
-        std::shared_ptr<const sam::Masker::Prepared> prep;
-        nn::Image img = reader.take(turn, prep);
-        if (img.empty()) {
-            log(fmt(lmsg::warn_unreadable_skipped, {todo_files[k].string()}), false);
-            continue;
+        if (isolated && resume) {
+            HostBytes host(budget);
+            std::atomic<size_t> next{0};
+            std::atomic<bool> failed{false};
+            std::mutex failure_mutex;
+            std::string failure;
+            auto worker = [&] {
+                try {
+                    for (size_t i = 0; !failed.load() && !_cancel.load() && (i = next++) < files.size();) {
+                        int width = 0, height = 0;
+                        Dst* d = &dsts[i];
+                        std::error_code fec;
+                        if (d->path.empty() || !fs::is_regular_file(d->path, fec)) continue;
+                        const auto size = fs::file_size(d->path, fec);
+                        if (fec || size < 45) continue;  // Signature, IHDR and IEND alone.
+                        if (!probe_size(files[i], width, height))
+                            throw std::runtime_error("Cannot size required mask input");
+                        d->write = !valid_retained_mask(d->path, size, width, height, host);
+                    }
+                } catch (const std::exception& e) {
+                    std::lock_guard<std::mutex> lock(failure_mutex);
+                    if (!failed.exchange(true)) failure = e.what();
+                }
+            };
+            const size_t threads = std::min<size_t>(files.size(),
+                std::clamp(spirula::hardware_threads(), 1u, 16u));
+            std::vector<std::thread> pool;
+            for (size_t t = 1; t < threads; ++t) pool.emplace_back(worker);
+            worker();
+            for (auto& t : pool) t.join();
+            if (failed.load()) throw std::runtime_error(failure);
+            if (_cancel.load()) { error = lmsg::err_cancelled.get(); return false; }
         }
-        if (cameras[todo[k]] != sequence) {
-            masker.new_sequence();
-            sequence = cameras[todo[k]];
+        for (size_t i = 0; i < files.size(); ++i) {
+            Dst& dst = dsts[i];
+            if (dst.write) pending = true;
+            else if (!(isolated && mo.video)) {
+                ++done;
+                continue;
+            }
+            todo.push_back(i);
+            todo_dst.push_back(std::move(dst));
         }
-        sam::Mask mask, fmask;
-        if (!masker.run(img, mask, nullptr, ids[todo[k]],
-                        write_features ? &fmask : nullptr, prep.get())) {
-            error = fmt(lmsg::err_masking_failed_on,
-                        {todo_files[k].filename().string(), masker.lastError()});
-            return false;
-        }
-        // Still the way up the model saw it, which is the frame the stencil's
-        // shapes were drawn in.
-        if (write_train && !stencil.apply(todo_files[k], image_root, mask, error))
-            return false;
-        // And back into the frame the file stores, which is the one the
-        // trainer reads it against (docs/datasets.md, "EXIF orientation") and
-        // the one the reel re-reads a frame nobody watched go by in.
-        const sfm::ExifTransform back = app::inverse_turn(turn);
-        app::turn_pixels(back, 1, mask.data, mask.width, mask.height);
-        app::turn_pixels(back, 1, fmask.data, fmask.width, fmask.height);
-        app::turn_pixels(back, img.channels, img.data, img.width, img.height);
-        if (_films.masks) {
-            FilmFrame f;
-            f.name = under_root(todo_files[k], image_root).generic_string();
-            f.image_path = todo_files[k].string();
-            f.mask_path = todo_dst[k].path.string();
-            f.feature_mask_path = todo_fdst[k].path.string();
-            _films.masks->add(f, _films.masks->wants() ? img.data.data() : nullptr,
-                              img.width, img.height,
-                              write_train ? mask.data.data() : nullptr, {},
-                              fmask.data.empty() ? nullptr : fmask.data.data());
-        }
-        auto write = [&](sam::Mask& m, const Dst& dst) {
-            if (!dst.write || m.data.empty()) return;
-            app::WriteJob wj;
-            wj.mask = std::move(m);
-            wj.path = dst.path.string();
-            writers.submit(std::move(wj));
-        };
-        write(mask, todo_dst[k]);
-        write(fmask, todo_fdst[k]);
-        // Sequenced deliberately: `update(++done, done == n)` leaves the
-        // argument's read of `done` unsequenced against the increment, so
-        // whether the last image is reported as the last one came down to the
-        // compiler's evaluation order.
-        ++done;
-        progress.update(done, done == (int)files.size());
-    }
-    // The last few masks are still in the queue; the caller goes straight on to
-    // structure from motion, which will look for them.
-    writers.finish();
-    if (writers.failures() > 0) {
-        error = std::to_string(writers.failures()) + " mask(s) could not be "
-                "written to " + mask_root.string();
+    } catch (const std::exception& e) {
+        if (!isolated) throw;
+        error = e.what();
         return false;
     }
+
+    if (isolated && !pending) return true;
+
+    app::MaskFramesJob masking;
+    masking.mask = mo;
+    const spirula::ImageColor color = in.color.value_or(
+        spirula::ImageColor{job.image_gamut, job.image_is_linear});
+    masking.gamut = color.gamut;
+    masking.linear = color.linear;
+    masking.exposure = job.image_exposure;
+    masking.train = write_train;
+    masking.features = write_features;
+    masking.scratch = fs::path(job.workspace) / ".spirula-mask-attempts";
+    std::map<std::string, int> sequence_of;
+    for (size_t k = 0; k < todo.size(); ++k) {
+        masking.frames.push_back({files[todo[k]], todo_dst[k].path, ids[todo[k]],
+                                  todo_dst[k].write});
+        masking.frames.back().sequence =
+            sequence_of.emplace(cameras[todo[k]], (int)sequence_of.size()).first->second;
+    }
+
+    RateLimitedProgress progress(_prog, Stage::Masks, lmsg::noun_images_masked,
+                                 _masks_tally);
+    auto film = [&](size_t k) {
+        FilmFrame f;
+        f.name = under_root(masking.frames[k].source, image_root).generic_string();
+        f.image_path = masking.frames[k].source.string();
+        f.mask_path = masking.frames[k].output.string();
+        return f;
+    };
+    // Worker-made frames the reel reads back once they are published.
+    std::vector<char> reload(masking.frames.size(), 0);
+    app::MaskFramesSinks sinks;
+    sinks.cancel = &_cancel;
+    sinks.log = [&](const std::string& line) { log(line); };
+    sinks.warn = [&](const std::string& line) { log(line, /*detail=*/false); };
+    sinks.compose = [&](size_t k, const sfm::ExifTransform& turn, sam::Mask& mask,
+                        std::string& why) {
+        return compose(masking.frames[k].source, turn, mask, why);
+    };
+    sinks.done = [&](const app::MaskFrameDone& d) {
+        if (_films.masks) {
+            if (d.image)
+                _films.masks->add(film(d.index),
+                                  _films.masks->wants() ? d.image->data.data() : nullptr,
+                                  d.image->width, d.image->height, d.mask->data.data());
+            else if (_films.masks->wants(1.0))
+                reload[d.index] = 1;
+            else
+                _films.masks->add(film(d.index));
+        }
+        // Sequenced deliberately: `update(++done, done == n)` leaves the
+        // argument's read of `done` unsequenced against the increment.
+        ++done;
+        progress.update(done, done == (int)files.size());
+    };
+    sinks.settled = [&](size_t k) {
+        if (reload[k]) _films.masks->add_loaded(film(k));
+    };
+    try {
+        if (isolated) {
+            if (fold_stencil) build_stencil();
+            masking.workers = app::expand_worker_devices(
+                app::parse_worker_devices(job.inference_devices), app::workers_per_gpu());
+        }
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+    if (!app::mask_frames(masking, sinks, error)) return false;
+    if (_cancel.load()) {
+        error = lmsg::err_cancelled.get();
+        return false;
+    }
+    if (base_in_place && flip_base) std::ofstream(flip_marker.string());
     return true;
 #endif
 }
 
-// Written into the destination when the fold flipped what it read, so a second
-// run over the same folder does not flip an already-flipped mask.
-static const char* kFlippedMarker = ".spirula-mask-convention";
 
 bool DatasetPrep::apply_stencil(const PrepJob& job, const PrepInput& in,
                                 const std::string& images,
@@ -3491,7 +4384,9 @@ bool DatasetPrep::apply_stencil(const PrepJob& job, const PrepInput& in,
     app::FrameStencilRun run;
     run.image_dir = images;
     run.mask_dir = masks;
-    run.skip_dir = masks;
+    run.skip_dirs = {masks};
+    for (const fs::path& other : nested_inputs(job, in, images))
+        run.skip_dirs.push_back(other.string());
     run.stencil = in.stencil;
     run.merge_dir = merge_from;
     run.flip_merge = job.flip_found_masks && !merge_from.empty();
@@ -3533,6 +4428,73 @@ bool DatasetPrep::apply_stencil(const PrepJob& job, const PrepInput& in,
     }
     if (in_place && job.flip_found_masks) std::ofstream(marker.string());
     return true;
+}
+
+void DatasetPrep::fit_shared_borders(PrepJob& job, const std::vector<std::string>& images,
+                                     const std::vector<std::string>& masks) {
+    struct Member {
+        size_t input;
+        std::string camera;
+        std::vector<std::string> files;
+    };
+    // Frames of another aspect are another lens, so they fit apart. One lens
+    // mode at two sizes is one circle: the fit scales them onto one grid.
+    std::map<std::tuple<int, int, int>, std::vector<Member>> groups;   // share, aspect
+    for (size_t i = 0; i < job.inputs.size() && i < images.size(); i++) {
+        const PrepInput& in = job.inputs[i];
+        std::map<std::string, std::vector<std::string>> by_camera;
+        bool listed = false;
+        for (const auto& [camera, f] : in.stencil_follow) {
+            if (!f.share || !in.stencil.for_camera(camera).detect_border) continue;
+            if (!listed)
+                for (const fs::path& p : own_images(job, in, images[i], masks[i]))
+                    by_camera[under_root(p, images[i]).parent_path().generic_string()]
+                        .push_back(p.string());
+            listed = true;
+            const auto it = by_camera.find(camera);
+            int w = 0, h = 0;
+            if (it == by_camera.end() || !app::image_size(it->second.front(), w, h) ||
+                w <= 0 || h <= 0)
+                continue;
+            const int g = std::gcd(w, h);
+            groups[{f.share, w / g, h / g}].push_back({i, camera, it->second});
+        }
+    }
+    bool entered = false;
+    for (const auto& [key, members] : groups) {
+        if (members.size() < 2 || _cancel.load()) continue;
+        if (!entered) enter(Stage::Masks, lmsg::stage_frame_mask.get());
+        entered = true;
+        std::vector<std::vector<std::string>> captures;
+        std::string names;
+        for (const Member& m : members) {
+            captures.push_back(m.files);
+            const PrepInput& in = job.inputs[m.input];
+            std::string name = in.subdir.empty() || m.camera.empty() ? in.subdir + m.camera
+                                                                    : in.subdir + "/" + m.camera;
+            names += (names.empty() ? "" : ", ") + (name.empty() ? in.path : name);
+        }
+        // Unshrunk: each row applies its own shrink to the one circle.
+        app::BorderDetectOptions o;
+        o.shrink = 0.0f;
+        const app::BorderDetect d = app::detect_fisheye_border(captures, o);
+        // Not found together, each row still looks for its own.
+        if (!d.found) continue;
+        std::vector<app::MaskShape> circles;
+        for (const Member& m : members) {
+            app::FrameStencil& st = job.inputs[m.input].stencil;
+            app::CameraStencil cs = st.for_camera(m.camera);
+            circles.push_back(app::shrink_border(d.shape, cs.shrink));
+            cs.detect_border = false;
+            cs.mask.border = circles.back();
+            st.cameras[m.camera] = cs;
+        }
+        const int w = std::get<1>(key), h = std::get<2>(key);
+        char pct[16];
+        std::snprintf(pct, sizeof pct, "%.0f",
+                      100.0f * app::kept_fraction(circles[0], 512, std::max(1, 512 * h / w)));
+        log(fmt(lmsg::frame_mask_border, {names, pct}), /*detail=*/false);
+    }
 }
 
 }  // namespace gui

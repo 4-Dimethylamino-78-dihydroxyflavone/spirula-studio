@@ -16,6 +16,12 @@ compiling its own copy.
 
 Always build through the dev scripts.
 
+`spirula --licenses` prints the embedded AprilTag BSD-2-Clause license and
+the OpenCV Apache-2.0 license for its ArUco tables, including their copyright
+notices. These texts travel with the executable on both backends, including
+headless builds. `tools/gen_license_texts.py` reads the vendored license files
+directly; regenerate its committed output when those files change.
+
 ## CMake layout
 
 `CMakeLists.txt` is just the running order; the logic lives in `cmake/`:
@@ -25,12 +31,13 @@ Always build through the dev scripts.
 | `SsOptions.cmake` | options (`SS_BUILD_GUI`, `SS_DEBUG_SYMBOLS`, …), backend selection, tree paths (`SS_ROOT`, `SS_CSRC`, …) |
 | `SsSources.cmake` | `ss_collect_sources()` — expands `sources.txt` with `CONFIGURE_DEPENDS` |
 | `SsBackendCuda.cmake` | Torch probe, CUDA arch detection, flags, the `csrc` library, CUDA-side parity tools |
-| `SsBackendVulkan.cmake` | portable engine object lib, slangc + SPIR-V embed, `ss_backend_vulkan`, the Vulkan-side tests |
+| `SsBackendVulkan.cmake` | portable engine static library, slangc + SPIR-V embed, `ss_backend_vulkan`, the Vulkan-side tests |
 | `SsSlang.cmake` | `ss_find_slangc()` — pinned version, PATH lookup, fetch on miss |
 | `SsEmbed.cmake` | `ss_embed_file()` — bake a file into a byte-array header |
 | `SsApps.cmake` | the `spirula` executable — every tool the build has, in one binary (backend-agnostic) |
 | `SsPackage.cmake` | the `macos_app` / `macos_dmg` targets ([Packaging](#packaging)) |
 | `SsMacBundle.cmake` | `ss_mac_prefer_static()` — the static linking a one-file bundle depends on ([Packaging](#packaging)) |
+| `SsWarnings.cmake` | compiler warnings on the project's own sources, not vendored code ([Warnings](#warnings)) |
 | `SsChecks.cmake` | the source lints ([Lints](#lints)) — included last, so every target above depends on them |
 
 Exactly one backend module runs. It leaves behind `SS_WITH_TORCH` and
@@ -51,8 +58,22 @@ build into the tree `SS_BACKEND` names: `build_cuda/` or `build_vulkan/`.
 macOS has one backend and uses a single `build/`. The scripts pick the
 directory themselves — a `-B` of your own reaches CMake but not the build step
 that follows, so select the tree with `SS_BACKEND`, not with `-B`.
-`build_develop.bash` additionally caps the job count by available RAM
-(~750 MB/job).
+Both scripts cap the job count by free memory (~750 MB/job): on Linux the
+tighter of `MemAvailable` and any cgroup limit, on Windows the tighter of free
+RAM and free commit, since cl and nvcc fail "out of heap space" at the commit
+limit with RAM still free. They pass that figure to the configure as
+`SS_BUILD_FREE_MB`, which sizes the slangc pool (~3.5 GB/job).
+
+Compiler warnings are errors (`SS_WARNINGS_AS_ERRORS`, on in a plain CMake
+build too). If your compiler raises a warning ours do not and stops the build,
+`--allow-warnings` builds anyway and only prints it (plain CMake:
+`-DSS_WARNINGS_AS_ERRORS=OFF`); please report the warning. CI passes
+`--warnings-at-end` instead: the build compiles everything, prints the
+distinct warnings, then fails. It also fails on a note that follows no
+warning or error, such as GCC's `-Wpsabi` or `#pragma message`, which
+`-Werror` lets through. That flag runs the build through
+`tools/check_build_warnings.py`, so it needs Python. Switching between these
+modes recompiles everything once.
 
 ## The matrix
 
@@ -82,6 +103,8 @@ from one checkout and neither reconfigures the other.
 | `SS_BUILD_SAM` | `ON` for `vulkan`, `OFF` for `cuda` | `ss_nn` + `ss_sam` + `spirula sam` + `nn_ops_test` / `sam_pipeline_test`, the GUI's in-process masking, and LPIPS in the eval pass (`ss_lpips`). Same rule as SfM. |
 | `SS_ENABLE_PATENTED` | `OFF` | `ss_video` — container demux (HEIF stills included) + `VK_KHR_video_decode_*`, and the `VK_KHR_video_encode_*` encoder behind `spirula encode`. **Read the note below before turning it on.** |
 | `SS_SFM_REALS` / `SS_SFM_LOSSES` | all | trim the bundle-adjustment shader variant matrix while iterating (`src/sfm/README.md`) |
+| `SS_WARNINGS` | `ON` | compile project sources with extra warnings ([Warnings](#warnings)) |
+| `SS_WARNINGS_AS_ERRORS` | `ON` | fail the compile of a project source on any warning: `-Werror`, `/WX`, and nvcc's `-Werror=all-warnings` |
 | `SS_CHECK_COMMENTS` | `ON` | run the comment-length lint on every build ([Lints](#lints)) |
 
 ### `SS_ENABLE_PATENTED`
@@ -109,6 +132,24 @@ Nothing else in the build changes.
 
 If you distribute binaries, decide for your jurisdiction and your users before
 shipping one built with it on.
+
+## Warnings
+
+Project sources build with `-Wall -Wextra` on GCC and Clang (host code in
+`.cu` files too, through nvcc) and `/W4` on MSVC. Code in `src/external/`
+and FetchContent dependencies gets neither. Keep both backends building
+without warnings on Linux, Windows and macOS: a build stops on the first
+one, and CI fails after a build that printed any.
+
+GCC misses several Clang warnings that fail the macOS job: unused private
+fields and constants, a variable that is only ever incremented, and a defaulted
+copy assignment with no copy constructor beside it.
+
+The exceptions are in `cmake/SsWarnings.cmake`. `-Wmissing-field-initializers`
+is off because Vulkan's `VkFoo info{VK_STRUCTURE_TYPE_FOO}` relies on zero
+fill. MSVC's /W4 checks that GCC only enables with `-Wconversion`,
+`-Wshadow` or `-Wpedantic` are off, so both compilers report the same kinds
+of issue.
 
 ## Lints
 
@@ -240,7 +281,15 @@ and point `-DSS_SLANGC=` at it.
 as on Linux. Dependencies: `brew install cmake ninja libomp`. The last is
 keg-only, so nothing finds it on its own — `build_develop.bash` passes
 `-DOpenMP_ROOT` at the keg, and a build without OpenMP runs meshing, UV unwrap
-and metrics serial. Five things are macOS-only in the build:
+and metrics serial. The binary targets macOS 13 (`CMAKE_OSX_DEPLOYMENT_TARGET`,
+set in `CMakeLists.txt` before `project()`), not the build machine's own
+version: libc++ and the SDK headers choose code paths by the target, so a
+binary built for macOS 15 imports libc++ symbols that macOS 14 lacks. 13 is
+the floor because MoltenVK reports `bufferDeviceAddress` (and float atomics)
+only from macOS 13 on, and the training, SfM and inference contexts all
+require it. Pass
+`-DCMAKE_OSX_DEPLOYMENT_TARGET=<version>` or set `MACOSX_DEPLOYMENT_TARGET`
+to change it. Five things are macOS-only in the build:
 `cmake/SsVulkan.cmake` fetches a pinned universal MoltenVK and links it
 *statically* (`SS_MACOS_VULKAN=static`, the default) so the binary carries its
 own driver and copies to any Mac — the release tarball supplies the Vulkan
@@ -325,7 +374,7 @@ different form:
 |---|---|
 | `icon.png` | 1024², macOS canvas (824 of artwork, rounded). `package_macos.sh` resamples it into the bundle's `.icns` |
 | `icon.ico` | compiled into the `.exe` by `src/app/app.rc`. The resource is named `GLFW_ICON`, which is what GLFW's Win32 backend looks up for the window class — so Explorer, the taskbar and the window all get it from this one line |
-| `icon_128.png` | embedded and handed to `glfwSetWindowIcon` on X11 (`GuiMain.cpp`). Not called on Windows, which already has the resource, nor on macOS, where GLFW answers `GLFW_FEATURE_UNAVAILABLE` — a window there has no icon of its own |
+| `icon_128.png` | embedded and handed to `glfwSetWindowIcon` on X11 (`Artwork.cpp`). Not called on Windows, which already has the resource, nor on macOS, where GLFW answers `GLFW_FEATURE_UNAVAILABLE` — a window there has no icon of its own |
 | `banner.png` | embedded, and drawn across the top of the GUI's home screen (`GuiApp::draw_home_banner`). Same shape and camera as the icon, framed wide and close |
 
 The derived forms are committed rather than generated, because a Windows build
@@ -334,6 +383,15 @@ which would otherwise leave them a tenth smaller than every neighbour in a
 taskbar. The banner carries no text — the product name and tagline are drawn
 over it by ImGui, so they stay translatable.
 
+Those files are the default design, *rainbow*. Settings > Icon & Banner
+offers others, picked separately for the icon and the banner and kept in
+`gui.conf`. They change the menu bar, About, the home banner, the window
+icon on X11 and Windows, and the Linux launcher's icon; the macOS bundle
+and the web viewers keep rainbow. `tools/make_icon.py --theme all` renders
+them into `assets/artwork/`: a 256² PNG icon and a 1600×480 JPEG banner
+each. `ss_embed_artwork()` in `cmake/SsApps.cmake` lists the ones the build
+embeds; comment a name out there to leave that design out.
+
 The bundle carries **one binary**. That is only honest because a default
 macOS build links MoltenVK statically (`cmake/SsVulkan.cmake`) and swaps every
 other dependency found as a dylib for the archive beside it
@@ -341,8 +399,12 @@ other dependency found as a dylib for the archive beside it
 script checks rather than trusts it: `otool -L` output naming anything outside
 `/usr/lib` or `/System/Library` fails the packaging, since a bundle missing a
 dylib works on the build machine and nowhere else. Homebrew builds its archives
-for the host alone, so a bundle linking one is arm64-only and inherits that
-keg's minimum macOS version.
+for the host alone, so a bundle linking one is arm64-only, and the archive is
+compiled for the host's macOS rather than the deployment target (`ld` warns
+that the object was built for a newer macOS). CI therefore builds libomp from
+LLVM source for the target (`.github/workflows/ci.yml`). The bundle's
+`LSMinimumSystemVersion` is the binary's own minimum, read with `otool -l`,
+so an older Mac's launch error names the version the app needs.
 
 Signing is ad-hoc (`--sign -`) by default. That is not optional decoration:
 Apple silicon kills an unsigned arm64 binary on exec, and copying the

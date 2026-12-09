@@ -1,10 +1,7 @@
 #pragma once
-// Exact Euclidean distance transform on a binary mask, and the dilate/shrink
-// built on it.
-//
-// Header-only because its two callers link nothing in common: the dataset
-// decoder (src/data/DataManager.cpp) applies mask_boundary_offset as an image
-// arrives, and the masking margin (core/MaskMargin.h) grows one detection.
+// Exact Euclidean distance transform and signed offsets on binary masks.
+
+#include "core/Parallel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -86,32 +83,31 @@ inline void dt_row_squared(const uint8_t* m, int w, uint8_t src_value, float* d)
 // image twice per column, which measured 64% of the transform at 3840^2.
 inline constexpr int kColBlock = 16;
 
-// Runs body(lo, hi) over the whole of [0, n) on the calling thread. A caller
-// with threads passes its own `par` of the same shape.
-struct Serial {
-    template <class F> void operator()(int64_t n, const F& body) const { body(0, n); }
-};
+inline size_t column_scratch_bytes(int h, int w) {
+    return (size_t)h * (2 * std::min(kColBlock, w) * sizeof(float) +
+                        sizeof(int) + sizeof(double)) + sizeof(double);
+}
 
-// 2D squared-Euclidean DT via separable 1D passes (row, then col).
-// `src_value` selects which mask value (0 or 1) acts as the source set. Rows,
-// then column blocks, are independent, which is what `par` splits.
-template <class Par>
-inline void dt2d_squared(const uint8_t* mask, int h, int w, uint8_t src_value,
-                         float* d2_out, const Par& par)
+// Squared distance to the nearest pixel equal to src_value, or infinity.
+inline void squared_distance_to(const uint8_t* mask, int h, int w,
+                                uint8_t src_value, float* d2_out, unsigned threads = 1)
 {
-    par((int64_t)h, [&](int64_t y0, int64_t y1) {
-        for (int64_t y = y0; y < y1; ++y)
-            dt_row_squared(mask + (size_t)y * w, w, src_value,
-                           d2_out + (size_t)y * w);
-    });
+    if (h <= 0 || w <= 0) return;
+    constexpr int64_t min_pixels = 128 * 1024;
+    spirula::parallel_for(h, [&](int64_t lo, int64_t hi) {
+        for (int64_t y = lo; y < hi; ++y)
+            dt_row_squared(mask + (size_t)y * w, w, src_value, d2_out + (size_t)y * w);
+    }, threads, 1 + (min_pixels - 1) / w);
 
-    par((int64_t)(w + kColBlock - 1) / kColBlock, [&](int64_t b0, int64_t b1) {
-        std::unique_ptr<float[]>  cols(new float[(size_t)kColBlock * h]);
-        std::unique_ptr<float[]>  cols_out(new float[(size_t)kColBlock * h]);
-        std::unique_ptr<int[]>    v_buf(new int[h]);
+    // Column blocks overwrite disjoint parts of the completed row pass.
+    const int blocks = 1 + (w - 1) / kColBlock;
+    spirula::parallel_for(blocks, [&](int64_t lo, int64_t hi) {
+        const size_t scratch = (size_t)std::min(kColBlock, w) * h;
+        std::unique_ptr<float[]> cols(new float[scratch]), cols_out(new float[scratch]);
+        std::unique_ptr<int[]> v_buf(new int[h]);
         std::unique_ptr<double[]> z_buf(new double[(size_t)h + 1]);
-        for (int64_t b = b0; b < b1; ++b) {
-            const int x0 = (int)b * kColBlock;
+        for (int64_t block = lo; block < hi; ++block) {
+            const int x0 = (int)(block * kColBlock);
             const int nc = std::min(kColBlock, w - x0);
             for (int y = 0; y < h; ++y) {
                 const float* src = d2_out + (size_t)y * w + x0;
@@ -125,28 +121,28 @@ inline void dt2d_squared(const uint8_t* mask, int h, int w, uint8_t src_value,
                 for (int c = 0; c < nc; ++c) dst[c] = cols_out[(size_t)c * h + y];
             }
         }
-    });
+    }, threads, 1 + (min_pixels - 1) / ((int64_t)kColBlock * h));
 }
 
-// Shrink (offset_px < 0) or dilate (> 0) a 0/1 mask in place by |offset_px|
-// Euclidean px: 1 where dist-to-foreground minus dist-to-background <= offset_px.
-// One of the two is 0 at every pixel, so each direction needs one transform.
-template <class Par = Serial>
+// Shrink (offset_px < 0) or dilate (offset_px > 0) a binary mask in place
+// by abs(offset_px) Euclidean pixels. Output: 1 where signed-distance <=
+// offset_px, signed-distance = (dist to foreground) - (dist to background).
 inline void apply_mask_boundary_offset_in_place(uint8_t* mask, int h, int w,
-                                                float offset_px, const Par& par = Par())
+                                                float offset_px, unsigned threads = 1)
 {
     if (offset_px == 0.0f || h <= 0 || w <= 0 || (h == 1 && w == 1)) return;
 
-    // new[] over vector: the row pass writes every element, so vector's
-    // value-initialising zero fill is 59 MB of pure memset at 3840^2.
+    // The row pass overwrites every distance; avoid zero-initializing it.
     std::unique_ptr<float[]> d2(new float[(size_t)h * w]);
+
+    // Inside pixels have zero foreground distance; outside pixels have zero
+    // background distance. Only the opposite set matters for the chosen sign.
     const bool grow = offset_px > 0.0f;
-    dt2d_squared(mask, h, w, grow ? 1 : 0, d2.get(), par);
-    par((int64_t)h, [&](int64_t y0, int64_t y1) {
-        for (size_t i = (size_t)y0 * w; i < (size_t)y1 * w; ++i)
-            mask[i] = grow ? (mask[i] == 1 || std::sqrt(d2[i]) <= offset_px)
-                           : (mask[i] == 1 && -std::sqrt(d2[i]) <= offset_px);
-    });
+    squared_distance_to(mask, h, w, grow ? 1 : 0, d2.get(), threads);
+
+    for (size_t i = 0; i < (size_t)h * w; ++i)
+        mask[i] = grow ? (mask[i] || std::sqrt(d2[i]) <= offset_px)
+                       : (mask[i] && std::sqrt(d2[i]) >= -offset_px);
 }
 
 }  // namespace edt

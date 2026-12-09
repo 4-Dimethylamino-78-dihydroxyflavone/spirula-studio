@@ -47,31 +47,46 @@ runs.
 The fields are a step's *inputs*, normalized so that the same output gives the
 same fields however the panel was arranged:
 
-- Frames: per input that writes images, its path and rate; the decoder,
-  selection and unwrap settings only when a video is there to use them. A
-  folder of photos depends on nothing else -- photos already gathered are kept
-  whatever the import mode says -- except the blur rule, which sorts gathered
-  photos as it does video frames: its threshold, the neighbour rule and the
-  similarity threshold are fields wherever it applies, listed only when the
-  rule is on (the similarity threshold is part of it), and a threshold set by
-  hand is a value of its own because that run pauses.
+- Frames: per input that writes images, its path, rate and source identity
+  (and, with the adaptive rate on, a row that states the rate above it as its
+  own: it is measured alone rather than sharing that row's budget);
+  the decoder, selection and unwrap settings only when a video is there to
+  use them. Source identity covers the photo inventory or video and any
+  file-backed video LUT (details below). Photos already gathered are kept
+  whatever the import mode says, unless their source identity changes. The
+  blur rule also applies to gathered photos: its threshold, neighbour rule
+  and similarity threshold are fields wherever it applies, listed only when
+  the rule is on, and a threshold set by hand is a value of its own because
+  that run pauses.
 - Masks: per input, masks it brought and the stencil drawn on it; the
   segmentation settings, split into those that make training masks and those
-  that make `feature_masks/`.
+  that make the sky's 128 band.
 - Reconstruction: per *camera folder* under `images/` (`cam0`, `cam1`, ...),
   the lens and focal it gets; rigs and sequences as their member folders; per
   input, a sensor switched off on its row (`imu` / `attitude` / `gps`, listed
   only when off, so a record from before the switches compares equal); then
-  the engine's own settings. Folders, not input rows, because a video's one
+  the engine's own settings. Options the panel edits straight off `spirula
+  sfm`'s table (`SfmOptions.h`: image size, feature count, pair-selection
+  breadth, the selected detector's and matcher's knobs, the mapper's) are
+  fields under their flag's name, listed only where they differ from the
+  default and only while their owner is selected -- the same list the command
+  line is built from. Folders, not input rows, because a video's one
   row and the same frames dropped back as a folder with two sub-folders are
   different rows over the same cameras.
 - Depth and normals: the model and its options. The kinds of map asked for are
   not fields: asking for depth beside existing normals adds depth, it does not
   redo normals.
 
+An older model record is read as what it ran (`migrate_model_fields()`):
+the capture type is no field, "auto" compares equal to pair selection,
+`overlap` and `loop_closure` count only under sequential pairing, and the
+retired `prefilter_sequential` is dropped. A frames record's `max_frames` of
+100000, the cap every run carried while it was on by default, reads as no cap.
+
 A workspace written before the record carries `.spirula-frames` and
-`.spirula-recon`. Its frames step is read from the first, so the old guard
-against keeping frames unwrapped some other way still holds there. Its
+`.spirula-recon`. The first can restore the old extraction settings, but is
+not proof of source content or capture timing: external inputs require an
+explicit frame rebuild rather than silently adopting those frames. Its
 reconstruction has no record and is always kept; the second only fills the
 panel (`read_legacy_settings()`): the flags back onto the settings, and the
 manifest's per-folder lenses, rigs and sequences onto the camera folders.
@@ -87,14 +102,25 @@ Per step, in order, the first that applies:
 | asked to redo | redo | redo | redo | redo |
 | the frames are made again | -- | redo | redo | redo |
 | the reconstruction is made again | -- | -- | -- | redo |
-| no record | reuse | reuse | reuse | add what is missing |
+| no record | **redo, ask**¹ | reuse | reuse | check maps, add what is missing² |
 | made from an older output of the step before | -- | redo | redo | redo |
 | record incomplete, same fields | finish | finish | finish | finish |
+| video frames with no timing, record incomplete | redo³ | -- | -- | -- |
 | fields differ | **redo, ask** | redo | **redo, ask** | redo |
 | same fields | reuse | reuse | reuse | reuse, or add kinds |
 
+¹ External frame sources cannot be kept without a matching source record.
+Dataset images and photographs read in place are reused by the first row.
+² Geometry reuse also requires each map's completion marker, below.
+³ An extraction that was interrupted: a video's frames cannot be told finished
+from half written, so they are made again -- without asking, since nothing
+finished is lost. The list says "the last run was interrupted".
+
 "Ask" is the confirmation before the run: frames re-extracted or a
-reconstruction rebuilt that nobody asked to redo. Its other answer -- keep
+reconstruction rebuilt that nobody asked to redo. It names those steps with
+what changed, and under them draws the whole plan with the panel's own rows
+(`GuiApp::draw_plan_rows`), so what follows from them -- masks, depth and
+normals -- is on screen before the button is. Its other answer -- keep
 them, run the rest -- is `PlanRequest::keep_built`, also a checkbox in the
 list, which turns both into **keep** until the output folder or the inputs
 change.
@@ -105,6 +131,43 @@ those frames, independently of `keep_built`. The confirmation's **Redo them**
 sets that consent; **Keep them, run the rest** is disabled. A batch row has no
 frame-redo consent and fails before updating the dataset record. Rebuild on
 the dataset screen first, or use a fresh output folder for the batch.
+
+### Frame source identity
+
+An unchanged path is not proof of an unchanged capture. The panel compares a
+cheap inventory (relative image names, sizes and modification times for a
+photo folder; file metadata for a video and its file-backed LUT). Before
+planning a run, the runners also hash the source bytes with SHA-256. This
+detects a video, photo or LUT replaced in place even when its size and
+timestamp were preserved, as well as photographs added, removed or renamed.
+These identities are stored with the frames step.
+
+A changed source inventory or content requires frame extraction again:
+**Keep them, run the rest** cannot override it. An older record without the
+identities also needs a rebuild for external sources. Confirm **Redo them**
+on the dataset screen, or use a fresh workspace; a batch row cannot grant
+that consent. Rebuilding frames also invalidates the downstream masks,
+reconstruction and geometry. The panel's metadata preview can miss a
+same-size, same-timestamp replacement, but the runner's content check cannot.
+
+Sources are checked again before frame completion is recorded. For **Move**
+photo imports, that check happens immediately after transfer, using the
+original inventory names and each file's current source or destination
+location, before blur sorting can move the only copy into `images_skipped/`.
+The intentionally emptied source is not rehashed at final completion.
+A detected source change fails the step rather than publishing completion;
+rerun preparation. Unreadable sources fail identification. Dataset images
+and photographs read in place are exempt from these external-source checks:
+they are already the frames, not a capture to re-extract.
+
+A laser scan's photographs are inputs only once the run has extracted them
+from the E57 (`add_scan_photo_inputs`), after the first snapshot, so they are
+identified right after that. For the same reason no step records them as
+inputs: the panel plans before they exist. The masks step records a scan's
+drawn areas under the scan (`scan_stencil`), and the reconstruction records
+which scans bring photographs (`scan_photos`); everything else about them --
+their lens, their order, their folders -- follows from the scan file.
+
 
 ### Photographs the blur rule left out
 
@@ -170,6 +233,11 @@ files' presence says whether there is anything to reuse at all. "Reconstruct
 again" on unchanged settings therefore reads as extraction and matching
 reused, mapping redone -- minutes, where the line above it says the hour.
 
+Interrupted pair verification reuses complete records in `.resume/matches.part`
+and discards any incomplete final record before appending new results.
+If the journal cannot be read or reopened safely, matching warns and continues
+without checkpointing.
+
 Each stage's line carries a checkbox: ticked, it runs. Unticking one the plan
 would redo keeps what is on disk (`PartChoice::Keep`, `spirula sfm
 --reuse-features|--reuse-matches keep`, or no `spirula lidar` at all), and
@@ -184,14 +252,41 @@ because `matches.bin` carries the camera setup verification used and keeping
 it would leave the new lens unused. `spirula sfm` refuses on its own to keep
 matches over a feature file the same run rewrote.
 
+### Depth and normal map completion
+
+The geometry tool does not trust a nonempty output file by itself. Each map
+has a sibling `<map filename>.geometry-complete` record, published only after
+the encoded map is fully written and closed. Reuse requires a recognized
+record matching the current request and the map's SHA-256 checksum. The
+request includes the input image content, camera and face plan, model and
+inference options, image colour/exposure settings, and map kind and encoding.
+Depth and normals are checked independently, so a completed normal map does
+not hide a missing depth map or an interrupted sibling write.
+
+Missing or empty maps and recognized records with a stale request or damaged
+output are regenerated when the geometry tool runs. A nonempty map with no
+recognized completion record is different: it is preserved, and the tool
+stops with an instruction to use **`spirula geometry <dataset> --overwrite`**
+to replace it. This includes legacy maps and maps whose marker was removed.
+The GUI's geometry overwrite option supplies the same consent. Merely
+finding `depths/` or `normals/` is not proof that every face was processed or
+that the encoder completed. Keep each marker with its map when moving a
+dataset; removing it does not request a safe automatic repair.
+
+The dataset plan still makes its step-level decision from the workspace
+record. Per-map marker and checksum validation happens when the geometry
+tool runs, not while the panel previews a fully reused geometry step.
+
+
 ## Restoring onto the dataset's own images/
 
 Dropping `<dataset>/images` gives the panel one photo folder with a
 sub-folder per camera. `restore_record_inputs()` gives each sub-folder the
 lens, focal, rig and order the reconstruction's fields recorded for that
 folder, so the reconstruction's fields come out the same and it is reused.
-A folder marked Sequential whose camera folders nest (`a/cam0`, `a/cam1`, `b`)
-is one sequence per top-level folder (`input_sequences()`), which is what a
+A folder marked Sequential is one sequence per camera folder
+(`input_sequences()`), except that a rig's lenses, and the `cam0`, `cam1`, ...
+under one top-level folder (`a/cam0`, `a/cam1`, `b`), are one: that is what a
 dataset made from several videos is. A video row restored from a record made
 before its Sequential switch existed comes back on when the model's fields
 hold a sequence under its folder: every video went in order then. What cannot be carried over is noted

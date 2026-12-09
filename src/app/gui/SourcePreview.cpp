@@ -109,13 +109,26 @@ bool load_photo_file(const PreviewSource& base, DecodeGate& gate, bool mask_flip
     else src.builtin_decode = false;
     int w = 0, h = 0;
     std::vector<uint8_t> rgb;
-    const bool thumb_sized = max_side > 0 && max_side <= 400 && !with_mask;
+    // An .insp's EXIF thumbnail is the whole frame, not the lens kept nor the stitch.
+    const bool thumb_sized =
+        max_side > 0 && max_side <= 400 && !with_mask && src.lens < 0 && !src.look.pano();
+    // A stitch is cut at the size shown: a full panorama's map is seconds a photo.
+    if (src.look.pano() && max_side > 0)
+        for (app::Pano360View& v : src.look.views) {
+            const double s = (double)max_side / std::max(v.width, v.height);
+            if (s >= 1.0) continue;
+            v.width = std::max(2, 2 * (int)std::lround(v.width * s / 2));
+            v.height = v.fov > 0.0f ? std::max(2, 2 * (int)std::lround(v.height * s / 2)) : v.width / 2;
+        }
     if (thumb_sized && exif_thumbnail(it.path, max_side, it.w, it.h, w, h, rgb)) {
         if (!src.photos_as_stored) app::turn_pixels(app::photo_turn(it.path), 3, rgb, w, h);
     } else {
         PreviewFrame f;
         f.path = it.path;
-        if (!load_preview_frame(src, f, 0, w, h, rgb, error, cancel)) return false;
+        // Both lenses kept show the whole frame; one kept, that lens alone.
+        if (src.lens < 0) src.look.packed_lenses = 0;
+        if (!load_preview_frame(src, f, std::max(src.lens, 0), w, h, rgb, error, cancel))
+            return false;
     }
     std::vector<uint8_t> mask;
     if (with_mask && !it.mask.empty()) {
@@ -240,9 +253,14 @@ std::string SourcePreview::reload_key(const PreviewInput& in) const {
                     in.src.image_gamut + '\n' + in.src.image_exposure + '\n' +
                     std::to_string(in.src.image_is_linear.value_or(false)) +
                     std::to_string(in.src.image_is_linear.has_value());
+    // A video draws both lenses whichever is kept; a photo shows the one kept.
+    if (in.kind == PreviewInput::Kind::Photos) k += '\n' + std::to_string(in.src.lens);
+    // The layout and what it is unwrapped into too: a MAX 2's layout can
+    // change once its frames have been read, or by the user's choice.
     if (in.pano.valid())
         k += '\n' + std::to_string(in.pano_orient.yaw) + ',' + std::to_string(in.pano_orient.pitch) +
-             ',' + std::to_string(in.pano_orient.roll);
+             ',' + std::to_string(in.pano_orient.roll) + " lenses " + std::to_string(in.pano.lenses) + (in.pano.is_fisheye() ? " stitch " : in.pano.sphere() ? " sphere " : " eac ") +
+             std::to_string(in.pano.track_w) + " mode " + std::to_string((int)in.pano_orient.mode);
     return k;
 }
 
@@ -286,13 +304,30 @@ void SourcePreview::yield_gpu() {
     _video.abort(false);
 }
 
+std::optional<PreviewFrame> SourcePreview::selected_frame() const {
+    PreviewFrame f;
+    if (_in.kind == PreviewInput::Kind::Video) {
+        f.index = _video.current_frame();
+        return f;
+    }
+    const int i = _photos.selected();
+    if (_in.kind != PreviewInput::Kind::Photos || i < 0 || i >= (int)_photos.size())
+        return std::nullopt;
+    f.path = _photos.items()[(size_t)i].path;
+    return f;
+}
+
 void SourcePreview::show(const PreviewInput& in) {
     const std::string key = reload_key(in);
     _in.kept_fps = in.kept_fps;
     _in.clip_locked = in.clip_locked;
     _in.lut = in.lut;
+    _in.tracking = in.tracking;
+    _in.file_lenses = in.file_lenses;
     if (key == _key) return;
     const PreviewInput::Kind was = _in.kind;
+    // The same video seen another way keeps its place.
+    const double at = was == PreviewInput::Kind::Video && in.path == _in.path ? _video.playhead() : 0.0;
     clear();
     _in = in;
     _key = key;
@@ -302,7 +337,7 @@ void SourcePreview::show(const PreviewInput& in) {
                                                       : Tab::Photos;
     if (in.kind == PreviewInput::Kind::None) return;
     if (in.kind == PreviewInput::Kind::Video) {
-        _video.set(key, in.src, in.pano, in.pano_orient);
+        _video.set(key, in.src, in.pano, in.pano_orient, at);
         _sensors.load_video(key, in.path);
         return;
     }
@@ -457,9 +492,11 @@ void SourcePreview::start_listing() {
     });
 }
 
-SourcePreview::Result SourcePreview::draw(float height, double* clip_start, double* clip_end) {
+SourcePreview::Result SourcePreview::draw(float height, double* clip_start, double* clip_end,
+                                           int* active_lens) {
     Result r;
     if (!active()) return r;
+    r.gpu_lost = _video.take_gpu_lost(r.lost_detail);
     {
         std::lock_guard<std::mutex> lk(_mu);
         if (_listing != _shown) {
@@ -481,13 +518,14 @@ SourcePreview::Result SourcePreview::draw(float height, double* clip_start, doub
     const bool video = _in.kind == PreviewInput::Kind::Video;
     if (video) _video.tick();
 
-    // The tabs this kind of input has. GPS & IMU only once something was
-    // found: a phone video with neither is no worse for the tab's absence.
+    // The tabs this kind of input has. Sensors only once something was
+    // found: a phone video with none is no worse for the tab's absence.
     std::vector<std::pair<Tab, const spirula::i18n::Msg*>> tabs;
     const std::shared_ptr<const SensorData> sd = _sensors.data();
-    const bool sensors = sd && sd->error.empty() &&
-                         (video ? SensorView::reads_video() && (sd->has_gps || sd->has_imu)
-                                : sd->with_gps > 0 || sd->with_attitude > 0);
+    const bool sensors =
+        sd && sd->error.empty() &&
+        (video ? SensorView::reads_video() && (sd->has_gps || sd->has_imu || !sd->exposure.empty())
+               : sd->with_gps > 0 || sd->with_attitude > 0 || sd->with_exposure > 0);
     if (video) tabs.push_back({Tab::Frames, &pmsg::tab_frames});
     if (!video && (!L || !L->photos.empty())) tabs.push_back({Tab::Photos, &pmsg::tab_photos});
     if (_in.kind == PreviewInput::Kind::Scan || (L && L->cloud))
@@ -506,7 +544,7 @@ SourcePreview::Result SourcePreview::draw(float height, double* clip_start, doub
     const float h = std::max(px(80.0f), height - (ImGui::GetCursorPosY() - y0));
 
     if (L && !L->error.empty() && _tab != Tab::Details) {
-        ui::TextColoredWrappedRaw(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), L->error);
+        ui::TextColoredWrappedRaw(kErr, L->error);
         return r;
     }
     switch (_tab) {
@@ -514,15 +552,24 @@ SourcePreview::Result SourcePreview::draw(float height, double* clip_start, doub
             double unused_start = 0.0, unused_end = 0.0;
             const VideoBrowser::Result v = _video.draw(
                 h, clip_start ? *clip_start : unused_start, clip_end ? *clip_end : unused_end,
-                _in.clip_locked || !clip_start, _in.kept_fps);
+                _in.clip_locked || !clip_start, _in.kept_fps, active_lens);
             r.clip_changed = v.clip_changed && clip_start;
             r.want_gpu = v.want_gpu;
+            r.lens_changed = v.lens_changed;
+            r.use_ffmpeg = v.use_ffmpeg;
             break;
         }
         case Tab::Photos:
             if (!L) ui::TextDisabled(pmsg::listing_photos);
             else if (L->photos.empty()) ui::TextDisabled(pmsg::no_photos);
-            else _photos.draw(h, [this](size_t i) { draw_photo_info(i); });
+            else {
+                // On the tabs' row, so `h` still holds.
+                if (active_lens) {
+                    ImGui::SameLine();
+                    r.lens_changed = draw_lens_switches(*active_lens, _in.clip_locked);
+                }
+                _photos.draw(h, [this](size_t i) { draw_photo_info(i); });
+            }
             break;
         case Tab::Sensors: {
             // The video's clock runs here too: the playhead walks the track.
@@ -613,7 +660,7 @@ void SourcePreview::draw_cloud(float height) {
         return;
     }
     if (!L->cloud) {
-        if (!L->model_error.empty()) ui::TextColoredWrappedRaw(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), L->model_error);
+        if (!L->model_error.empty()) ui::TextColoredWrappedRaw(kErr, L->model_error);
         return;
     }
     if (!_cloud_attached) {
@@ -703,9 +750,12 @@ void SourcePreview::draw_details() {
             if (!f.codec.empty()) row(pmsg::d_codec, f.codec);
         }
         if (_in.pano.valid())
-            row(pmsg::d_pano, std::string(_in.pano.sphere() ? "MAX 2" : "EAC") + ", " +
-                                  std::to_string(_in.pano.canvasW()) + " × " +
-                                  std::to_string(_in.pano.canvasH()));
+            row(pmsg::d_pano, format(_in.pano.is_fisheye()  ? pmsg::pano_stitch_value
+                                     : _in.pano.sphere()    ? pmsg::pano_pair_value
+                                     : _in.pano.lenses == 1 ? pmsg::pano_front_value
+                                     : _in.pano.lenses == 2 ? pmsg::pano_back_value
+                                                            : pmsg::pano_cube_value,
+                                     {(long long)_in.pano.canvasW(), (long long)_in.pano.canvasH()}));
         row(pmsg::d_lut, _in.lut.empty() ? std::string("-") : _in.lut);
         if (const std::shared_ptr<const SensorData> d = _sensors.data(); d && d->done) {
             if (!d->carrier.empty()) row(pmsg::d_telemetry, d->carrier);
@@ -718,6 +768,19 @@ void SourcePreview::draw_details() {
             }
             if (d->imu_rate_hz > 0.0)
                 row(pmsg::d_imu_rate, format(pmsg::hz_value, {fixed(d->imu_rate_hz, 0)}));
+        }
+        // What following the camera will make of it: the file's lens, and a
+        // scale from its accelerometer or GPS, are what let its poses be used.
+        const bool lens = _in.pano.valid() || _in.file_lenses > 0;
+        if (_in.file_lenses >= 0 || _in.pano.valid())
+            row(pmsg::d_lens_cal, _in.pano.valid() && !_in.pano.is_fisheye() ? pmsg::lens_packing.get()
+                                  : lens          ? pmsg::lens_in_file.get()
+                                                  : pmsg::lens_not_in_file.get());
+        if (_in.tracking) {
+            const std::shared_ptr<const SensorData> d = _sensors.data();
+            const bool scale = d && d->done && (d->imu_usable || d->gps_usable);
+            row(pmsg::d_track_use, lens && scale ? pmsg::track_use_poses.get()
+                                                 : pmsg::track_use_spacing.get());
         }
     } else if (L) {
         if (_in.kind == PreviewInput::Kind::Photos) {

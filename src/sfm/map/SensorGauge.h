@@ -35,8 +35,14 @@ struct SensorCapture {
     double fps = 0;            // frame index in the stem -> seconds
     double time_offset = 0;    // seconds added to every frame time
     double readout = 0;        // rolling-shutter readout, seconds
+    std::vector<double> frame_times;   // the carrier's stamp per frame, or empty
     const SensorTimeline* timeline = nullptr;
     TelemetryCarrier carrier = TelemetryCarrier::None;
+
+    // The middle of frame `idx`'s readout on the timeline's clock.
+    double frameTime(int idx) const {
+        return telemetry_frame_time(frame_times, fps, idx) + 0.5 * readout + time_offset;
+    }
 };
 
 // The point every telemetry GPS position is stated east-north-up about: the
@@ -61,10 +67,12 @@ inline GeoOrigin telemetryGeoOrigin(const std::vector<SensorCapture>& caps,
     return {true, meanGeodetic(all), every_alt ? alt : ""};
 }
 
+// What the IMU settles: `Up` skips its scale. The GPS is `gps`'s, either way.
 enum class SensorMode { Auto, Up, None };
 
 struct SensorGaugeOptions {
     SensorMode mode = SensorMode::Auto;
+    bool gps = true;                // scale, heading and place from the GPS log
     bool gps_full = false;          // fit altitude too (D75 says not to)
     double gps_max_error = 0;       // metres, the RANSAC radius (0: the fixes' own scatter) ...
     double gps_max_error_frac = 0;  // ... or this fraction of the fixes' RMS radius
@@ -173,8 +181,8 @@ public:
                 consensus(out);
                 imuScale(out);
             }
-            gpsScale(out);
         }
+        if (_opt.gps) gpsScale(out);
         assemble(out);
         return out;
     }
@@ -219,7 +227,7 @@ private:
             const SensorCapture& cap = _caps[(size_t)best];
             SensorFrame f;
             f.image_id = kv.first;
-            f.t = idx / cap.fps + 0.5 * cap.readout + cap.time_offset;
+            f.t = cap.frameTime(idx);
             f.R = im.pose.R;
             f.c = cameraCenter(im.pose);
             f.capture = best;
@@ -555,7 +563,7 @@ private:
             out.applied = true;
             out.metric = false;
             out.scale = out.T.scale;
-            out.no_scale = _opt.mode != SensorMode::Auto ? SensorNoScale::NotAsked
+            out.no_scale = _opt.mode != SensorMode::Auto && !_opt.gps ? SensorNoScale::NotAsked
                            : (out.scale_imu_sigma > 0 && !imu) ? SensorNoScale::ImuWeak
                            : (out.gps_frames > 0 && !out.gps.ok) ? SensorNoScale::GpsRefused
                                                                   : SensorNoScale::NoSource;
@@ -706,15 +714,10 @@ private:
             for (size_t i = 0; i < n && pos < r.size(); i++) v.push_back(r[pos++]);
             return v;
         };
-        size_t n_up = 0, n_rot = 0, n_trip = 0, n_gps = 0;
+        size_t n_up = 0, n_gps = 0;
         if (_up_ok)
             for (const SensorFrame& f : _frames)
                 if (_group_ok[(size_t)f.group] && f.up.ok) n_up += 3;
-        for (size_t g = 0; g < _group_name.size(); g++) {
-            if (!_group_ok[g]) continue;
-            n_rot += 3 * _pairs[g].size();
-            if (_use_imu) n_trip += 3 * _triples[g].size();
-        }
         if (_use_gps)
             for (size_t i = 0; i < _frames.size(); i++)
                 if (_gps_ok[i]) n_gps += _opt.gps_full ? 3 : 2;

@@ -2,7 +2,7 @@
 // Prompt-to-mask policy, shared by the CLI, the GUI's preview and its run:
 // positive phrases unioned; negative ones carved back out (a region matching
 // one is KEPT); the mask says what to keep, so prompted objects come out black
-// unless `keep_prompted`; a longest-side cap on what the model sees. Also the
+// unless `keep_prompted`; a longest-side cap on the working mask grid. Also the
 // visual path (clicks, SeedPrompt), the three non-SAM models -- BiRefNet's
 // subject, Grounding DINO's boxes, YOLO's named classes (MaskOptions) -- and
 // the second mask that keeps the sky out of feature extraction only.
@@ -14,6 +14,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sam {
@@ -73,15 +74,15 @@ struct MaskOptions {
 
     bool  video = true;           // track across frames vs. segment each alone
     bool  keep_prompted = false;  // white = the prompted objects
-    // Move every detection's boundary by this share of its own bounding-box
+    // Move each connected component's boundary by this share of its own bounding-box
     // mean side before the union. SIGNED: positive grows the region, covering
     // the halo a tight outline leaves; negative trims inside the outline.
     float dilate_ratio = 0.05f;
     float threshold = 0.5f, nms = 0.1f;
     int   detect_every = 1;
     int   memory_frames = 0;
-    // Longest side handed to the model; 0 = off. Masks still come back at the
-    // source resolution. mask.py's --max_image_size, same default.
+    // Longest side of the mask and prompt grid; 0 = off. BiRefNet, Grounding DINO
+    // and YOLO also use capped RGB. Masks come back at the source resolution.
     int   max_size = 1600;
     int   img_size = 0;
     bool  validate = false;
@@ -91,6 +92,9 @@ struct MaskOptions {
 
 // "person; car;  bicycle" -> {"person", "car", "bicycle"}. Blank entries drop.
 std::vector<std::string> split_phrases(const std::string& s);
+
+// Working dimensions for masks and prompts, with the longest side capped.
+std::pair<int, int> mask_grid_size(int width, int height, int max_size);
 
 // Longest-side cap. Returns `src` unchanged when it already fits.
 nn::Image downscale_to_fit(const nn::Image& src, int max_size);
@@ -105,7 +109,7 @@ int dilate_radius_px(const Box& box, float dilate_ratio);
 // frame border rather than wrapping, and inward for a negative one.
 void accumulate_dilated(const Mask& mask, int radius, std::vector<uint8_t>& hit);
 
-// The union of `positive`, each detection moved by `dilate_ratio`, minus every
+// The union of `positive`, each component moved by `dilate_ratio`, minus every
 // pixel `negative` covers. The order is load-bearing and is why this is one
 // function: a negative phrase is an explicit keep and must beat the margin.
 void compose_hit(const Result& positive, const Result& negative,
@@ -128,18 +132,11 @@ public:
 
     bool init(const MaskOptions& o, std::string& error);
 
-    // The `max_size` downscale run() starts with, on the calling thread: a caller
-    // decoding frames ahead makes it there (beside run(), never beside init())
-    // and passes it to run() as `prepared` with that same image.
-    struct Prepared;
-    std::shared_ptr<const Prepared> prepare(const nn::Image& image) const;
-
     // A mask the size of `image`, 255 = KEEP; `features_out` likewise for
     // feature_text, left empty without one. `frame_id` is what SeedPrompt::frame
     // matches, -1 counting 0, 1, 2 (src/sam/README.md, "Clicked objects").
     bool run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_out,
-             int64_t frame_id = -1, sam::Mask* features_out = nullptr,
-             const Prepared* prepared = nullptr);
+             int64_t frame_id = -1, sam::Mask* features_out = nullptr);
 
     const std::string& lastError() const;
     sam::Session& session();

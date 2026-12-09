@@ -6,6 +6,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -97,6 +98,14 @@ struct BAProblem {
     std::vector<uint32_t> image_group;   // per image
     std::vector<Group> groups;
 
+    struct IntrinsicsPrior {
+        static constexpr uint32_t width = kMaxCamDof - 12;
+        uint32_t group = 0, first = 0, count = 0;
+        std::array<double, width> reference{};
+        std::array<double, width * (width + 1) / 2> precision{};  // packed lower, px²
+    };
+    std::vector<IntrinsicsPrior> intrinsics_priors;
+
     // parameters (host copy, double)
     std::vector<double> poses;   // 6 per frame
     std::vector<double> exts;    // 6 per member (cam_from_rig)
@@ -110,7 +119,7 @@ struct BAProblem {
 
     // Jc block pool offsets (element index; block is 2 x dof). Jp, Y and the
     // residual are fixed-stride per observation and need no table.
-    std::vector<uint32_t> jc_off;
+    std::vector<uint64_t> jc_off;
     uint64_t jc_total = 0;
 
     // pair-aggregated Schur tables: for each unordered image pair {a,b} seen
@@ -357,11 +366,10 @@ inline void finalizeTables(BAProblem& P) {
     P.jc_off.resize(P.num_obs);
     uint64_t acc = 0;
     for (uint32_t o = 0; o < P.num_obs; o++) {
-        P.jc_off[o] = (uint32_t)acc;
+        P.jc_off[o] = acc;
         acc += 2 * (size_t)img_dof[P.obs_image[o]];
     }
     P.jc_total = acc;
-    if (acc > 0xFFFFFFFFull) throw std::runtime_error("Jc pool exceeds 32-bit indexing");
     // note: the packed-triangle 32-bit limit (n_dim <~ 65k) applies only to
     // the dense solver and is checked when that path is selected
 }

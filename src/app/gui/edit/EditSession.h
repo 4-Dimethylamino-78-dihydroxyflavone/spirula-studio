@@ -59,15 +59,18 @@ public:
     // save under.
     void set_pick_save(std::function<void(int target, const std::string& ext,
                                           bool folder,
-                                          const std::string& suggested)> f) {
+                                          const std::string& suggested,
+                                          const std::string& start_dir)> f) {
         _pick_save = std::move(f);
     }
     // Offered as a button when set: over to the render mode on this pane.
     void set_to_render(std::function<void()> f) { _to_render = std::move(f); }
-    // Offered as a button on a dataset's sparse reconstruction once it is
-    // saved: train on `dataset`, a copy of `source` when a save made one.
+    // Offered as a button on a dataset's sparse reconstruction or dense cloud
+    // once it is saved: train on `dataset`, a copy of `source` when a save made
+    // one, starting from `seed` ("" for the trainer's own choice).
     void set_to_trainer(std::function<void(const std::string& dataset,
-                                           const std::string& source)> f) {
+                                           const std::string& source,
+                                           const std::string& seed)> f) {
         _to_trainer = std::move(f);
     }
     // Told after every successful save: what the document came from, where it
@@ -88,6 +91,9 @@ public:
     void ask_save_copy();
     bool can_save_in_place() const;
     bool can_save_copy() const;
+    // In each save dialog, before its buttons: whether the dataset's dense
+    // clouds move with the cameras. A save not asked this way leaves them.
+    void draw_dense_choice();
 
     // A setting the tools read, changed through the history so that Ctrl+Z
     // puts it back and the selection it produced with it. Public because the
@@ -366,18 +372,26 @@ private:
     int _tab = 0;                     // 0 select, 1 transform
     bool _tab_force = false;
     bool _saved_over_source = false;
+    bool _move_dense = true;
+    int _dense_count = 0, _dense_count_target = -1, _dense_asked_frame = -10;
+    uint64_t _dense_count_rev = ~0ull;
+    double _dense_count_at = -1e9;
 
-    std::function<void(int, const std::string&, bool, const std::string&)>
+    std::function<void(int, const std::string&, bool, const std::string&, const std::string&)>
         _pick_save;
     std::function<void()> _to_render;
-    std::function<void(const std::string&, const std::string&)> _to_trainer;
+    std::function<void(const std::string&, const std::string&, const std::string&)> _to_trainer;
     // The save in flight, or the one being asked for, ends in the trainer.
     bool _train_after_save = false;
     bool _ask_train = false;
     // The dataset the trainer button would open, "" when there is none.
     std::string trainer_dataset() const;
+    std::string _trainer_saved_path;
     // The dataset whose dense cloud is being edited, or "".
     std::string dense_dataset() const;
+    // The dataset to train after writing `saved`, and the starting points to
+    // pick there: the cloud just written, so the run starts from the edit.
+    std::pair<std::string, std::string> trainer_handoff(const std::string& saved) const;
     int folder_target() const;
     void draw_trainer_button(float full);
     void take_save_result();

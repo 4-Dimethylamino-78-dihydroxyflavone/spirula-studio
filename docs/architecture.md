@@ -45,7 +45,7 @@ repo: read `src/backend/README.md`, then `src/backend/vulkan/README.md`.
 | training session orchestration | `src/app/TrainerCore.cpp` — the single training driver, shared by the CLI and the GUI |
 | saved presets | `src/app/gui/PresetFile.{h,cpp}` — the file header, folder and probe every kind shares; `TrainPreset`, `DatasetPreset` and `MeshPreset` add one hand-written field table each |
 | batch processing | `src/app/gui/BatchProcess.{h,cpp}` — the rows, the pre-flight and the plan they expand into. The driver is `GuiApp::advance_batch()`, which reuses the three live runners rather than being a fourth |
-| telling somebody a queue is over | `src/app/gui/CommandRunner.{h,cpp}` runs the command, `gui::command_argv()` (Subprocess.h) builds its argv with `{message}` replaced by a summary that carries nothing a JSON payload would have to escape |
+| telling somebody a queue or a run is over | `src/app/gui/CommandRunner.{h,cpp}` runs the batch command or a GUI run's `--finish-command` (`spirula train` runs it inline), `gui::command_argv()` (Subprocess.h) builds its argv with `{message}` replaced by a summary that carries nothing a JSON payload would have to escape |
 | the input list a dataset run takes | `src/app/gui/SourceList.{h,cpp}` — one answer to "which lens is this capture", shared by the New Dataset screen and a batch row |
 | what a meshing run writes | `src/mesh/MeshExport.{h,cpp}` — the writers, which colors each format can carry, and the plan a request for several of them expands into. `src/app/gui/MeshJob.h` is the GUI's side of the same request |
 | reading a mesh back | `src/mesh/MeshImport.cpp` (every front end but one) and `viewer/src/viewer.cpp` (the WASM viewer, whose constraints are genuinely different) |
@@ -107,17 +107,25 @@ asserted only by parity tests.
 
 ## Primitives
 
-3DGS, Mip (anti-aliased 3DGS), and 3DGUT are compile-time *types*, not runtime
-branches: `Primitive.cuh`, `Primitive3DGS.cuh`, `Primitive3DGUT.cuh`,
-`PrimitiveBase3DGS.cuh`. Camera model, SH degree and distortion are value
-parameters. This is what makes `src/instantiations/` (111 generated instantiation TUs)
-necessary on the CUDA side, and what maps to Slang specialization constants on
-the Vulkan side.
+3DGS, Mip (anti-aliased 3DGS), 3DGUT and 2DGS are compile-time *types*, not
+runtime branches: `Primitive.cuh`, `Primitive3DGS.cuh`, `Primitive3DGUT.cuh`,
+`Primitive2DGS.cuh`, `PrimitiveBase3DGS.cuh`. Camera model, SH degree and
+distortion are value parameters. This is what makes the generated
+instantiation TUs in `src/instantiations/` necessary on the CUDA side, and
+what maps to Slang specialization constants on the Vulkan side.
+
+3DGUT and 2DGS share the eval3d raster path: a ray per pixel, for every camera
+model, and a fragment evaluated along it (a 3D Gaussian's peak response, or a
+ray-disc hit). 2DGS keeps 3DGS's storage and 3DGUT's screen buffer, so it
+needs no layout of its own; it adds a normal render
+([notes/2dgs.md](notes/2dgs.md)).
 
 The view-dependent colour is an axis of its own, orthogonal to the primitive:
 a `ColorBasis` (`core/ColorBasis.h`) says what one splat's colour row holds --
 SH bands, then spherical-beta lobes -- and travels with the row through the
 engine and the launch APIs. On Vulkan the projection family evaluates it in
 one place, `backend/vulkan/shaders/view_color.slang`, with the lobe count a
-specialization constant like the SH degree; the CUDA kernels take SH only and
-refuse lobes. [notes/spherical-beta.md](notes/spherical-beta.md).
+specialization constant like the SH degree. On CUDA a row with lobes takes one
+more instantiation per primitive, `kDynamicColor`, which reads its SH degree
+and lobes at run time (`primitives/ColorDispatch.cuh`); SH-only rows keep a
+kernel per degree. [notes/spherical-beta.md](notes/spherical-beta.md).

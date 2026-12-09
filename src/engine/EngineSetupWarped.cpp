@@ -115,6 +115,7 @@ void set_training_data_warped(
     // [B_in*K, 3, 3] frame of each post camera in its input camera's frame.
     TorchTensorView face_axes)
 {
+    StepTimingScope timing(StepPart::Loading, StepScale::Pixels);
     // Depth / normal are warped below; clear stale buffers first so a step
     // that supplies neither leaves the loss kernels seeing "no GT".
     engine().gt.depth  = DeviceTensor3D<float>();
@@ -237,10 +238,10 @@ void set_training_data_warped(
         }
         TorchTensorView dv((uint64_t)d_mask_out, 1,
                            {(int64_t)B_post, (int64_t)out_H, (int64_t)out_W, 1LL});
-        engine().gt.alpha = DeviceTensor3D<bool>(dv);
+        engine().gt.alpha = DeviceTensor3D<uint8_t>(dv);
         engine().gt.has_mask = true;
     } else {
-        engine().gt.alpha = DeviceTensor3D<bool>();
+        engine().gt.alpha = DeviceTensor3D<uint8_t>();
         engine().gt.has_mask = false;
     }
 

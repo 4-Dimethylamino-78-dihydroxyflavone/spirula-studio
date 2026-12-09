@@ -17,11 +17,10 @@ find_package(Threads REQUIRED)
 # ---------------------------------------------------------------------------
 # Portable engine layer
 # ---------------------------------------------------------------------------
-# Compile-checked here; links against the Vulkan runtime once kernel launchers
-# exist for the symbols it needs.
 ss_collect_portable_sources(SS_PORTABLE_SOURCES)
 
-add_library(csrc_portable OBJECT ${SS_PORTABLE_SOURCES})
+# An OBJECT library pulls the engine and embedded shaders into every host test.
+add_library(csrc_portable STATIC ${SS_PORTABLE_SOURCES})
 # Without this the whole portable engine builds at -O0 (CMAKE_BUILD_TYPE is
 # deliberately empty), which the CUDA path avoids by applying the same list.
 target_compile_options(csrc_portable PRIVATE
@@ -56,7 +55,7 @@ set(SS_SPIRV_DIR ${CMAKE_CURRENT_BINARY_DIR}/spirv)
 set(SS_SPIRV_EMBED ${CMAKE_CURRENT_BINARY_DIR}/vk_shaders_embedded.cpp)
 include(${SS_VK_SHADERS}/SpirvShaders.cmake)
 ss_setup_spirv(${SS_SHADERS} ${SS_VK_SHADERS} ${SS_SLANGC_EXE}
-    ${SS_SPIRV_DIR} ${SS_SPIRV_EMBED} ${SS_DEBUG_SYMBOLS})
+    ${SS_SPIRV_DIR} ${SS_SPIRV_EMBED} SS_SPIRV_EMBED_SOURCES ${SS_DEBUG_SYMBOLS})
 
 # ---------------------------------------------------------------------------
 # Vulkan backend runtime (device context, memory, streams, events) + kernels
@@ -64,7 +63,7 @@ ss_setup_spirv(${SS_SHADERS} ${SS_VK_SHADERS} ${SS_SLANGC_EXE}
 file(GLOB SS_VULKAN_SOURCES CONFIGURE_DEPENDS
     ${SS_SRC}/backend/vulkan/*.cpp
     ${SS_SRC}/backend/vulkan/kernels/*.cpp)
-list(APPEND SS_VULKAN_SOURCES ${SS_SPIRV_EMBED})
+list(APPEND SS_VULKAN_SOURCES ${SS_SPIRV_EMBED_SOURCES})
 
 add_library(ss_backend_vulkan STATIC ${SS_VULKAN_SOURCES})
 target_compile_options(ss_backend_vulkan PRIVATE
@@ -72,6 +71,9 @@ target_compile_options(ss_backend_vulkan PRIVATE
 target_compile_definitions(ss_backend_vulkan PUBLIC SS_BACKEND_VULKAN)
 target_include_directories(ss_backend_vulkan PUBLIC ${SS_SRC})
 target_link_libraries(ss_backend_vulkan PUBLIC ss_vulkan ss_i18n)
+# Visualizer calls back into the engine; archive linkers must rescan both.
+target_link_libraries(csrc_portable PUBLIC ss_backend_vulkan)
+target_link_libraries(ss_backend_vulkan PUBLIC csrc_portable)
 
 # ---------------------------------------------------------------------------
 # Tests (run manually; see backend/vulkan/README.md)
@@ -85,6 +87,11 @@ foreach(test_src ${SS_VULKAN_TESTS})
     target_compile_options(${test_name} PRIVATE
         $<$<COMPILE_LANGUAGE:CXX>:${SPLAT_CXX_FLAGS}>)
 endforeach()
+
+target_sources(vk_stall_exit_test PRIVATE ${SS_SRC}/app/gui/Subprocess.cpp)
+target_link_libraries(vk_stall_exit_test PRIVATE Threads::Threads)
+add_test(NAME vk_stall_exit_test COMMAND vk_stall_exit_test)
+set_tests_properties(vk_stall_exit_test PROPERTIES TIMEOUT 30)
 
 # Cross-backend parity tools (the same sources build in the CUDA branch, where
 # they dump the reference outputs these compare against). The portable engine

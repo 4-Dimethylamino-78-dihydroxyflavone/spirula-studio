@@ -190,7 +190,7 @@ std::vector<uint8_t> gif_encode_frame(const uint8_t* rgb, int w, int h, int colo
     const int used = (int)pal.size() / 3;
     int bits = 1;
     while ((1 << bits) < used) bits++;
-    pal.resize((size_t)(1 << bits) * 3, 0);
+    pal.resize((size_t(1) << bits) * 3, 0);
 
     // Nearest palette entry for every bin.
     std::vector<uint8_t> lut(kBins);
@@ -272,8 +272,10 @@ GifWriter::~GifWriter() {
 }
 
 bool GifWriter::open(const std::string& path, int w, int h) {
+    if (!_io_buffer) _io_buffer.reset(new char[spirula::kFileBufferBytes]);
     _f = std::fopen(path.c_str(), "wb");
     if (!_f) return false;
+    std::setvbuf(_f, _io_buffer.get(), _IOFBF, spirula::kFileBufferBytes);
     std::vector<uint8_t> head = {'G', 'I', 'F', '8', '9', 'a'};
     put16(head, w);
     put16(head, h);

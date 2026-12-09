@@ -1,6 +1,7 @@
 // RenderProject.cpp -- see RenderProject.h.
 
 #include "app/gui/render/RenderProject.h"
+#include "app/gui/render/Panorama.h"
 
 #include "data/CameraMath.h"
 #include "data/Json.h"
@@ -24,7 +25,7 @@ constexpr const char* kFormat = "spirula-render";
 constexpr int kVersion = 1;
 
 const char* const kProjectionNames[kNumProjections] = {
-    "perspective", "fisheye", "equisolid", "equirectangular"};
+    "perspective", "fisheye", "equisolid", "equirectangular", "orthographic"};
 const char* const kTransitionNames[kNumTransitions] = {
     "cut", "crossfade", "dip", "wipe", "iris", "zoom", "sweep", "grow", "dust",
     "spiral", "scatter", "rain", "dissolve", "ripple"};
@@ -32,6 +33,8 @@ const char* const kPointStyleNames[kNumPointStyles] = {
     "square", "circle", "gaussian", "sphere"};
 const char* const kOutputNames[3] = {"photo", "video", "frames"};
 const char* const kFadeNames[3] = {"none", "black", "white"};
+const char* const kBackdropNames[kNumBackdrops] = {"sky", "colour"};
+const char* const kAxesNames[kNumPanoramaAxes] = {"y_up_to_z_up", "z_up_to_y_up", "unchanged"};
 const char* const kImageFormatNames[kNumImageFormats] = {"png", "png_alpha", "jpeg"};
 const char* const kCodecNames[kNumCodecs] = {"h264", "h265", "av1", "gif", "av1_webm"};
 const char* const kCurveNames[kNumCurves] = {"spline", "catmull_rom", "linear"};
@@ -119,6 +122,7 @@ void write_lens(JsonWriter& w, const Lens& l) {
     w.object();
     w.field("projection", kProjectionNames[(int)l.projection]);
     w.key("focal").raw(json_number_exact(l.focal));
+    w.key("ortho_distance").raw(json_number_exact(l.ortho_distance));
     w.field("distortion", l.tier);
     write_vecf(w, "coefficients", l.dist, kLensCoeffs);
     w.end();
@@ -127,8 +131,13 @@ Lens read_lens(const JsonValue& o) {
     Lens l;
     l.projection = (Projection)name_index(kProjectionNames, get_str(o, "projection"), 0);
     l.focal = std::max(get_num(o, "focal", l.focal), 1e-4);
+    l.ortho_distance = std::max(get_num(o, "ortho_distance", 1.0), 1e-12);
     l.tier = std::clamp((int)get_num(o, "distortion", 0), 0, 2);
     read_vecf(o, "coefficients", l.dist, kLensCoeffs);
+    if (l.projection == Projection::Orthographic) {
+        l.tier = 0;
+        for (float& d : l.dist) d = 0.0f;
+    }
     return l;
 }
 
@@ -168,7 +177,7 @@ SourceStyle read_style(const JsonValue& o) {
 // ===========================================================================
 
 bool Lens::operator==(const Lens& o) const {
-    if (projection != o.projection || focal != o.focal || tier != o.tier)
+    if (projection != o.projection || focal != o.focal || ortho_distance != o.ortho_distance || tier != o.tier)
         return false;
     for (int i = 0; i < kLensCoeffs; i++)
         if (dist[i] != o.dist[i]) return false;
@@ -198,12 +207,14 @@ void lens_set_fov(Lens& l, double degrees) {
     }
 }
 
-void lens_intrinsics(const Lens& l, int w, int h, float out[4]) {
+void lens_intrinsics(const Lens& l, int w, int h, float out[4], double model_to_world_scale) {
     if (l.projection == Projection::Equirect) {
         out[0] = (float)(w / (2.0 * kPi));
         out[1] = (float)(h / kPi);
     } else {
         out[0] = out[1] = (float)(l.focal * w);
+        if (l.projection == Projection::Orthographic)
+            out[0] = out[1] = (float)(l.focal * w * model_to_world_scale / std::max(l.ortho_distance, 1e-12));
     }
     out[2] = 0.5f * (float)w;
     out[3] = 0.5f * (float)h;
@@ -211,6 +222,7 @@ void lens_intrinsics(const Lens& l, int w, int h, float out[4]) {
 
 
 bool lens_needs_ut(const Lens& l, int w, int h) {
+    if (l.projection == Projection::Orthographic) return false;
     if (l.projection == Projection::Equirect) return true;
     const int tier = std::clamp(l.tier, 0, 2);
     if (tier == 0 || !camhost::has_distortion(tier, l.dist)) return false;
@@ -236,6 +248,7 @@ bool lens_needs_ut(const Lens& l, int w, int h) {
 std::string resolve_primitive(const std::string& want, const std::string& trained, const Lens& l,
                               int w, int h) {
     if (!want.empty() && want != "auto") return want;
+    if (trained == "2dgs") return trained;
     if (lens_needs_ut(l, w, h)) return "3dgut";
     return trained == "mip" ? "mip" : "3dgs";
 }
@@ -276,6 +289,9 @@ Lens RenderProject::lens_at(int i) const {
     Lens l = la;
     const double fa = std::log(std::max(la.focal, 1e-6)), fb = std::log(std::max(lb.focal, 1e-6));
     l.focal = std::exp(fa + (fb - fa) * w);
+    const double da = std::log(std::max(la.ortho_distance, 1e-12));
+    const double db = std::log(std::max(lb.ortho_distance, 1e-12));
+    l.ortho_distance = std::exp(da + (db - da) * w);
     if (la.tier == lb.tier)
         for (int d = 0; d < kLensCoeffs; d++)
             l.dist[d] = (float)(la.dist[d] + (lb.dist[d] - la.dist[d]) * w);
@@ -493,6 +509,7 @@ void transform_project(RenderProject& p, const spirula::Sim3& s) {
     double rq[4];
     rot.quat(rq);
     for (Keyframe& k : p.keys) {
+        if (k.lens.projection == Projection::Orthographic) k.lens.ortho_distance *= s.s;
         double q[3];
         s.apply(k.pos, q);
         for (int i = 0; i < 3; i++) k.pos[i] = q[i];
@@ -545,6 +562,11 @@ std::string project_to_json(const RenderProject& p) {
     w.field("version", kVersion);
     write_vec(w, "up", p.up, 3);
     write_vecf(w, "background", p.background, 3);
+    w.field("backdrop", kBackdropNames[std::clamp(p.backdrop, 0, kNumBackdrops - 1)]);
+    if (!p.background_image.empty()) w.field("background_image", p.background_image);
+    if (p.background_axes >= 0 && p.background_axes < kNumPanoramaAxes)
+        w.field("background_axes", kAxesNames[p.background_axes]);
+    if (p.background_heading != 0.0f) w.field("background_heading", (double)p.background_heading);
     if (p.end > 0.0) w.key("end").raw(json_number_exact(p.end));
     if (!p.placement.is_identity(1e-12)) {
         double a[12];
@@ -657,6 +679,20 @@ RenderProject project_from_json(const std::string& text) {
     RenderProject p;
     read_vec(root, "up", p.up, 3);
     read_vecf(root, "background", p.background, 3);
+    // Before `backdrop`, black meant the sky and any other colour that colour.
+    const std::string backdrop = get_str(root, "backdrop");
+    const bool black = p.background[0] == 0.0f && p.background[1] == 0.0f &&
+                       p.background[2] == 0.0f;
+    p.backdrop = !backdrop.empty() ? name_index(kBackdropNames, backdrop, (int)Backdrop::Sky)
+                 : black           ? (int)Backdrop::Sky
+                                   : (int)Backdrop::Colour;
+    p.background_image = get_str(root, "background_image");
+    p.background_axes = name_index(kAxesNames, get_str(root, "background_axes"), -1);
+    {
+        double h = std::fmod(get_num(root, "background_heading", 0.0), 360.0);
+        if (h < 0.0) h += 360.0;
+        p.background_heading = (float)h;
+    }
     p.end = std::max(0.0, get_num(root, "end", 0.0));
     {
         double a[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};

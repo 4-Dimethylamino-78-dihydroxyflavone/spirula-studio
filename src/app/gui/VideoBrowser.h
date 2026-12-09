@@ -38,15 +38,22 @@ struct VideoSummary {
     std::string error;
 };
 
+// One switch per lens of a two-lens input, named as the folders they are
+// written to -- or, `front_back`, a .360's front and back; `sphere` says each
+// keeps its half of the sphere. `active_lens` is PrepInput's; true when it changed.
+bool draw_lens_switches(int& active_lens, bool locked, bool sphere = false, bool front_back = false);
+
 class VideoBrowser {
 public:
     VideoBrowser();
     ~VideoBrowser();
 
     // `src` reads frames as the run would; a valid `pano` adds the stitched
-    // view, turned as `orient` asks. A new `key` drops everything loaded.
+    // view, the panorama or the run's views as `orient.mode` asks and turned
+    // as it asks. A new `key` drops everything loaded but `playhead`.
     void set(const std::string& key, const PreviewSource& src,
-             const app::Pano360Layout& pano, const app::Pano360Options& orient);
+             const app::Pano360Layout& pano, const app::Pano360Options& orient,
+             double playhead = 0.0);
     void clear();
     const std::string& key() const { return _key; }
 
@@ -63,6 +70,8 @@ public:
     VideoSummary facts() const;
     double playhead() const { return _playhead; }
     void set_playhead(double seconds);
+    int current_frame() const;
+    bool take_selection_changed() { return std::exchange(_selection_changed, false); }
 
     // Playing at the video's own speed, offered only where frames come off the
     // GPU: ffmpeg takes longer to seek than a frame lasts.
@@ -71,21 +80,28 @@ public:
     void play(bool on, double clip_start, double clip_end);
     // Moves a playing playhead on: every GUI frame, whichever tab is shown.
     void tick();
+    // Once per loss, what the lost device said. The device is unusable until
+    // its owner shuts it down (nn::shutdown).
+    bool take_gpu_lost(std::string& detail);
 
     struct Result {
         bool clip_changed = false;
         bool want_gpu = false;   // the "decode on the GPU" button was pressed
+        bool lens_changed = false;
+        bool use_ffmpeg = false; // the "use ffmpeg instead" button was pressed
     };
     // `clip_*` are the input's, `locked` once the run has read them;
-    // `kept_fps` is the rate it extracts at, 0 every frame.
+    // `kept_fps` is the rate it extracts at, 0 every frame, < 0 not a rate. `active_lens`
+    // (PrepInput::active_lens) is offered as a switch per lens of two.
     Result draw(float height, double& clip_start, double& clip_end, bool locked,
-                float kept_fps);
+                float kept_fps, int* active_lens = nullptr);
     void destroy_gl();
 
 private:
     struct Gpu;   // the decoder kept open, where the build has one
 
-    // A picture of one instant: one per stream shown, or the stitched panorama.
+    // A picture of one instant: one per stream shown, the stitched panorama,
+    // or one per view of the run's plan.
     struct Want {
         long long index = -1;
         int side = 0;            // long edge asked for
@@ -98,17 +114,22 @@ private:
         std::vector<Picture> pics;
     };
 
-    enum class Decoded { Ok, Failed, NeedsGpu, Aborted };
+    // Unsupported: the device cannot open this file. Lost: the device is gone.
+    enum class Decoded { Ok, Failed, NeedsGpu, Aborted, Unsupported, Lost };
 
     void start();
     void stop();
     void work();
     Decoded decode(const PreviewSource& base, const Want& w, bool keyframe, Frame& out,
                    std::string& error);
+    Decoded decode_gpu(const PreviewSource& s, const Want& w, bool keyframe, int pictures,
+                       Frame& out, std::string& error);
     long long index_at(double seconds) const;
     int streams(bool stitched) const;
+    bool faces() const { return !_tiles.empty(); }
     void take_frames();
-    void draw_frame(const ImVec2& box);
+    // `active_lens` dims the lens a two-lens file is not extracting.
+    void draw_frame(const ImVec2& box, const int* active_lens = nullptr);
     bool draw_timeline(float width, double& clip_start, double& clip_end, bool locked);
 
     std::string _key;
@@ -116,10 +137,19 @@ private:
     app::Pano360Layout _pano;
     app::Pano360Options _orient;
     bool _stitched = true;          // 360 files: the panorama, not the tracks
+    // Faces mode: each view's place in the stitched picture, as fractions of it.
+    struct Tile {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    };
+    std::vector<Tile> _tiles;
+    float _grid_aspect = 2.0f;      // the stitched picture's width over height
+    float _grid_per_side = 1.0f;    // its long edge over a view's side
 
     std::shared_ptr<DecodeGate> _gate = std::make_shared<DecodeGate>();
     std::unique_ptr<Gpu> _gpu;
     std::atomic<bool> _gpu_failed{false};   // the device cannot decode this file
+    // The device was lost decoding it: no ffmpeg in its place until asked for.
+    std::atomic<bool> _gpu_lost{false};
     std::atomic<bool> _have_ffmpeg{true};
     std::atomic<bool> _abort{false};
     std::atomic<bool> _cancel{false};       // the decode in flight is no longer wanted
@@ -147,6 +177,8 @@ private:
     std::deque<Frame> _ready;        // decoded, not yet on screen
     std::string _frame_error;
     long long _error_index = -1;
+    std::string _lost_detail;        // what the lost device said, for the log
+    bool _lost_told = false;         // ... handed to the owner once
     bool _decoding = false;
     bool _decoding_thumb = false;
 
@@ -157,6 +189,7 @@ private:
 
     double _playhead = 0.0;
     bool _playing = false;
+    bool _selection_changed = false;
     double _play_end = 0.0;
     bool _jumped = false;            // the playhead moved other than by playing
     double _settle_at = 0.0;         // when the playhead last moved, for the exact frame

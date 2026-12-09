@@ -224,38 +224,43 @@ detection, which the margin, not a bigger model, has to cover.
 
 ## Speed
 
-`spirula sam track` end to end over 40 frames of a 360 capture (one lens of an
-Insta360 X4, 1920x1920 JPEGs, which `--max-size` caps at 1600), `--text
-person`, masks written, RTX 4060 Ti, medians of three runs. Another GPU job
-and about 1.5 cores of other work ran beside them throughout:
+`spirula sam track` over 120 frames of a 360 capture (40 frames of one lens of
+an Insta360 X4, three times over; 1920x1920 JPEGs, which `--max-size` caps at
+1600), `--text person`, masks written, RTX 4060 Ti. Another job held the GPU,
+which read 91-100 % after every run. Each figure is what the tool's closing
+line counts inside the loop (the wait on the decoded frame, the masker, the
+hand-off to the PNG writers), the median of three rounds alternating with the
+fork's October build (04f5963):
 
-| run | ms / frame |
-|---|---|
-| `yolo26n-seg` | 106 |
-| `yolo26n-seg --dilate-ratio 0` | 93 |
-| `yolo26s-seg` | 104 |
-| `yolo26n-seg` + `--feature-model yolo26n-sem --feature-text sky` | 119 |
-| `birefnet-lite`, same loop and frames | 306 |
+| run | ms / frame | of which the masker | October's build |
+|---|---|---|---|
+| `yolo26n-seg` | 103 | 97 | 95 |
+| `yolo26s-seg` | 115 | 109 | 105 |
+| `yolo26n-seg` + `--feature-model yolo26n-sem --feature-text sky` | 127 | 115 | not run |
+| `birefnet-lite`, same loop and frames | 458 | 453 | 463 |
 
-Where a person + sky frame goes, under the same load: the reading thread
-decodes the next JPEG (stb, ~75 ms) and makes the 1600 px downscale beside it
-(`sam::Masker::prepare`, ~16 ms). The main thread makes the one letterbox both
-models read (~25 ms; on the reading thread too, that thread fell behind), waits
-~21 ms on the seg forward and ~12 on the sky's, and spends ~12 on transfers,
-decode and the instance mask. The margin (~18 ms, the distance transform
-one-sided and threaded) and the person mask's upscale (~4) run on a third
-thread while the sky pass is on the GPU. So at these sizes the loop is bound
-by JPEG decoding, not by masking.
+Outside the loop a run spends another 1.4-2.1 s, against 0.1-0.5 s in
+October's build. With the GPU idle, 40-frame runs came to 89, 115 and 118 ms
+(n, s, n with the sky), and `--dilate-ratio 0` was not faster: 90-92 ms in the
+masker against 78-106 with the margin.
 
-None of the threading or loop order changes an output byte: every sum runs in
-the order a per-pixel loop would, and the 40 frames' masks were compared byte
-for byte under eight option sets (both models, the sky, `--refine-sky`,
-`--overlay`, no margin, a negative one, BiRefNet). The first frame costs ~4.5 s
-of pipeline creation when the driver's shader cache is cold (a new build) and
-~0.1 s when it is warm, ~110 ms on a 40-frame average. The forward alone on a
-640x640 canvas is 36 ms with the whole raw head downloaded (`yolo_test
---repeat`). SAM 2.1 Tiny is 246 ms/frame on the laptop `src/sam/README.md`
-measured and was not timed here.
+The loop is `app/MaskFrames.cpp`: one thread decodes up to two frames ahead,
+the main thread runs `sam::Masker::run` (the 1600 px downscale, the letterbox
+both YOLO models read, the forwards, the margin, the upscale), and a pool
+encodes the PNGs. The masker is the limit: the loop waits 1 ms on a decoded
+frame. October's loop waited 18 ms there with the nano model. Its reading
+thread also made the downscale, and its margin ran a one-sided, threaded
+distance transform; this build uses the shared resize and dilation instead.
+The YOLO rows are 8-10 % slower than October's and BiRefNet's is level; what
+the difference is made of was not measured.
+
+Each build writes the same bytes run to run. Against October's, 33 of the 40
+nano masks are byte-identical and the other 7 differ in 0.05 % of a frame's
+pixels at most. Worker processes (`SS_WORKERS_PER_GPU`) write what the
+in-process loop writes (`mask_worker_parity_test`). The first frame costs
+~4.5 s of pipeline creation when the driver's shader cache is cold (a new
+build). The `sam track` times in "Memory across frames", "Sizes on 360
+frames" and "The sky pass" are October's loop.
 
 ## The sky pass
 
@@ -278,7 +283,7 @@ also puts the sky field under BiRefNet and the seg models. A seg model with
 nothing named and a sky model set runs the sky pass alone, no seg forward.
 
 Measured on the RTX 4060 Ti, `trees_bright.jpg` (1920x2560, a canopy against
-open sky, Wikimedia CC0) and the 40-frame loop above:
+open sky, Wikimedia CC0) and 40 frames in October's loop ("Speed"):
 
 | run | ms / frame |
 |---|---|

@@ -33,7 +33,7 @@ struct Box {
 };
 
 struct Detection {
-    // Empty for a semantic class, so a margin measured from it stays at its floor.
+    // Empty for a semantic class, which has no instances to box.
     Box   box;
     float score = 0.0f;
     int   cls = -1;

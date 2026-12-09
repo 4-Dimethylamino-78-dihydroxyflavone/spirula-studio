@@ -664,9 +664,8 @@ bool Masker::run(const nn::Image& image, sam::Mask& out, sam::Result* overlay_ou
         // With nothing to keep by name, "keep the named" would keep nothing.
         emit(hit, s.opts.keep_prompted && hasTarget(), out);
     };
-    // The feature model: one mask per named class, boxes left empty so the
-    // margin has nothing to measure. `out` needs nothing from it, so it is
-    // composed on another thread while this pass waits on the GPU.
+    // The feature model: one mask per named class. `out` needs nothing from
+    // it, so it is composed on another thread while this pass waits on the GPU.
     if (feat_own) {
         std::future<void> composed = std::async(std::launch::async, compose_out);
         try {

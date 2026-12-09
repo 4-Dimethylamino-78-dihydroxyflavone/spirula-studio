@@ -157,6 +157,8 @@ int mask_worker_main(const std::string& device) {
                 throw std::runtime_error("Invalid exposure recipe");
             const int linear_value = (int)required(config, "linear").as_int();
             const std::optional<bool> linear = linear_value < 0 ? std::nullopt : std::optional<bool>(linear_value != 0);
+            // A task never continues another's frames.
+            masker.new_sequence();
             const std::string manifest = required(task, "manifest").as_string();
             const uint64_t count = std::stoull(required(task, "count").as_string());
             if (!count) throw std::runtime_error("Empty mask task");
@@ -192,10 +194,10 @@ int mask_worker_main(const std::string& device) {
                 const auto& turn = prepared.turn;
                 sam::Mask mask, feature;
                 const bool want_feature = required(item, "feature").as_bool();
-                const int item_sequence = (int)required(item, "sequence").as_int();
-                if (item_sequence != sequence) {
+                const auto* item_sequence = item.find("sequence");
+                if (item_sequence && (int)item_sequence->as_int() != sequence) {
                     masker.new_sequence();
-                    sequence = item_sequence;
+                    sequence = (int)item_sequence->as_int();
                 }
                 if (!masker.run(image, mask, nullptr, std::stoll(required(item, "frame").as_string()), want_feature ? &feature : nullptr))
                     throw std::runtime_error(masker.lastError());

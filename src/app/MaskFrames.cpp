@@ -245,10 +245,27 @@ sam::MaskOptions resolved_models(sam::MaskOptions o) {
         o.detector = gdino::resolve_model(o.detector).weights;
     if (!o.feature_model.empty() && yolo::find_model_source(o.feature_model))
         o.feature_model = yolo::resolve_model(o.feature_model);
-    // A class model masks each frame alone, so its frames spread over the
-    // workers unless its memory has to follow them in order.
-    if (sam::is_class_model(o.model)) o.video = o.class_memory > 0;
+    // A class model has no tracker; what its memory needs is worker_groups'.
+    if (sam::is_class_model(o.model)) o.video = false;
     return o;
+}
+
+// Frame indices per worker task. A tracker needs every frame in one task, in
+// order; a class model's memory only its own sequence; the rest go by eights.
+std::vector<std::vector<size_t>> worker_groups(const std::vector<MaskFrame>& frames,
+                                               const sam::MaskOptions& mo) {
+    const bool remembers = sam::is_class_model(mo.model) && mo.class_memory > 0;
+    std::vector<std::vector<size_t>> groups;
+    for (size_t k = 0; k < frames.size(); ++k) {
+        bool fresh = groups.empty();
+        if (!fresh && remembers)
+            fresh = frames[k].sequence != frames[k - 1].sequence;
+        else if (!fresh && !mo.video)
+            fresh = groups.back().size() == 8;
+        if (fresh) groups.emplace_back();
+        groups.back().push_back(k);
+    }
+    return groups;
 }
 
 bool run_workers(const MaskFramesJob& job, const MaskFramesSinks& sinks,
@@ -280,23 +297,13 @@ bool run_workers(const MaskFramesJob& job, const MaskFramesSinks& sinks,
         }
         const std::string recipe = mask_worker_recipe(mo, job.gamut, job.linear, job.exposure);
         std::vector<WorkerTask> tasks;
-        std::vector<std::vector<size_t>> groups;
+        const std::vector<std::vector<size_t>> groups = worker_groups(frames, mo);
         std::vector<std::string> source_hashes;
         source_hashes.reserve(frames.size());
         for (const MaskFrame& f : frames) {
             auto hash = spirula::sha256_file(f.source.string());
             if (hash.empty()) throw std::runtime_error("Cannot freeze mask source identity");
             source_hashes.push_back(std::move(hash));
-        }
-        if (mo.video) {
-            groups.emplace_back();
-            for (size_t k = 0; k < frames.size(); ++k) groups.back().push_back(k);
-        } else {
-            for (size_t k = 0; k < frames.size(); k += 8) {
-                groups.emplace_back();
-                for (size_t i = k; i < std::min(k + 8, frames.size()); ++i)
-                    groups.back().push_back(i);
-            }
         }
         {
             spirula::BufferedOutputFile records;

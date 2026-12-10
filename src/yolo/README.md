@@ -5,7 +5,7 @@ an image in; one box, score, class and mask per instance out, asked for by
 COCO class name. It is for the job where what to mask has a class name and
 every frame can be answered alone: one forward pass, no prompt encoder.
 
-`sam::Masker` drives it (`MaskOptions::model` = a YOLO id or an `.onnx` file,
+`sam::Masker` drives it (`MaskOptions::model` = the path of an `.onnx` file,
 `text` = class names), so `spirula sam segment` and `spirula sam track` reach
 it as they reach the other models. Each instance becomes one detection and
 goes through the same margin, union and polarity as a prompted object: the
@@ -13,8 +13,11 @@ named classes are removed unless `--keep-prompted`, and `--neg-text` names
 classes to carve back out.
 
 ```bash
-spirula sam track --model yolo26n-seg --text "person; car" --frames frames/ --out masks/
+spirula sam track --model yolo26n-seg.onnx --text "person; car" --frames frames/ --out masks/
 ```
+
+The file is yours to bring: Spirula has no id for these weights and downloads
+none (see "Rules").
 
 ## Limits
 
@@ -27,9 +30,9 @@ spirula sam track --model yolo26n-seg --text "person; car" --frames frames/ --ou
   models and stays 0.5; Ultralytics' predict default is 0.25, and each size
   scores the same object differently. Lower it for recall.
 - **Tested on one machine**, an NVIDIA GPU under Windows.
-- **The translations of the help line are machine-made** (`model_kinds` in
+- **The translations of the help text are machine-made** (`model_classes` in
   `i18n/catalog/SamHelp.h`).
-- **Command line only.** The GUI's model list does not offer these ids.
+- **Command line only.** The GUI's model list does not offer it.
 
 ## Rules
 
@@ -40,23 +43,29 @@ spirula sam track --model yolo26n-seg --text "person; car" --frames frames/ --ou
 - **The checkpoint is Ultralytics' own ONNX export, parsed in process.**
   Nothing is converted: `nn/io/Onnx.cpp` reads the initializers and the graph
   is hard-coded in `model/Model.cpp`.
-- **The weights are Ultralytics', which publishes them under AGPL-3.0.** Every
-  id names the `yolo` licence family, so its download asks for consent like the
-  other gated models (`app/ModelLicenses.h`). An id is fetched from
-  Ultralytics' GitHub release only, never from the project's mirror; a file
-  given by path is loaded as it is.
+- **The weights are the user's to bring.** There is no id for them, nothing is
+  downloaded and no consent is asked: `--model` is the path of a file the user
+  got themselves. Ultralytics publishes its YOLO26 weights under AGPL-3.0 and
+  says a project that uses its models must be open-sourced under that licence
+  or hold its Enterprise licence (ultralytics.com/license). Meeting those
+  terms is the user's part, and `spirula sam --help` says so.
 - **Where the graph came from.** `model/Model.cpp` was written by reading
   Ultralytics' `block.py` and `head.py` and corrected against the exported
   ONNX graph (below). `Classes.h` lists COCO's class names as dataset labels.
 
 ## Checkpoints
 
-| id | file (release `v8.4.0` of `ultralytics/assets`) | bytes |
+Files known to load, from release `v8.4.0` of `ultralytics/assets`:
+
+| file | bytes | SHA-256 |
 |---|---|---|
-| `yolo26n-seg` | `yolo26n-seg.onnx` | 11,218,582 |
-| `yolo26s-seg` | `yolo26s-seg.onnx` | 41,912,273 |
-| `yolo26m-seg` | `yolo26m-seg.onnx` | 94,615,730 |
-| `yolo26x-seg` | `yolo26x-seg.onnx` | 251,680,732 |
+| `yolo26n-seg.onnx` | 11,218,582 | `711e0ef837c677ae4006f65fe503a62a6b0529979f4828ed50b674a7482b7d2e` |
+| `yolo26s-seg.onnx` | 41,912,273 | `d205b2c489e7cf0cdb183bb23e56dc8a32a79602e8c5b1f5ecb01af0dc6822c3` |
+| `yolo26m-seg.onnx` | 94,615,730 | `38a6e1140fba87287d5943170975e111872a4a1c489d6209646455ac01081dac` |
+| `yolo26x-seg.onnx` | 251,680,732 | `f2cb1de3ae835cea37f24fcefdab652ef19ca11df908c00b1635c12897c03d27` |
+
+A file is loaded as it is: nothing compares it with this table. One whose head
+is not over 80 classes is refused, since `--text` matches COCO's names.
 
 Exported by ultralytics 8.4.38 (n) and 8.4.41 (the rest) with `end2end=True`:
 the one-to-one head only, BatchNorm fused into every conv, no DFL, no NMS.
@@ -70,7 +79,6 @@ refused at load (its box branch is 64 wide, the DFL bins).
 Yolo.h                 the public surface: Predictor, DetectOptions, Detection
 Classes.h              COCO's class names and the rule a name is matched by
 Yolo.cpp               letterbox, host decode, device masks
-model/Fetch.{h,cpp}    the id table: URL, SHA-256, size, the licence family
 model/Weights.{h,cpp}  initializers -> device tensors, folded (below)
 model/Model.{h,cpp}    the forward pass
 tests/yolo_test.cpp    checkpoint gate, timing, the raw dump the parity script reads
@@ -136,21 +144,22 @@ a boundary-pixel difference the masking margin swallows.
 ## Testing
 
 ```bash
-./build_vulkan/yolo_test                                   # cached checkpoints, synthetic canvas, or SKIP
-./build_vulkan/yolo_test --model yolo26n-seg --image IMG --text person --out mask.png --repeat 3
+./build_vulkan/yolo_test                                   # SKIP: no weights are fetched
+./build_vulkan/yolo_test --model yolo26n-seg.onnx          # synthetic canvas
+./build_vulkan/yolo_test --model yolo26n-seg.onnx --image IMG --text person --out mask.png --repeat 3
 python3 tools/yolo/compare_ort.py --onnx yolo26n-seg.onnx --image IMG --dir DIR \
     --test build_vulkan/yolo_test [--stages] [--fast]
 ```
 
-With no arguments `yolo_test` runs every cached checkpoint through a synthetic
-canvas with only `Model::planArena` reserved, so a size the plan undercounts
-fails there; with none cached it skips, since the weights cannot be embedded.
+With `--model` alone `yolo_test` runs the file through a synthetic canvas with
+only `Model::planArena` reserved, so a size the plan undercounts fails there.
+With no arguments it skips, since the weights are neither embedded nor fetched.
 
 The parity script exposes the graph's own pre-selection tensor as an output, so
 the comparison is over every anchor rather than the 300 the export keeps, and
 `--stages` compares each layer's output to bisect a mismatch.
 
-Measured on `yolo26n-seg` over a 640x640 letterbox of Ultralytics' bus street
+Measured on `yolo26n-seg.onnx` over a 640x640 letterbox of Ultralytics' bus street
 scene, all 8400 anchors, RTX 4060 Ti:
 
 | | f32 weights, `SS_NN_COOPMAT=0` | as shipped (f16, tensor cores) |

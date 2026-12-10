@@ -12,6 +12,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <filesystem>
+#include <system_error>
 
 namespace yolo {
 namespace {
@@ -182,10 +184,21 @@ struct Predictor::Impl {
 Predictor::Predictor() : impl_(new Impl) {}
 Predictor::~Predictor() { unload(); }
 
-void Predictor::load(const std::string& id_or_path) {
+void Predictor::load(const std::string& path) {
     unload();
     impl_.reset(new Impl);
-    impl_->m.w.load(resolve_model(id_or_path));
+    std::error_code ec;
+    NN_CHECK(std::filesystem::is_regular_file(path, ec),
+             "'%s' is not a file. YOLO26 weights are not downloaded: pass the path of your "
+             "own .onnx (src/yolo/README.md)", path.c_str());
+    impl_->m.w.load(path);
+    // --text matches COCO's names, so another label set would be misread.
+    const int nc = impl_->m.w.hp().nc;
+    if (nc != kCocoCount) {
+        unload();
+        nn::fail("'%s' has %d classes; this loader names COCO's %d", path.c_str(), nc,
+                 kCocoCount);
+    }
 }
 
 bool Predictor::loaded() const { return impl_ && impl_->m.w.loaded(); }

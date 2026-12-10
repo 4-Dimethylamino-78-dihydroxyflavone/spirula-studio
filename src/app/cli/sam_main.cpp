@@ -85,6 +85,7 @@ void usage() {
 
     line("segment --model <file> --image <file> [options]");
     para(H::model_kinds);
+    para(H::model_classes);
     help_row("--text <phrase>", H::seg_text);
     help_row("--detector <id|file>", H::opt_detector);
     help_row("--detector-threshold <f>", H::opt_detector_threshold);

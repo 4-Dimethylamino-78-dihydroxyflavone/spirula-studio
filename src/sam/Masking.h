@@ -108,8 +108,8 @@ void compose_hit(const Result& positive, const Result& negative,
 // subject, so a job needs neither prompt nor clicks.
 bool is_subject_model(const std::string& model);
 
-// Whether `model` (id or path) is a YOLO26 segmentation checkpoint: `text`
-// names classes, and neither clicks nor a detector apply.
+// Whether `model` is the path of a YOLO26 segmentation checkpoint, which has
+// no ids: `text` names classes, and neither clicks nor a detector apply.
 bool is_class_model(const std::string& model);
 
 class Masker {

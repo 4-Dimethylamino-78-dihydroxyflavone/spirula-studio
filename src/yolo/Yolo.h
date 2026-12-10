@@ -4,7 +4,6 @@
 // ultralytics 8.4's block.py / head.py; src/yolo/README.md.
 
 #include "nn/io/Image.h"
-#include "yolo/model/Fetch.h"
 
 #include <cstdint>
 #include <memory>
@@ -59,8 +58,9 @@ public:
     Predictor(const Predictor&) = delete;
     Predictor& operator=(const Predictor&) = delete;
 
-    // An id from model_id_list() or a path. Throws nn::Error.
-    void load(const std::string& id_or_path);
+    // The user's own file: nothing is fetched. Throws nn::Error for one that is
+    // missing, not a YOLO26 segmentation export, or not over COCO's classes.
+    void load(const std::string& path);
     bool loaded() const;
     // Returns the weights and the workspace to the device.
     void unload();

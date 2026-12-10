@@ -209,8 +209,8 @@ spirula sam track --model sam2.1_hiera_small_f16.ggml --detector gdino-tiny \
     --frames frames/ --out masks/ --text "person; car"
 spirula sam track --model birefnet --frames frames/ --out masks/
 
-# COCO classes by name, each frame alone (src/yolo/).
-spirula sam track --model yolo26n-seg --frames frames/ --out masks/ --text "person; car"
+# COCO classes by name, each frame alone, with a YOLO26 file of your own (src/yolo/).
+spirula sam track --model yolo26n-seg.onnx --frames frames/ --out masks/ --text "person; car"
 
 # Two clicked objects, the first corrected at frame 90. Works on a SAM 2
 # checkpoint, which has no text tower and no other way to be prompted.

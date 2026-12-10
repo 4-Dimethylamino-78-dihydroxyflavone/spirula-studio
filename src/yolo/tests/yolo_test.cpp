@@ -2,10 +2,11 @@
 // network's numbers are tools/yolo/compare_ort.py's job -- we do not own
 // these weights and cannot embed a golden copy.
 //
-//   ./build_vulkan/yolo_test                                    # every cached checkpoint, synthetic canvas, or SKIP
-//   ./build_vulkan/yolo_test --model ID|PATH --image IMG [--text "person; car"] [--conf F]
+//   ./build_vulkan/yolo_test                                    # SKIP: no weights are fetched
+//   ./build_vulkan/yolo_test --model FILE.onnx                  # synthetic canvas
+//   ./build_vulkan/yolo_test --model FILE.onnx --image IMG [--text "person; car"] [--conf F]
 //                            [--img-size N] [--out mask.png] [--repeat N]
-//   ./build_vulkan/yolo_test --model ID|PATH --npy input.npy --dump DIR      # raw head, for the parity script
+//   ./build_vulkan/yolo_test --model FILE.onnx --npy input.npy --dump DIR    # raw head, for the parity script
 
 #include "yolo/Yolo.h"
 
@@ -92,39 +93,17 @@ int run(int argc, char** argv) {
     nn::set_log_level(2);
     try {
         if (model.empty()) {
-            // Every cached checkpoint, since the arena is planned from each one's
-            // widths and forwardRaw reserves that plan and nothing more.
-            int ran = 0;
-            const std::string ids = yolo::model_id_list();
-            for (size_t a = 0; a < ids.size();) {
-                const size_t b = std::min(ids.find(", ", a), ids.size());
-                const yolo::ModelSource* src = yolo::find_model_source(ids.substr(a, b - a));
-                a = b + 2;
-                const std::string path = nn::cached_path(src->onnx);
-                if (!fs::exists(path)) continue;
-                yolo::Predictor p;
-                p.load(src->id);
-                if (!yolo::is_checkpoint(path) ||
-                    !head_finite(p.forwardRaw(synthetic_canvas(640, 640), 640, 640))) {
-                    std::printf("FAIL: %s\n", src->id);
-                    return 1;
-                }
-                std::printf("%s ok\n", src->id);
-                ++ran;
-            }
-            std::printf(ran ? "ok\n" : "SKIP: no YOLO checkpoint cached\n");
+            std::printf("SKIP: no YOLO26 weights are fetched; pass --model FILE.onnx\n");
             return 0;
+        }
+        // The masker knows a YOLO26 file by this alone.
+        if (!yolo::is_checkpoint(model)) {
+            std::printf("FAIL: %s does not end in .onnx, so the masker would not take it\n",
+                        model.c_str());
+            return 1;
         }
         yolo::Predictor p;
         p.load(model);
-        // The masker is handed the cached file, which it has to recognise.
-        if (const yolo::ModelSource* src = yolo::find_model_source(model)) {
-            if (!yolo::is_checkpoint(nn::cached_path(src->onnx))) {
-                std::printf("FAIL: %s is not recognised as a YOLO26 checkpoint\n",
-                            nn::cached_path(src->onnx).c_str());
-                return 1;
-            }
-        }
 
         // ---- raw head over a prepared canvas: the parity path --------------
         if (!npy_in.empty() || image.empty()) {

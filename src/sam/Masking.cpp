@@ -200,7 +200,7 @@ bool is_subject_model(const std::string& model) {
 }
 
 bool is_class_model(const std::string& model) {
-    return yolo::find_model_source(model) != nullptr || yolo::is_checkpoint(model);
+    return yolo::is_checkpoint(model);
 }
 
 namespace {
